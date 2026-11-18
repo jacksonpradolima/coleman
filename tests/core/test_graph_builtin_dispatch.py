@@ -154,10 +154,10 @@ def test_real_stored_models_and_container_aliases_visit_every_occurrence():
     value = Stored(payload=[123, "repeated"])
     graph = [value, value]
     size = _size([{"payload": [123, "repeated"]}, {"payload": [123, "repeated"]}])
-    with _calls(_wire.model_storage, _wire._visit_container) as calls:
+    with _calls(_wire.model_storage, _wire._visit_container, _wire._visit_plain_container) as calls:
         _wire.guard_graph(graph, maximum_bytes=size, maximum_items=13)
     assert calls["model_storage"] == 2
-    assert calls["_visit_container"] == 5
+    assert calls["_visit_container"] + calls["_visit_plain_container"] == 5
     with pytest.raises(ValueError, match="byte budget"):
         _wire.guard_graph(graph, maximum_bytes=size - 1, maximum_items=13)
     with pytest.raises(ValueError, match="item budget"):

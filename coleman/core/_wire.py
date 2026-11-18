@@ -42,8 +42,30 @@ class _GraphBudget:
             raise ValueError("Graph item budget exceeded before model validation")
 
 
+_OriginalGraphBudget = _GraphBudget
+_GRAPH_BUDGET_IMPLEMENTATIONS = tuple(
+    (name, _GraphBudget.__dict__.get(name))
+    for name in ("__new__", "__init__", "item", "charge", "__getattribute__", "__setattr__", "__dict__")
+)
+
+
+def _plain_budget(budget: _GraphBudget) -> bool:
+    """Select direct counters for the internally constructed stock budget."""
+    return (
+        _GraphBudget is _OriginalGraphBudget
+        and type(budget) is _OriginalGraphBudget  # pylint: disable=unidiomatic-typecheck
+        and all(_OriginalGraphBudget.__dict__.get(name) is original for name, original in _GRAPH_BUDGET_IMPLEMENTATIONS)
+    )
+
+
 def _quoted_size(value: str, remaining: int) -> int:
     """Count exact unescaped-UTF8 JSON string bytes without a large temporary."""
+    # Exact ASCII words/digits cannot contain any JSON escape character.
+    # Check the cheap length bound before scanning an oversized string.
+    if type(value) is str:  # pylint: disable=unidiomatic-typecheck
+        length = len(value)
+        if length + 2 <= remaining and value.isascii() and (value.isidentifier() or value.isdecimal()):
+            return length + 2
     # Common field names/digests need no Python loop. The lower bound precedes
     # scanning, so an oversized input retains the early bounded legacy path.
     if len(value) + 2 <= remaining and value.isascii() and value.isprintable():
@@ -161,6 +183,89 @@ def _visit_mapping(value: dict[Any, Any], depth: int, active: set[int], budget: 
         _visit_graph(item, depth + 1, active, budget)
 
 
+def _visit_plain_graph(value: Any, depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Charge every occurrence directly on a fresh unchanged stock counter.
+
+    Evaluate each scalar helper before updating bytes, retaining error order.
+    Legacy visitor exports keep their original virtual counter dispatch.
+    """
+    budget.items += 1
+    if budget.items > budget.maximum_items:
+        raise ValueError("Graph item budget exceeded before model validation")
+    kind = type(value)
+    # Exact built-ins cannot be BaseModel subclasses. Dispatching them directly
+    # avoids repeated metaclass checks and temporary sets without skipping any
+    # occurrence, scalar validation or container bound.
+    if kind is str:
+        amount = _quoted_size(value, budget.maximum_bytes - budget.bytes)
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError("Graph byte budget exceeded before model serialization")
+        return
+    if kind is int or kind is float or kind is bool:
+        amount = _number_size(value, budget.maximum_bytes - budget.bytes)
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError("Graph byte budget exceeded before model serialization")
+        return
+    if value is None:
+        amount = 4
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError("Graph byte budget exceeded before model serialization")
+        return
+    if kind is dict or kind is list or kind is tuple or kind is set or kind is frozenset:
+        _visit_plain_container(value, depth, active, budget)
+        return
+    if isinstance(value, BaseModel):
+        identity = id(value)
+        if identity in active:
+            raise ValueError("Cannot validate a cyclic model graph")
+        active.add(identity)
+        _visit_plain_graph(model_storage(value), depth, active, budget)
+        active.remove(identity)
+        return
+    amount = _scalar_size(value, budget.maximum_bytes - budget.bytes)
+    budget.bytes += amount
+    if budget.bytes > budget.maximum_bytes:
+        raise ValueError("Graph byte budget exceeded before model serialization")
+
+
+def _visit_plain_container(value: Any, depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Apply the original bounds to an already selected exact built-in container."""
+    if depth >= 64:
+        raise ValueError("Graph container depth exceeds 64 before validation")
+    identity = id(value)
+    if identity in active:
+        raise ValueError("Cannot validate a cyclic container graph")
+    active.add(identity)
+    amount = 2 + max(0, len(value) - 1)
+    budget.bytes += amount
+    if budget.bytes > budget.maximum_bytes:
+        raise ValueError("Graph byte budget exceeded before model serialization")
+    if type(value) is dict:  # pylint: disable=unidiomatic-typecheck
+        _visit_plain_mapping(value, depth, active, budget)
+    else:
+        for item in value:
+            _visit_plain_graph(item, depth + 1, active, budget)
+    active.remove(identity)
+
+
+def _visit_plain_mapping(value: dict[Any, Any], depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Bound each JSON key and value without expanding a complete child list."""
+    for key, item in value.items():
+        if type(key) is not str:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("Graph object keys must be built-in strings")
+        budget.items += 1
+        if budget.items > budget.maximum_items:
+            raise ValueError("Graph item budget exceeded before model validation")
+        amount = _quoted_size(key, budget.maximum_bytes - budget.bytes) + 1
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError("Graph byte budget exceeded before model serialization")
+        _visit_plain_graph(item, depth + 1, active, budget)
+
+
 def guard_graph(value: Any, *, maximum_bytes: int, maximum_items: int) -> None:
     """Reject oversized unchecked graphs before legacy validation/serialization.
 
@@ -187,7 +292,11 @@ def guard_graph(value: Any, *, maximum_bytes: int, maximum_items: int) -> None:
     """
     if any(type(limit) is not int or limit <= 0 for limit in (maximum_bytes, maximum_items)):  # pylint: disable=unidiomatic-typecheck
         raise ValueError("Graph limits require strict positive integers")
-    _visit_graph(value, 0, set(), _GraphBudget(maximum_bytes, maximum_items))
+    # Only this freshly constructed unchanged implementation uses direct
+    # counters. Legacy helpers and altered budget methods retain their calls.
+    budget = _GraphBudget(maximum_bytes, maximum_items)
+    visitor = _visit_plain_graph if _plain_budget(budget) else _visit_graph
+    visitor(value, 0, set(), budget)
 
 
 def model_storage(value: BaseModel) -> dict[str, Any]:
