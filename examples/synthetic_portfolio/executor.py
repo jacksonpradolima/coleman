@@ -244,7 +244,7 @@ class PreparedPortfolio:
         Returns
         -------
         PortfolioCheckpoint
-            Complete normalized schema2 state, including every original receipt
+            Complete catalog schema3 state, including every original receipt
             and pending label. Content references grant no path/import authority.
 
         Raises

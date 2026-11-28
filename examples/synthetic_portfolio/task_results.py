@@ -1,4 +1,4 @@
-"""Compact v2 publications reference complete original v1 ACK-backed evidence."""
+"""Compact v2 publications reference complete selected-version ACK evidence."""
 
 from hashlib import sha256
 from typing import Annotated, Literal, Self
@@ -174,7 +174,7 @@ class PortfolioCoordinateResultV2(PortfolioContract):
         Original independently admitted synthetic source and interpretation.
     snapshot : PortfolioSnapshotReference
         Actual selected checkpoint/manifest identities and byte counts; the state codec
-        explicitly distinguishes legacy1 and normalized2.
+        explicitly distinguishes legacy1, normalized2 and catalog3.
     experiment_fingerprint : str
         Digest of the exact selected state version, distinct from another version
         or its explicit expanded read view, and from the checkpoint
