@@ -13,6 +13,176 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 
+def _compatibility_inputs():
+    """Read byte-identical reviewed fixtures copied beside this actual driver."""
+    from hashlib import sha256
+
+    directory = Path(__file__).with_name("compatibility")
+    manifest = json.loads((directory / "manifest.json").read_bytes())
+    names = (
+        "normalized-state-v2/emitted-two-state-v1.json",
+        "normalized-state-v2/emitted-two-state-v2.json",
+        "normalized-state-v2/ready-two-state-v1.json",
+        "normalized-state-v2/ready-two-state-v2.json",
+        "normalized-state-v2/legacy-virgin-state-v1.json",
+        "catalog-state-v3/catalog-virgin-state-v3.json",
+        "catalog-state-v3/provenance.json",
+        "catalog-state-v3/legacy-pending-replay-v1.json",
+        "catalog-state-v3/legacy-replay-provenance.json",
+    )
+    assert manifest["schema_version"] == 1
+    assert set(manifest["sha256"]) == set(names)
+    result = {}
+    for name in names:
+        raw = (directory / name).read_bytes()
+        assert sha256(raw).hexdigest() == manifest["sha256"][name]
+        result[name] = raw
+    return result
+
+
+def _refuse_historical_resume(operation, *, implementation=False):
+    """Require the actual restore/resume refusal, never a setup-code failure."""
+    try:
+        operation()
+    except (ValueError, TypeError) as error:
+        if implementation:
+            assert isinstance(error, ValueError)
+            assert "implementation" in str(error)
+    else:
+        raise AssertionError("Historical read evidence cannot authorize current-image resume")
+
+
+def _legacy_phase_compatibility(inputs, phase, current, before):
+    """Check complete old and converted emitted/ready contents in this image."""
+    if TYPE_CHECKING:
+        from examples.synthetic_portfolio.compact_state import ExperimentStateV3
+        from examples.synthetic_portfolio.flow_contracts import ExperimentState, ExperimentStateV2
+    else:
+        from coleman_synthetic_portfolio.compact_state import ExperimentStateV3
+        from coleman_synthetic_portfolio.flow_contracts import ExperimentState, ExperimentStateV2
+
+    legacy_wire = inputs["normalized-state-v2/" + phase + "-state-v1.json"]
+    normalized_wire = inputs["normalized-state-v2/" + phase + "-state-v2.json"]
+    legacy = ExperimentState.from_json(legacy_wire)
+    normalized = ExperimentStateV2.from_json(normalized_wire)
+    assert legacy.to_json().encode() == legacy_wire
+    assert normalized.to_json().encode() == normalized_wire
+    assert legacy.next_index == normalized.next_index == 2
+    assert len(legacy.observations) == len(normalized.observations) == (2 if phase == "ready-two" else 1)
+    assert legacy.periods[1].observation is not None
+    assert normalized.periods[1].observation is not None
+    assert (normalized.ready_observation is not None) == (phase == "ready-two")
+    if phase == "ready-two":
+        assert normalized.ready_observation is not None
+        assert normalized.ready_observation.index == 2
+    else:
+        assert normalized.pending is not None
+        assert normalized.pending.index == 1
+    converted = ExperimentStateV3.from_normalized(normalized)
+    actual = ExperimentStateV3.from_json(converted.to_json())
+    assert actual.to_normalized().to_json().encode() == normalized_wire
+    assert actual.to_legacy().to_json().encode() == legacy_wire
+    assert ExperimentStateV3.from_legacy(legacy).to_json() == actual.to_json()
+    for restore in (
+        lambda: current.restore_state(legacy),
+        lambda: current.restore_normalized_state(normalized),
+        lambda: current.restore_catalog_state(actual),
+    ):
+        _refuse_historical_resume(restore, implementation=True)
+        assert current.export_catalog_state().to_json() == before
+
+
+def _legacy_replay_compatibility(inputs):
+    """Read the actual prior installed replay bytes and refuse image migration."""
+    from hashlib import sha256
+
+    if TYPE_CHECKING:
+        from examples.synthetic_portfolio.flow_contracts import ExperimentState
+        from examples.synthetic_portfolio.replay import PortfolioReplayHost, PortfolioReplayState
+    else:
+        from coleman_synthetic_portfolio.flow_contracts import ExperimentState
+        from coleman_synthetic_portfolio.replay import PortfolioReplayHost, PortfolioReplayState
+
+    from coleman.replay.codec import read_continuation
+
+    raw = inputs["catalog-state-v3/legacy-pending-replay-v1.json"]
+    provenance = json.loads(inputs["catalog-state-v3/legacy-replay-provenance.json"])
+    assert sha256(raw).hexdigest() == provenance["artifact_sha256"]
+    assert provenance["source_candidate"] == "47b24bbaf1796efcde3a41be60f2dca07ef8b6ac"
+    actual = read_continuation(raw, state_type=PortfolioReplayState)
+    assert actual.to_json().encode() == raw
+    assert actual.host_state.schema_version == 1
+    assert type(actual.host_state.experiment) is ExperimentState
+    assert actual.host_state.experiment.next_index == 1
+    assert actual.host_state.experiment.pending is not None
+    assert actual.host_state.experiment.pending.index == 0
+    assert actual.host_state.applied == ()
+    assert actual.state.state_codec.version == "1"
+    fresh = PortfolioReplayHost(source_fingerprint=actual.host_state.experiment.tape_fingerprint)
+    before = fresh.export_state().to_json()
+    _refuse_historical_resume(lambda: fresh.resume(actual))
+    assert fresh.export_state().to_json() == before
+
+
+def _legacy_compatibility():
+    """Exercise original rich artifacts with this actual installed SDK/provider."""
+    from hashlib import sha256
+
+    if TYPE_CHECKING:
+        from examples.synthetic_portfolio.compact_state import ExperimentStateV3
+        from examples.synthetic_portfolio.experiment import Experiment
+    else:
+        from coleman_synthetic_portfolio.compact_state import ExperimentStateV3
+        from coleman_synthetic_portfolio.experiment import Experiment
+
+    inputs = _compatibility_inputs()
+    current = Experiment()
+    before = current.export_catalog_state().to_json()
+    for phase in ("emitted-two", "ready-two"):
+        _legacy_phase_compatibility(inputs, phase, current, before)
+    virgin_wire = inputs["catalog-state-v3/catalog-virgin-state-v3.json"]
+    provenance = json.loads(inputs["catalog-state-v3/provenance.json"])
+    source = inputs["normalized-state-v2/legacy-virgin-state-v1.json"]
+    assert sha256(source).hexdigest() == provenance["source_sha256"]
+    assert sha256(virgin_wire).hexdigest() == provenance["artifact_sha256"]
+    virgin = ExperimentStateV3.from_json(virgin_wire)
+    assert virgin.to_json().encode() == virgin_wire
+    assert virgin.fingerprint == "sha256:" + sha256(virgin_wire).hexdigest()
+    assert virgin.to_legacy().to_json().encode() == source
+    _legacy_replay_compatibility(inputs)
+    return {"phases": ["emitted-two", "ready-two"], "fixtures": len(inputs), "legacy_replay_read_resume_refused": True}
+
+
+def click_compatibility():
+    """Load the actual Click command closure before checking old artifacts."""
+    from contextlib import redirect_stdout
+    from importlib.metadata import version
+    from io import StringIO
+
+    import click
+
+    if TYPE_CHECKING:
+        from examples.synthetic_portfolio.recipe import recipe
+        from examples.synthetic_portfolio.run import main as entry
+    else:
+        from coleman_synthetic_portfolio.recipe import recipe
+        from coleman_synthetic_portfolio.run import main as entry
+
+    output = StringIO()
+    previous = sys.argv
+    sys.argv = ["coleman-portfolio-example", "--recipe"]
+    try:
+        with redirect_stdout(output):
+            try:
+                entry()
+            except SystemExit as error:
+                assert error.code == 0
+    finally:
+        sys.argv = previous
+    assert output.getvalue() == recipe().to_json() + "\n"
+    return {"click": version(click.__name__), "compatibility": _legacy_compatibility()}
+
+
 def boundaries():
     """Run real funded arithmetic while rejecting any outer transport import."""
     forbidden = ("coleman.application", "coleman.transports", "coleman.runner", "mcp", "numpy", "pyarrow")
@@ -90,12 +260,21 @@ def direct():
     assert restored.step(7).to_json() == experiment.step(7).to_json()
     for index in range(8, 16):
         assert experiment.step(index).to_json() == restored.step(index).to_json()
-    assert experiment.export_state().to_json() == restored.export_state().to_json()
+    legacy = experiment.export_state()
+    legacy_wire = legacy.to_json()
+    assert legacy_wire == restored.export_state().to_json()
+    catalog = experiment.export_catalog_state()
+    # Keep one full-history converter/capacity check against independent live
+    # schema1 export; other routes compare complete native schema3 content.
+    assert catalog.to_legacy().to_json() == legacy_wire
     return {
-        "state": experiment.export_state().fingerprint,
+        "state": legacy.fingerprint,
+        "catalog_state": catalog.fingerprint,
+        "catalog_schema_version": catalog.schema_version,
         "periods": 16,
         "predictor_labels": 15,
         "complete_continuation": True,
+        "compatibility": _legacy_compatibility(),
     }
 
 
@@ -248,11 +427,11 @@ def durable(root):
     completed, retained, final_checkpoint = layout.advance_with_checkpoint(reopened, lambda: None)
     assert retained.proof.receipt.status == "retained"
     assert completed.frontier.position == retained.frontier.position == 16
-    final = final_checkpoint.experiment.to_legacy()
-    full_wire = final.to_json()
-    # The parent compares this complete-content digest with its real direct run.
+    final = final_checkpoint.experiment
+    # The parent compares the full actual schema3 content, not a summary/report.
     return {
-        "state": fingerprint(json.loads(full_wire)),
+        "catalog_state": final.fingerprint,
+        "catalog_schema_version": final.schema_version,
         "acknowledged_before_interruption": 8,
         "unacknowledged_period_reapplied": True,
         "retained_frontier": 16,
@@ -298,8 +477,10 @@ def replayed():
             host = PortfolioReplayHost(source_fingerprint=host.experiment.source_fingerprint)
             replay = host.resume(saved)
         record = replay.emit(replay.prepare(opportunity(replay, index)), execution="offline_identity_v1")
+    catalog = host.experiment.export_catalog_state()
     return {
-        "state": host.experiment.export_state().fingerprint,
+        "catalog_state": catalog.fingerprint,
+        "catalog_schema_version": catalog.schema_version,
         "periods": 16,
         "actual_causal_engine": True,
         "future_tape_in_consumer": False,
@@ -472,7 +653,8 @@ def task(root):
     stored_fingerprint = state.fingerprint
     assert result.results[0].coordinate.experiment_fingerprint == stored_fingerprint
     return {
-        "state": state.to_legacy().fingerprint,
+        "catalog_state": stored_fingerprint,
+        "catalog_schema_version": state.schema_version,
         "stored_state": stored_fingerprint,
         "job": completed.job.job_id,
         "periods": state.next_index,
@@ -544,7 +726,8 @@ def cli(root):
     stored_fingerprint = state.fingerprint
     assert result.results[0].coordinate.experiment_fingerprint == stored_fingerprint
     return {
-        "state": state.to_legacy().fingerprint,
+        "catalog_state": stored_fingerprint,
+        "catalog_schema_version": state.schema_version,
         "stored_state": stored_fingerprint,
         "periods": 16,
         "transport": "actual-cli",
@@ -630,8 +813,10 @@ async def mcp(root):
     state = read_full_task_result(service, completed.job.job_id)[0].experiment
     stored_fingerprint = state.fingerprint
     assert result.results[0].coordinate.experiment_fingerprint == stored_fingerprint
+    compatibility = _legacy_compatibility()
     return {
-        "state": state.to_legacy().fingerprint,
+        "catalog_state": stored_fingerprint,
+        "catalog_schema_version": state.schema_version,
         "stored_state": stored_fingerprint,
         "periods": 16,
         "transport": "actual-stdio",
@@ -639,6 +824,7 @@ async def mcp(root):
         "inline_completion_bytes": len(completion.to_json().encode()),
         "completed_digest": completion.fingerprint,
         "full_artifact_resolved": True,
+        "compatibility": compatibility,
     }
 
 
@@ -661,6 +847,8 @@ def main():
             result = cli(root)
         elif mode == "mcp":
             result = asyncio.run(mcp(root))
+        elif mode == "compatibility":
+            result = click_compatibility()
         elif mode == "cleanup":
             result = _cleanup_owned_jobs(root)
         else:

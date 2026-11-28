@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,47 @@ from tests.installed_support import build_install_stdlib_wheel, seed_locked_depe
 from tests.portfolio_integration.installed_driver import _cleanup_after_failure, _state_attempt
 
 ROOT = Path(__file__).parents[2]
+COMPATIBILITY_FIXTURES = {
+    "normalized-state-v2/emitted-two-state-v1.json": "66b58785aff3b347ca22e7631f3000ecc0b2b4b4fd7bc859a36963d6f86a8c41",
+    "normalized-state-v2/emitted-two-state-v2.json": "69b72cd41887296cb7635b35ad23dcea88ff16c8e2f41a684f0de2aed9c75681",
+    "normalized-state-v2/ready-two-state-v1.json": "6cef8d9f446ae40c97e1bc1ed665222a27a2710fd53e2ade7df51e744a6b94d3",
+    "normalized-state-v2/ready-two-state-v2.json": "3473f88ac6a6af631ede6b89af46f1a5f811b79cc98f7d98829514ca58f91e53",
+    "normalized-state-v2/legacy-virgin-state-v1.json": (
+        "a1d4ec2c68c108769717f641ab30e1151c08f053e0f8260cab8a074aca03800a"
+    ),
+    "catalog-state-v3/catalog-virgin-state-v3.json": "bd761d3d5fc8950b77a748434bf6c73e5e1f35d8fae6e82b0180a2b4c4ba93a4",
+    "catalog-state-v3/provenance.json": "144fa631b9ea2cc0653fc8fcc3aebe2d19998688cf8d6dc2c795434d89605930",
+    "catalog-state-v3/legacy-pending-replay-v1.json": (
+        "c57b09d00629b5fe220bfb56fcb9874f1f16812bf1bbc69e877784a8fa20a1cd"
+    ),
+    "catalog-state-v3/legacy-replay-provenance.json": (
+        "0b2d932880aaf6610c1078cba0ee2c6670780fe44078982f250f0a77a0294d21"
+    ),
+}
+
+
+def _copy_compatibility_fixtures(outside):
+    """Copy reviewed original bytes and their independently pinned SHA manifest."""
+    directory = outside / "compatibility"
+    directory.mkdir()
+    for name, expected in COMPATIBILITY_FIXTURES.items():
+        source = Path(__file__).with_name("fixtures") / name
+        raw = source.read_bytes()
+        assert sha256(raw).hexdigest() == expected
+        target = directory / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        assert target.read_bytes() == raw
+    (directory / "manifest.json").write_text(
+        json.dumps({"schema_version": 1, "sha256": COMPATIBILITY_FIXTURES}, sort_keys=True) + "\n"
+    )
+
+
+def _assert_compatibility(result):
+    """Require the helper to execute rich artifacts in this actual image."""
+    assert result["phases"] == ["emitted-two", "ready-two"]
+    assert result["fixtures"] == len(COMPATIBILITY_FIXTURES)
+    assert result["legacy_replay_read_resume_refused"]
 
 
 @pytest.mark.parametrize("phase", ["open", "commit"])
@@ -123,6 +165,7 @@ def installed(tmp_path_factory):
     outside.mkdir()
     assert not outside.is_relative_to(ROOT)
     shutil.copyfile(ROOT / "tests/portfolio_integration/installed_driver.py", outside / "driver.py")
+    _copy_compatibility_fixtures(outside)
     return {
         "owned": owned,
         "virtual": virtual,
@@ -148,11 +191,18 @@ def invoke(installed, mode, *, virtual=None):
         raise
 
 
-def expected_state(installed):
-    """Retain exact-source direct evidence without depending on pytest order."""
+def _direct_result(installed):
+    """Run the one real direct reference irrespective of collected test order."""
     if "direct" not in installed:
         installed["direct"] = invoke(installed, "direct")
-    return installed["direct"]["state"]
+    return installed["direct"]
+
+
+def expected_catalog_state(installed):
+    """Select full native content from that same real sixteen-period reference."""
+    result = _direct_result(installed)
+    assert result["catalog_schema_version"] == 3
+    return result["catalog_state"]
 
 
 def test_installed_domain_has_real_exact_arithmetic_and_no_transport_dependency(installed):
@@ -235,24 +285,29 @@ print('base-remains-click-free')
     assert "No such option" in invalid.stderr
     assert "Traceback" not in invalid.stderr
     assert not (outside / "synthetic-portfolio-artifacts").exists()
+    compatibility = invoke(installed, "compatibility", virtual=cli)
+    assert compatibility["click"] == expected["click"]
+    _assert_compatibility(compatibility["compatibility"])
     assert command([str(base / "bin/python"), "-I", "-B", "-c", program], environment, outside).strip() == (
         "base-remains-click-free"
     )
 
 
 def test_installed_full_components_continue_original_pending_and_state(installed):
-    result = invoke(installed, "direct")
+    result = _direct_result(installed)
     assert result["complete_continuation"]
     assert result["periods"] == 16
     assert result["predictor_labels"] == 15
-    installed["direct"] = result
+    assert result["catalog_schema_version"] == 3
+    _assert_compatibility(result["compatibility"])
 
 
 def test_installed_actual_causal_engine_matches_direct_with_ready_phase_restart(installed):
     result = invoke(installed, "replay")
     assert result["actual_causal_engine"]
     assert not result["future_tape_in_consumer"]
-    assert result["state"] == expected_state(installed)
+    assert result["catalog_schema_version"] == 3
+    assert result["catalog_state"] == expected_catalog_state(installed)
 
 
 def test_installed_real_store_interrupts_without_false_ack_and_resumes_identically(installed):
@@ -261,19 +316,22 @@ def test_installed_real_store_interrupts_without_false_ack_and_resumes_identical
     assert result["retained_frontier"] == 16
     assert result["concurrent_mathematical_bodies"] == 1
     assert result["concurrent_writer_statuses"].count("new") == 1
-    assert result["state"] == expected_state(installed)
+    assert result["catalog_schema_version"] == 3
+    assert result["catalog_state"] == expected_catalog_state(installed)
 
 
 def test_installed_real_shared_task_uses_identical_components_and_original_request(installed):
     result = invoke(installed, "task")
     assert result["periods"] == 16
-    assert result["state"] == expected_state(installed)
+    assert result["catalog_schema_version"] == 3
+    assert result["catalog_state"] == expected_catalog_state(installed)
 
 
 def test_installed_actual_cli_executes_same_frozen_task(installed):
     result = invoke(installed, "cli")
     assert result["transport"] == "actual-cli"
-    assert result["state"] == expected_state(installed)
+    assert result["catalog_schema_version"] == 3
+    assert result["catalog_state"] == expected_catalog_state(installed)
     assert result["report_transfer"] == "complete-compact-v2"
     assert result["full_artifact_resolved"]
     assert result["inline_completion_bytes"] < 1024**2
@@ -304,7 +362,9 @@ def test_installed_actual_optional_mcp_executes_same_frozen_task(installed):
     )
     result = invoke(installed, "mcp", virtual=virtual)
     assert result["transport"] == "actual-stdio"
-    assert result["state"] == expected_state(installed)
+    assert result["catalog_schema_version"] == 3
+    assert result["catalog_state"] == expected_catalog_state(installed)
     assert result["report_transfer"] == "complete-compact-v2"
     assert result["full_artifact_resolved"]
     assert result["inline_completion_bytes"] < 1024**2
+    _assert_compatibility(result["compatibility"])
