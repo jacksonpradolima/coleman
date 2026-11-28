@@ -241,6 +241,7 @@ class CatalogPortfolioOwner:
 
 
 _AUDITED_CATALOG_EXPORT = CatalogPortfolioOwner.export_state
+_AUDITED_CATALOG_EXPORT_CODE = _AUDITED_CATALOG_EXPORT.__code__
 
 
 class _StagedCatalogPortfolioOwner(CatalogPortfolioOwner):
@@ -265,7 +266,13 @@ class _StagedCatalogPortfolioOwner(CatalogPortfolioOwner):
         Customized public exports retain their ordinary call. No authority
         token, cross-operation cache or prevalidated-input flag is accepted.
         """
-        if CatalogPortfolioOwner.export_state is not _AUDITED_CATALOG_EXPORT:
+        writer = CatalogPortfolioOwner.export_state
+        if (
+            writer is not _AUDITED_CATALOG_EXPORT
+            or writer.__code__ is not _AUDITED_CATALOG_EXPORT_CODE
+            or writer.__defaults__ is not None
+            or writer.__kwdefaults__ is not None
+        ):
             return super().export_state()
         captured = self.experiment._capture_catalog_body()  # pylint: disable=protected-access
         ridge = _ridge_representation(captured.ridge, ExperimentBodyV3)

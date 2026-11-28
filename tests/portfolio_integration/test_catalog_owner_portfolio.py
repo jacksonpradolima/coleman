@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from types import FunctionType
 
 import pytest
 
@@ -79,3 +80,24 @@ def test_custom_catalog_owner_export_retains_its_real_dispatch(tmp_path, monkeyp
     result = owner.export_state()
     assert calls == [owner]
     assert json.loads(result.to_json())["schema_version"] == 3
+
+
+def test_in_place_catalog_writer_instrumentation_retains_actual_export_callback(tmp_path, monkeypatch):
+    layout, _store = make_layout(tmp_path, checkpoint_profile="catalog-v3")
+    owner = layout.binding.new_owner()
+    original = CatalogPortfolioOwner.export_state
+    unchanged = FunctionType(original.__code__, original.__globals__, argdefs=original.__defaults__)
+    calls = []
+    monkeypatch.setitem(original.__dict__, "_review_original", unchanged)
+    monkeypatch.setitem(original.__dict__, "_review_events", calls)
+
+    def observed(current):
+        writer = CatalogPortfolioOwner.export_state
+        writer.__dict__["_review_events"].append(current)
+        return writer.__dict__["_review_original"](current)
+
+    monkeypatch.setattr(original, "__code__", observed.__code__)
+    assert CatalogPortfolioOwner.export_state is original
+    result = owner.export_state()
+    assert calls == [owner]
+    assert layout.binding.codec.decode(layout.binding.codec.encode(result).content).to_json() == result.to_json()

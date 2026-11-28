@@ -46,6 +46,9 @@ from coleman.replay.contracts import ReplayContinuation, ReplayPolicy, ReplaySta
 from coleman.replay.engine import CausalReplay, ReplayConsumer
 from coleman.results import domain
 
+# The provider imports this private selector after PortfolioReplayHost exists.
+# Suppress only this intentional reverse edge; other cycles remain checked.
+# pylint: disable-next=cyclic-import
 from . import replay as provider
 
 

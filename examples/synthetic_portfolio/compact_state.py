@@ -181,12 +181,16 @@ class ExecutionV3(_InteriorV3):
     fees: Index
     status: Literal["executed", "refused"]
     reason: Literal["settled", "missing_price", "stale_price", "missing_fee", "ineligible_fee", "insufficient_funding"]
+    # These exact credit/trade fields intentionally retain native Execution's
+    # contract. Only shared input links and the enclosing wire grammar differ.
+    # pylint: disable=duplicate-code
     trades: Annotated[tuple[Trade, ...], Field(max_length=8)]
     gross_value: Exact | None
     net_value: Exact | None
     turnover: Exact | None
     proportional_paid: Exact | None
     recurring_paid: Exact | None
+    # pylint: enable=duplicate-code
 
 
 class CandidateV3(_InteriorV3):
@@ -473,7 +477,25 @@ class ExperimentStateV3(ExperimentBodyV3, PortfolioContract):
     root, avoiding another whole-archive serialization at every interior node.
     """
 
-    # The bounded standalone retains the unchanged public writer/property. It
-    # must not inherit the interior accessor that promotes into this class.
-    to_json = VersionedContract.to_json
+    def to_json(self) -> str:
+        """Invoke the original versioned writer on this bounded standalone state.
+
+        Returns
+        -------
+        str
+            Complete validated canonical schema3 JSON.
+
+        Raises
+        ------
+        ValueError, TypeError, UnicodeError
+            Any original selected-reader, finite-value or bounded-wire refusal.
+
+        Notes
+        -----
+        This explicit base call retains stock writer semantics and prevents
+        recursion through the body's standalone-promotion accessor. It is a
+        wrapper, not the identical inherited function object.
+        """
+        return VersionedContract.to_json(self)
+
     fingerprint = VersionedContract.fingerprint

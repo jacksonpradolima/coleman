@@ -354,7 +354,7 @@ def test_body_writer_and_fingerprint_use_the_actual_bounded_standalone_contract(
     expected = json.dumps(
         body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
     )
-    assert ExperimentStateV3.to_json is VersionedContract.to_json
+    assert ExperimentStateV3.to_json is not ExperimentBodyV3.to_json
     assert ExperimentStateV3.fingerprint is VersionedContract.fingerprint
     assert body.to_json() == standalone.to_json() == expected
     assert body.fingerprint == standalone.fingerprint == "sha256:" + hashlib.sha256(expected.encode()).hexdigest()
