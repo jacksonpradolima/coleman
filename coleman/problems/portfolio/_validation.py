@@ -9,6 +9,7 @@ from coleman.core.primitives import fingerprint
 from coleman.problems.portfolio._settlement_validation import _accepted, _refusal
 
 if TYPE_CHECKING:
+    from coleman.problems.portfolio._identity import _NativeIdentity
     from coleman.problems.portfolio.contracts import Execution, Valuation
 
 
@@ -55,14 +56,14 @@ def _valuation_weights(value: Valuation, total: Fraction | None) -> None:
             raise ValueError("Drifted weight differs from the exact retained marked value")
 
 
-def _input_identity(value: Execution) -> str:
+def _input_identity(value: Execution, identities: _NativeIdentity) -> str:
     """Recompute declared complete input identity; content is not authenticity."""
     return fingerprint(
         {
-            "book": value.before.fingerprint,
-            "prices": value.valuation.prices.fingerprint,
-            "target": None if value.target is None else value.target.fingerprint,
-            "fees": value.fees.fingerprint,
+            "book": identities.of(value.before),
+            "prices": identities.of(value.valuation.prices),
+            "target": None if value.target is None else identities.of(value.target),
+            "fees": identities.of(value.fees),
             "request": value.request.model_dump(mode="json"),
         }
     )
@@ -70,16 +71,18 @@ def _input_identity(value: Execution) -> str:
 
 def _validate_execution(value: Execution) -> None:
     """Check exact original mark, settlement conservation and target interpretation."""
+    from coleman.problems.portfolio._identity import _NativeIdentity  # pylint: disable=import-outside-toplevel
+
+    identities = _NativeIdentity()
     assets = tuple(position.asset for position in value.before.positions)
     prices = value.valuation.prices
-    if (
-        tuple(quote.asset for quote in prices.quotes) != assets
-        or value.valuation.book_fingerprint != value.before.fingerprint
+    if tuple(quote.asset for quote in prices.quotes) != assets or value.valuation.book_fingerprint != identities.of(
+        value.before
     ):
         raise ValueError("Settlement valuation belongs to another exact funded book")
     if value.target is not None and tuple(weight.asset for weight in value.target.weights) != assets:
         raise ValueError("Settlement target has another exact asset catalogue")
-    if value.input_fingerprint != _input_identity(value):
+    if value.input_fingerprint != _input_identity(value, identities):
         raise ValueError("Settlement input identity differs from its complete original inputs")
     amounts, gross = _original_mark(value)
     if value.status == "refused":

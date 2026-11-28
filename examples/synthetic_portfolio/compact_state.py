@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ModelWrapValidatorHandler, model_validator
 
+from coleman.core._dispatch import _namespace_snapshot
 from coleman.core._wire import model_storage
 from coleman.core.actions import Weight
 from coleman.core.base import CoreImmutable, VersionedContract
@@ -23,6 +24,7 @@ from coleman.objectives.volatility import Clipping, LossReason, ScaleSelection
 from coleman.optimization.continuous_contracts import ContinuousSolution
 from coleman.prediction import RidgePayload, RidgePrediction
 from coleman.problems.portfolio import Book, Exact, Fees, PricePanel, Target
+from coleman.problems.portfolio._identity import _native_identity_scope, _without_native_identity_scope
 from coleman.problems.portfolio.contracts import PortfolioContract, Trade
 from coleman.state.contracts import AlgorithmState
 
@@ -264,6 +266,42 @@ class ExperimentBodyV3(_InteriorV3):
         validate_body(self)
         return self
 
+    @model_validator(mode="wrap")
+    @classmethod
+    def _catalog_identity_scope(cls, value: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        """Enclose complete native admission and mathematics in one operation.
+
+        Parameters
+        ----------
+        value : object
+            Original untrusted input; the actual selected handler admits it.
+        handler : ModelWrapValidatorHandler
+            Real Pydantic field and complete mathematical/causal reader.
+
+        Returns
+        -------
+        Self
+            Actual fully read body, without a caller-supplied validation flag.
+
+        Raises
+        ------
+        ValueError, TypeError
+            Any unchanged selected reader or native mathematical check refuses.
+
+        Notes
+        -----
+        Only the original exact body/standalone schemas qualify. Subclasses or
+        changed handlers suspend a parent's eligibility and retain ordinary
+        native fingerprint validation. The private scope stores code metadata,
+        never inputs, digests or mathematical admission results; it ends even
+        on interrupts. Every native catalogue reader and semantic audit runs.
+        """
+        if not any(cls is native for native in _NATIVE_READERS) or not _NATIVE_READER_DISPATCH.unchanged():
+            with _without_native_identity_scope():
+                return handler(value)
+        with _native_identity_scope():
+            return handler(value)
+
     @property
     def observations(self):
         """Return complete original labels in their unchanged chronological order.
@@ -503,3 +541,9 @@ class ExperimentStateV3(ExperimentBodyV3, PortfolioContract):
         return VersionedContract.to_json(self)
 
     fingerprint = VersionedContract.fingerprint
+
+
+# Exact first-party readers are selected by source, never by a wire tag. Capture
+# their compiled fields and callbacks before consumers can customize the module.
+_NATIVE_READERS = (ExperimentBodyV3, ExperimentStateV3)
+_NATIVE_READER_DISPATCH = _namespace_snapshot(globals())

@@ -6,12 +6,15 @@ neither a broker integration nor financial funding, margin or risk approval.
 
 from __future__ import annotations
 
+import fractions
+import math
 from fractions import Fraction
 from math import gcd
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
+from coleman.core._dispatch import _namespace_snapshot
 from coleman.core._wire import BoundedContract
 from coleman.core.base import CoreImmutable
 from coleman.core.identity import Reference
@@ -371,3 +374,15 @@ class Execution(PortfolioContract):
             raise ValueError("Executed settlement requires complete exact quantities")
         _validate_execution(self)
         return self
+
+
+# Capture the complete native definitions before a consumer can customize them.
+# The companion identity module is imported lazily, after this module finishes.
+_NATIVE_TYPES = (Reference, Exact, Position, PriceQuote, AssetWeight, Book, PricePanel, Target, Fees)
+_NATIVE_NAMES = tuple((kind, frozenset(kind.model_fields)) for kind in _NATIVE_TYPES)
+_NATIVE_CONFIGS = tuple((kind, tuple(kind.model_config.items())) for kind in _NATIVE_TYPES)
+_NATIVE_SCHEMAS = tuple(
+    (kind, kind.__mro__, kind.__pydantic_validator__, kind.__pydantic_serializer__) for kind in _NATIVE_TYPES
+)
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())
+_RATIONAL_DISPATCHES = tuple(_namespace_snapshot(vars(module)) for module in (fractions, math))
