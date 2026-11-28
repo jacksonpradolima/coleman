@@ -99,7 +99,8 @@ def _spawn(
     if bootstrap_profile is not None:
         arguments[1:1] = ["-I", "-B"]
         arguments.extend(["--bootstrap-profile", HostBootstrapProfile.model_validate(bootstrap_profile).to_json()])
-    subprocess.Popen(
+    # A Popen context waits on exit; this coordinator must detach its owner.
+    subprocess.Popen(  # pylint: disable=consider-using-with
         arguments,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -313,20 +314,22 @@ def _work(root: Path, job_id: str, bootstrap_profile: HostBootstrapProfile | Non
     with closing(store.connect()) as connection:
         task = next(job for job in store.records(connection) if job.job_id == job_id)
     if isinstance(task, TaskJobRecord):
-        from coleman.application.execution_driver import run_job as run_task
+        # Keep family implementations lazy at this fixed execution boundary.
+        from coleman.application.execution_driver import run_job as run_task  # pylint: disable=import-outside-toplevel
 
         run_task(root, job_id, bootstrap_profile=bootstrap_profile)
     else:
-        from coleman.application.workflow_worker import run_job
+        from coleman.application.workflow_worker import run_job  # pylint: disable=import-outside-toplevel
 
         run_job(root, job_id)
 
 
 def _verify_inherited_lock(path: Path, descriptor: int) -> None:
     """Verify the actual retained inode and exclusive inherited ownership, without a PID assumption."""
-    import fcntl
+    # POSIX ownership is qualified only when entering this worker boundary.
+    import fcntl  # pylint: disable=import-outside-toplevel
 
-    from coleman.corpus.materialization import validate_source_storage
+    from coleman.corpus.materialization import validate_source_storage  # pylint: disable=import-outside-toplevel
 
     validate_source_storage(path)
     inherited, current = os.fstat(descriptor), path.stat()
