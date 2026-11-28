@@ -31,7 +31,7 @@ def test_container_allowance_counts_only_containers_and_keeps_legacy_fallback(ki
 @pytest.mark.parametrize("poison", [None, "nonfinite", "unsupported", "nonstring-key"])
 def test_every_wide_array_occurrence_is_checked_and_later_calls_are_fresh(position, poison):
     shared = {"values": [0, -0.0, False, None, "ação"]}
-    value = [shared] * 256
+    value = list[object]([shared] * 256)
     if poison is not None:
         invalid = {
             "nonfinite": float("inf"),
