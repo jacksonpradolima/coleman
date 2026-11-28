@@ -651,23 +651,6 @@ def test_smoke_examples_parquet_base_scenarios(relative_path):
 @pytest.mark.parametrize(
     "relative_path",
     [
-        "alibaba@druid/features-engineered.parquet",
-        "square@retrofit/features-engineered.parquet",
-        "fakedata/features-engineered.parquet",
-        "core@dune-common/dune@debian_10 clang-7-libcpp-17/features-engineered.parquet",
-        "core@dune-common/dune@debian_11 gcc-10-20/features-engineered.parquet",
-        "core@dune-common/dune@ubuntu_20_04 clang-10-20/features-engineered.parquet",
-        "core@dune-common/dune@total/features-engineered.parquet",
-    ],
-)
-def test_smoke_examples_parquet_base_scenarios_duplicate(relative_path):
-    """Duplicate smoke test marker (unused)."""
-    pass
-
-
-@pytest.mark.parametrize(
-    "relative_path",
-    [
         "alibaba@druid/features-engineered-contextual.parquet",
         "square@retrofit/features-engineered-contextual.parquet",
     ],

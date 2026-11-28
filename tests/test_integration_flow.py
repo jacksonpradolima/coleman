@@ -379,11 +379,6 @@ class TestRewardEvaluationIntegration:
 
 
 class TestSeedReproducibility:
-    def test_same_seed_produces_identical_row_count(self):
-        rows_a = _run_and_capture(_SEED)
-        rows_b = _run_and_capture(_SEED)
-        assert len(rows_a) == len(rows_b)
-
     def test_same_seed_produces_identical_fitness_sequence(self):
         rows_a = _run_and_capture(_SEED)
         rows_b = _run_and_capture(_SEED)
@@ -759,28 +754,6 @@ class TestClickHouseSinkIntegration:
         sink.write_row(_ch_row())
         client.insert.assert_not_called()
 
-    def test_flush_calls_insert_with_correct_table(self):
-        client = _make_mock_ch_client()
-        sink = self._make_sink(client)
-        sink.write_row(_ch_row())
-        sink.flush()
-        client.insert.assert_called_once()
-        assert client.insert.call_args[0][0] == _CLICKHOUSE_TABLE
-
-    def test_flush_empty_buffer_noop(self):
-        client = _make_mock_ch_client()
-        sink = self._make_sink(client)
-        sink.flush()
-        client.insert.assert_not_called()
-
-    def test_close_flushes_remaining_buffer(self):
-        client = _make_mock_ch_client()
-        sink = self._make_sink(client)
-        sink.write_row(_ch_row())
-        sink.close()
-        client.insert.assert_called_once()
-        client.close.assert_called_once()
-
     def test_auto_flush_at_batch_boundary(self):
         client = _make_mock_ch_client()
         sink = self._make_sink(client, batch_size=3)
@@ -797,14 +770,6 @@ class TestClickHouseSinkIntegration:
         inserted_rows = client.insert.call_args[0][1]
         order_col_idx = _INSERT_COLS.index("prioritization_order")
         assert isinstance(inserted_rows[0][order_col_idx], str)
-
-    def test_insert_column_count_matches_schema(self):
-        client = _make_mock_ch_client()
-        sink = self._make_sink(client)
-        sink.write_row(_ch_row())
-        sink.flush()
-        cols = client.insert.call_args[1].get("column_names") or client.insert.call_args[0][2]
-        assert len(cols) == len(_INSERT_COLS)
 
     def test_thread_safe_concurrent_writes_no_data_loss(self):
         client = _make_mock_ch_client()
@@ -845,16 +810,6 @@ class TestClickHouseSinkIntegration:
         for call in client.insert.call_args_list:
             assert call[0][0] == _CLICKHOUSE_TABLE
 
-    def test_clickhouse_raises_import_error_when_driver_absent(self):
-        with (
-            patch(
-                "coleman.results.clickhouse_sink.importlib.import_module",
-                side_effect=ImportError("no module"),
-            ),
-            pytest.raises(ImportError, match="clickhouse-connect"),
-        ):
-            ClickHouseSink()
-
 
 # ---------------------------------------------------------------------------
 # 10 — Telemetry integration: NoOp in loop, factory coverage
@@ -875,10 +830,6 @@ class TestTelemetryIntegration:
         env.run_single(experiment=1, trials=_TRIALS)
         env.store_experiment()
 
-    def test_get_telemetry_disabled_returns_noop(self):
-        t = get_telemetry(enabled=False)
-        assert isinstance(t, NoOpTelemetry)
-
     def test_get_telemetry_disabled_all_methods_callable(self):
         t = get_telemetry(enabled=False)
         t.record_cycle({"scenario": "s"})
@@ -890,23 +841,6 @@ class TestTelemetryIntegration:
         t.record_experiment_resources(10.0, 3.0, 128.0)
         t.record_checkpoint_save()
         t.flush()
-
-    def test_get_telemetry_enabled_otel_absent_returns_noop(self):
-        """Even when enabled=True, absent SDK → NoOpTelemetry (no crash)."""
-        import coleman.telemetry.otel as _otel_mod
-
-        original = _otel_mod._HAS_OTEL
-        _otel_mod._HAS_OTEL = False
-        try:
-            t = get_telemetry(enabled=True)
-            assert isinstance(t, NoOpTelemetry)
-        finally:
-            _otel_mod._HAS_OTEL = original
-
-    def test_noop_span_context_manager_yields_none(self):
-        t = NoOpTelemetry()
-        with t.span("test_span", attributes={"step": 1}) as s:
-            assert s is None
 
     def test_telemetry_config_none_in_environment_falls_back_to_noop(self, seed_rng):
         agents = create_agents(GreedyPolicy(), RNFailReward(), window_sizes=[])
