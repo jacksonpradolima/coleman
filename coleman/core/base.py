@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, cast
 
+import pydantic.main as pydantic_main
 from pydantic import BaseModel, ConfigDict, Field
 
+from coleman.core._dispatch import _dispatch_snapshot, _namespace_snapshot
 from coleman.core.primitives import canonical_json, decode_json, fingerprint
 
 
@@ -230,3 +232,14 @@ class CoreContract(_GuardedJSON, VersionedContract):
     Pydantic JSON route preserves Decimal tokens until each numeric role checks
     projection. No runtime, registration or storage is required.
     """
+
+
+# Original writer metadata belongs here, before downstream consumers can
+# customize this module and subsequently import state or domain integrations.
+_VERSIONED_JSON_WRITER = _dispatch_snapshot((VersionedContract.to_json,))[0]
+
+# Third-party framework dispatch is assumed stock at first COLEMAN import.
+_PYDANTIC_DISPATCH = _namespace_snapshot(cast(dict[str, Any], vars(pydantic_main)))
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

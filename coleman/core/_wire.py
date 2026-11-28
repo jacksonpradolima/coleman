@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, model_validator
 
+from coleman.core._dispatch import _namespace_snapshot
 from coleman.core.base import CoreContract
 from coleman.core.primitives import canonical_json
 from coleman.core.reading import bounded_json_bytes
@@ -472,3 +473,7 @@ def wire_size(value: Any) -> int:
     """
     payload = value.model_dump(mode="json") if hasattr(value, "model_dump") else value
     return len(canonical_json(payload).encode("utf-8"))
+
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

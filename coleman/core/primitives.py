@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import json.decoder as json_decoder
+import json.encoder as json_encoder
 import math
 from decimal import Decimal
 from typing import Annotated, Any
 
 from pydantic import Field
+
+from coleman.core._dispatch import _namespace_snapshot
 
 MAX_MEMBERS = 4096
 MAX_DIMENSIONS = 64
@@ -318,3 +322,10 @@ def fingerprint(payload: Any) -> str:
     its producer, license, temporal availability or scientific eligibility.
     """
     return "sha256:" + hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+# Standard-library dispatch is assumed stock at first COLEMAN import.
+_JSON_LIBRARY_DISPATCHES = tuple(_namespace_snapshot(vars(module)) for module in (json, json_encoder, json_decoder))
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

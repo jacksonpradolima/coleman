@@ -7,6 +7,8 @@ from typing import Annotated, Any
 
 from pydantic import AfterValidator, AwareDatetime, BeforeValidator
 
+from coleman.core._dispatch import _namespace_snapshot
+
 
 def _iso_time(value: Any) -> Any:
     """Accept ISO strings or datetimes, without numeric epoch/scale inference."""
@@ -23,3 +25,7 @@ def _utc(value: datetime) -> datetime:
 
 
 Timestamp = Annotated[AwareDatetime, BeforeValidator(_iso_time), AfterValidator(_utc)]
+
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

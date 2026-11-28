@@ -1,6 +1,9 @@
 """In-place Python dispatch changes retain actual constructor/restore behavior."""
 
+import subprocess
+import sys
 from dataclasses import replace
+from pathlib import Path
 from types import FunctionType
 
 import pytest
@@ -69,6 +72,44 @@ def test_inherited_codec_writer_keeps_actual_public_refusals(monkeypatch, hook):
     ):
         with pytest.raises(RuntimeError, match="writer refusal"):
             operation()
+
+
+@pytest.mark.parametrize("hook", ["replacement", "in-place"])
+def test_core_writer_customized_before_state_import_still_controls_admission(hook):
+    program = """
+import sys
+from coleman.core import base
+def refusing(self):
+    raise RuntimeError('pre-import writer refusal')
+if sys.argv[1] == 'replacement':
+    base.VersionedContract.to_json = refusing
+else:
+    base.VersionedContract.to_json.__code__ = refusing.__code__
+from tests.state.test_component_reader_values import DeclaredState, codec_for
+from coleman.state.components import ComponentValue
+payload = b'{"amount":"2.00","nullable":null,"schema_version":1,"signed":-3,"zero":-0.0}'
+state = DeclaredState.from_json(payload)
+codec = codec_for(DeclaredState)
+for operation in (lambda: state.to_json(), lambda: codec.encode(state),
+                  lambda: codec.decode(payload), lambda: ComponentValue.from_bytes(codec, payload)):
+    try:
+        operation()
+    except RuntimeError as error:
+        assert str(error) == 'pre-import writer refusal'
+    else:
+        raise AssertionError('Actual pre-import public writer was bypassed')
+print('all-four-actual-refusals')
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", program, hook],
+        cwd=Path(__file__).parents[2],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "all-four-actual-refusals"
 
 
 def test_in_place_refusing_post_init_matches_the_actual_ordinary_constructor(monkeypatch):
@@ -259,3 +300,42 @@ def test_shallow_keyword_default_members_are_observed_without_deep_equality():
     keywords["marker"] = second
     assert not any(state.unchanged() for state in states)
     assert configured() is second
+
+
+@pytest.mark.parametrize("hook", ["replacement", "in-place"])
+def test_changed_inherited_writer_retains_the_full_ordinary_restore_sequence(state_example, monkeypatch, hook):
+    writer = base.VersionedContract.to_json
+    original = FunctionType(
+        writer.__code__, writer.__globals__, writer.__name__, writer.__defaults__, writer.__closure__
+    )
+    original.__kwdefaults__ = writer.__kwdefaults__
+    expected = case_for(state_example, count=2)
+    actual = case_for(state_example, count=2)
+
+    def observed(self, original=original):
+        if type(self).__name__ == "CompleteState":
+            type(self).events.append("inherited-writer:" + str(self.signed))
+        return original(self)
+
+    if hook == "replacement":
+        monkeypatch.setattr(base.VersionedContract, "to_json", observed)
+    else:
+        _replace_function(monkeypatch, writer, observed)
+
+    class OrdinaryStage(StagedCollection):
+        pass
+
+    expected.events.clear()
+    CompleteState.events = expected.events
+    with monkeypatch.context() as ordinary_patch:
+        captured_stages(ordinary_patch, subclass=OrdinaryStage)
+        _prepare.stage(expected.prepared, expected.bindings)._close()
+    ordinary = tuple(expected.events)
+    assert ordinary.count("inherited-writer:0") == 6
+    assert ordinary.count("inherited-writer:-3") == 6
+
+    actual.events.clear()
+    CompleteState.events = actual.events
+    CompleteState.reads = 0
+    _prepare.stage(actual.prepared, actual.bindings)._close()
+    assert tuple(actual.events) == ordinary

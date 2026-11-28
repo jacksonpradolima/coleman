@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Literal
 
+from coleman.core._dispatch import _namespace_snapshot
+
 MAXIMUM_DEPTH = 64
 ReaderLabel = Literal["Replay", "State"]
 _STRUCTURAL = re.compile(r'[^"{}\[\]]*+(?:"[^"\\]*+(?:\\.[^"\\]*+)*+\\?"?[^"{}\[\]]*+)*+(.)?', re.DOTALL)
@@ -77,3 +79,7 @@ def _depth(text: str, label: ReaderLabel) -> None:
         depth += changes[character]
         if not 0 <= depth <= MAXIMUM_DEPTH:
             raise ValueError(f"{label} JSON container depth is invalid or exceeds 64")
+
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())
