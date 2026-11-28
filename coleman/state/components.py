@@ -83,20 +83,20 @@ class _FunctionState:
         )
 
 
-def _dispatch_functions(member: object) -> tuple[FunctionType, ...]:
-    """Read exact stock functions and descriptor accessors without invoking them."""
+def _dispatch_functions(member: object) -> list[FunctionType]:
+    """Collect stock functions and descriptor accessors without invoking them."""
     kind = type(member)
     if kind is FunctionType:
-        return (cast(FunctionType, member),)
+        return [cast(FunctionType, member)]
     if isinstance(member, (staticmethod, classmethod)) and kind in (staticmethod, classmethod):
         return _dispatch_functions(member.__func__)
     if isinstance(member, property) and kind is property:
-        return tuple(
+        return [
             function
             for accessor in (member.fget, member.fset, member.fdel)
             for function in _dispatch_functions(accessor)
-        )
-    return ()
+        ]
+    return []
 
 
 def _dispatch_snapshot(members: tuple[object, ...]) -> tuple[_FunctionState, ...]:
