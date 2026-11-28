@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from coleman.core._wire import model_storage
 from coleman.core.actions import Weight
@@ -475,7 +475,11 @@ class ExperimentStateV3(ExperimentBodyV3, PortfolioContract):
     remain separate; conversion and execution compatibility are explicit.
     The task checkpoint embeds ExperimentBodyV3 under its own actual bounded
     root, avoiding another whole-archive serialization at every interior node.
+    The standalone declares the complete effective configuration explicitly;
+    neither inherited branch may silently determine a conflicting setting.
     """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, revalidate_instances="always")
 
     def to_json(self) -> str:
         """Invoke the original versioned writer on this bounded standalone state.

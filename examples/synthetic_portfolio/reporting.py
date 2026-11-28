@@ -123,14 +123,14 @@ def publish(state: ExperimentState, directory: Path, *, guard: Callable[[], None
     writer.write_immutable_stream(directory / "trajectory.json", (json_bytes,), maximum_bytes=16 * 1024**2)
     guard()
     writer.write_immutable_stream(directory / "trajectory.parquet", (parquet_bytes,), maximum_bytes=16 * 1024**2)
-    clipping = tuple(
+    clipping = [
         clipping_statistics(
             tuple(row.applications[member] for row in current.observations if (row.index < 6) == development),
             split=model.ref("labels-available-development" if development else "labels-available-protected"),
         ).model_dump(mode="json")
         for member in range(3)
         for development in (True, False)
-    )
+    ]
     manifest = canonical_json(
         {
             "schema_version": 1,
@@ -140,7 +140,7 @@ def publish(state: ExperimentState, directory: Path, *, guard: Callable[[], None
             "json_sha256": "sha256:" + sha256(json_bytes).hexdigest(),
             "parquet_sha256": "sha256:" + sha256(parquet_bytes).hexdigest(),
             "rows": len(records),
-            "clipping_statistics": list(clipping),
+            "clipping_statistics": clipping,
         }
     )
     destination = directory / "complete.json"

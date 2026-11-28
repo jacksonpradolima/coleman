@@ -70,6 +70,54 @@ def _codec(state: ExperimentStateV3) -> ComponentCodec[ExperimentStateV3]:
     )
 
 
+@pytest.mark.parametrize("state_type", [ExperimentBodyV3, ExperimentStateV3])
+def test_schema3_profiles_keep_the_complete_effective_immutable_configuration(state_type, compact):
+    """Prevent a future base configuration from relaxing either schema3 profile."""
+    assert state_type.model_config == {"extra": "forbid", "frozen": True, "revalidate_instances": "always"}
+    assert state_type.model_fields["schema_version"].is_required()
+    supplied = compact["emitted-two"].model_dump(mode="python")
+    state = state_type.model_validate(supplied)
+    original_wire = state.to_json()
+    original_index = state.next_index
+    with pytest.raises(ValidationError, match="frozen_instance"):
+        state.next_index = original_index
+    copied = state.model_copy(update={"schema_version": True})
+    with pytest.raises(ValidationError):
+        state_type.model_validate(copied)
+    unknown = supplied | {"unknown_owned_field": 0}
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        state_type.model_validate(unknown)
+    assert state.to_json() == original_wire
+
+
+def test_refactored_control_profiles_keep_existing_independent_golden_bytes(originals):
+    """Retain every full control law from the versioned pre-refactor artifact."""
+    records = originals["emitted-two"].controlled
+    assert {record.name for record in records} == {
+        "plain",
+        "anchored",
+        "bounded",
+        "movement",
+        "cadence",
+        "penalized",
+        "anchored-bounded-interval-l1",
+        "composed-online",
+    }
+    for record in records:
+        actual = model.controlled_config(record.name, strength=0.05)
+        assert actual.to_json() == record.state.payload.config.to_json()
+
+
+@pytest.mark.parametrize("mode", ["plain", "anchored", "bounded", "movement", "cadence"])
+def test_projection_profiles_do_not_read_an_unused_penalty_strength(originals, mode):
+    """An inactive L1 branch must not instantiate or validate its dormant input."""
+    expected = next(
+        record.state.payload.config for record in originals["emitted-two"].controlled if record.name == mode
+    )
+    actual = model.controlled_config(mode, strength=float("nan"))
+    assert actual.to_json() == expected.to_json()
+
+
 @pytest.mark.parametrize("phase", ["emitted-two", "ready-two"])
 def test_actual_schema3_roundtrip_preserves_every_independent_v2_field(originals, compact, phase):
     """Compare actual root/codec round trips with independent complete v2 bytes."""
@@ -145,8 +193,9 @@ def test_explicit_read_conversion_keeps_old_reader_and_complete_bytes(originals,
     assert converted.to_json() == compact[phase].to_json()
     assert converted.to_normalized().to_json().encode() == expected
     assert converted.to_legacy().to_json().encode() == (FIXTURES / (phase + "-state-v1.json")).read_bytes()
+    converted_wire = converted.to_json()
     with pytest.raises(ValueError):
-        ExperimentStateV2.from_json(converted.to_json())
+        ExperimentStateV2.from_json(converted_wire)
 
 
 def test_schema3_cold_reader_does_not_call_legacy_root_or_interior_readers(compact, monkeypatch):
@@ -234,11 +283,13 @@ def test_duplicate_and_unused_catalogues_refuse_without_mutating_input(compact):
     duplicate = source.catalogues.model_copy(
         update={"prices": (*source.catalogues.prices, source.catalogues.prices[0])}
     )
+    duplicate_state = source.model_copy(update={"catalogues": duplicate})
     with pytest.raises(ValueError, match="duplicate"):
-        ExperimentStateV3.model_validate(source.model_copy(update={"catalogues": duplicate}))
+        ExperimentStateV3.model_validate(duplicate_state)
     unused = source.catalogues.model_copy(update={"prices": (*source.catalogues.prices, model.prices(7))})
+    unused_state = source.model_copy(update={"catalogues": unused})
     with pytest.raises(ValueError, match="unused"):
-        ExperimentStateV3.model_validate(source.model_copy(update={"catalogues": unused}))
+        ExperimentStateV3.model_validate(unused_state)
     assert source.to_json() == before
 
 
@@ -275,8 +326,9 @@ def test_complete_native_scale_reader_rejects_future_fit_at_the_original_produce
     timing = selected.timing.model_copy(update={"information_cutoff": selected.scale.frozen_at - timedelta(days=1)})
     bad = selected.model_copy(update={"timing": timing})
     catalogue = source.catalogues.model_copy(update={"selections": (bad, *source.catalogues.selections[1:])})
+    future_state = source.model_copy(update={"catalogues": catalogue})
     with pytest.raises(ValueError):
-        ExperimentStateV3.model_validate(source.model_copy(update={"catalogues": catalogue}))
+        ExperimentStateV3.model_validate(future_state)
 
 
 @pytest.mark.parametrize("phase", ["virgin", "emitted", "ready"])
@@ -330,8 +382,9 @@ def test_actual_selected_codec_refuses_lossy_fold_or_zone_owned_representation(o
     changed = source.observed_prices[0].model_copy(update={"at": replacement, "quotes": quotes})
     poisoned = source.model_copy(update={"observed_prices": (changed, *source.observed_prices[1:])})
     candidate = ExperimentStateV3.capture_candidate(poisoned)
+    codec = _codec(candidate)
     with pytest.raises(ValueError):
-        ComponentValue(_codec(candidate), candidate)
+        ComponentValue(codec, candidate)
 
 
 def test_serialization_is_repeatable_and_catalog_keys_do_not_invent_identity(originals, compact):

@@ -312,6 +312,63 @@ def reference_config(profile: ReferenceProfile) -> ReferenceConfig:
     )
 
 
+def _movement_controls(enabled: bool, full: bool) -> MovementAllowance | None:
+    """Build only the selected original coefficient-movement allowance.
+
+    Parameters
+    ----------
+    enabled : bool
+        Whether this declared mode constrains coefficient movement.
+    full : bool
+        Whether allowance is accumulated within explicit movement intervals;
+        other enabled modes receive a fresh allowance per release.
+
+    Returns
+    -------
+    MovementAllowance or None
+        Original per-coordinate absolute limit of 0.125 coefficient units, or
+        no movement constraint. This is not a holdings/trade or risk bound.
+
+    Notes
+    -----
+    Constructs immutable configuration only. It starts no clock or period,
+    spends no allowance and performs no learner update or external effect.
+    """
+    if not enabled:
+        return None
+    scope = "per_interval" if full else "per_release"
+    return MovementAllowance(
+        schema_version=1,
+        reference=ref("movement-allowance"),
+        lineage=LINEAGE,
+        semantics=COEFFICIENT_SEMANTICS,
+        scope=scope,
+        measure="accumulated_absolute",
+        limits=tuple(MovementLimit(member=member, maximum=0.125) for member in RECIPES),
+    )
+
+
+def _control_cadence(mode: str, full: bool) -> IntervalCadence | RoundCadence:
+    """Select the unchanged release clock independently of movement usage.
+
+    Parameters
+    ----------
+    mode : str
+        Original declared mode; cadence/penalized use two-panel round blocks.
+    full : bool
+        Whether this is an explicit two-day interval-cadence combination.
+
+    Returns
+    -------
+    IntervalCadence or RoundCadence
+        Original calendar or one/two-panel release law. This declaration does
+        not start a movement period, release a block or mutate any learner.
+    """
+    if full:
+        return IntervalCadence(calendar=ref("two-day-release-calendar"))
+    return RoundCadence(panels=2 if mode in {"cadence", "penalized"} else 1)
+
+
 def controlled_config(mode: str, *, strength: float = 0.05) -> ControlledConfig:
     """Select versioned control ablations with one fixed operation order.
 
@@ -369,19 +426,7 @@ def controlled_config(mode: str, *, strength: float = 0.05) -> ControlledConfig:
             for member in RECIPES
         ),
     )
-    allowance = (
-        MovementAllowance(
-            schema_version=1,
-            reference=ref("movement-allowance"),
-            lineage=LINEAGE,
-            semantics=COEFFICIENT_SEMANTICS,
-            scope="per_interval" if full else "per_release",
-            measure="accumulated_absolute",
-            limits=tuple(MovementLimit(member=member, maximum=0.125) for member in RECIPES),
-        )
-        if movement
-        else None
-    )
+    allowance = _movement_controls(movement, full)
     output = (
         L1MovementPenalty(
             schema_version=1,
@@ -402,9 +447,7 @@ def controlled_config(mode: str, *, strength: float = 0.05) -> ControlledConfig:
         target=anchor,
         bounds=boxes,
         movement=allowance,
-        cadence=IntervalCadence(calendar=ref("two-day-release-calendar"))
-        if full
-        else RoundCadence(panels=2 if mode in {"cadence", "penalized"} else 1),
+        cadence=_control_cadence(mode, full),
         output=output,
     )
     return ControlledConfig(

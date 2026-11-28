@@ -16,6 +16,8 @@ from . import model
 from .compact_state import ExperimentBodyV3
 from .experiment import ExperimentState, ExperimentStateV2, _implementation
 
+_CHECKPOINT_TAPE_MISMATCH = "Portfolio checkpoint tape and complete state disagree"
+
 
 class PortfolioConfiguration(PortfolioContract):
     """Freeze development-selected coefficient strength, not a paid cost."""
@@ -101,7 +103,7 @@ class PortfolioCheckpoint(PortfolioContract):
     def _source(self) -> Self:
         """Reject a state silently continued on changed exogenous prices."""
         if self.experiment.tape_fingerprint != fingerprint([list(row) for row in self.rows]):
-            raise ValueError("Portfolio checkpoint tape and complete state disagree")
+            raise ValueError(_CHECKPOINT_TAPE_MISMATCH)
         return self
 
 
@@ -150,7 +152,7 @@ class PortfolioCheckpointV2(PortfolioContract):
     def _source(self) -> Self:
         """Retain the same complete exogenous-source/state identity check."""
         if self.experiment.tape_fingerprint != fingerprint([list(row) for row in self.rows]):
-            raise ValueError("Portfolio checkpoint tape and complete state disagree")
+            raise ValueError(_CHECKPOINT_TAPE_MISMATCH)
         return self
 
 
@@ -196,7 +198,7 @@ class PortfolioCheckpointV3(PortfolioContract):
     def _source(self) -> Self:
         """Retain the complete original exogenous-source/state identity check."""
         if self.experiment.tape_fingerprint != fingerprint([list(row) for row in self.rows]):
-            raise ValueError("Portfolio checkpoint tape and complete state disagree")
+            raise ValueError(_CHECKPOINT_TAPE_MISMATCH)
         return self
 
 

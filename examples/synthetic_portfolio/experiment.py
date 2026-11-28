@@ -11,9 +11,11 @@ from datetime import timedelta
 from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
+from typing import cast
 
 from coleman.core.actions import Weight
 from coleman.core.feedback import FeedbackRow, FullPanel, OutcomeValue
+from coleman.core.identity import Reference
 from coleman.core.numeric import Scalar
 from coleman.core.primitives import Fingerprint, fingerprint
 from coleman.core.timing import DecisionTiming, FeedbackTiming
@@ -100,6 +102,41 @@ def _combine(
         )
 
     return combined(0), combined(1)
+
+
+def _coefficient_movement(coefficients: tuple[Weight, ...] | None, previous: CandidateStep | None) -> float | None:
+    """Measure full-L1 coefficient change after a successful funded settlement.
+
+    Parameters
+    ----------
+    coefficients : tuple of Weight or None
+        Current expert coefficients in recipe order. None identifies a
+        non-mixture method rather than observed zero movement.
+    previous : CandidateStep or None
+        Previous candidate on the same path, or None for its first emission.
+
+    Returns
+    -------
+    float or None
+        Ordered binary64 full-L1 movement; no half factor or paid charge.
+
+    Raises
+    ------
+    ValueError
+        A mixture replaces a non-mixture producer or vector lengths differ.
+
+    Notes
+    -----
+    Performs no learner update, settlement, rounding or state mutation. The
+    caller retains its original settlement-before-diagnostic operation order.
+    """
+    if coefficients is None:
+        return None
+    if previous is None:
+        return 0.0
+    if previous.coefficients is None:
+        raise ValueError("A mixture route cannot replace a non-mixture producer")
+    return sum(abs(new.value - old.value) for new, old in zip(coefficients, previous.coefficients, strict=True))
 
 
 def _known_value(book: Book, prices: PricePanel) -> Fraction:
@@ -285,35 +322,66 @@ class Experiment:  # pylint: disable=too-many-instance-attributes
             for name, learner in self.controlled.items():
                 if learner.config.period_clock is None:
                     continue
-                if (
-                    not learner.export_state().payload.periods
-                    or learner.export_state().payload.periods[-1].start != quote.at
-                ):
-                    learner.begin_period(
-                        MovementPeriod(
-                            schema_version=1,
-                            calendar=learner.config.period_clock,
-                            interval=model.ref("movement-period-" + str(index)),
-                            start=quote.at,
-                            end=quote.at + timedelta(days=1),
-                        ),
-                        apply_at=quote.at,
-                    )
-                interval = ReleaseInterval(
-                    interval=model.ref("release-" + str(index)),
-                    start=quote.at - timedelta(days=2),
-                    end=quote.at,
-                    cutoff=quote.at,
-                    release_at=quote.at,
-                )
-                cadence = learner.config.controls.cadence
-                if not isinstance(cadence, IntervalCadence):
-                    raise ValueError("Explicit interval control requires its actual calendar")
-                result = learner.release(interval, calendar=cadence.calendar, apply_at=quote.at)
-                if result.disposition in {"infeasible", "numerical_failure"}:
-                    raise ValueError("Synthetic interval release refused: " + result.disposition)
-                receipts.append(ControlReceipt(schema_version=1, name=name, outcome=result))
+                receipts.append(self._release_interval(name, learner, index, quote))
         return tuple(receipts)
+
+    def _release_interval(self, name: str, learner: ControlledHedge, index: int, quote: PricePanel) -> ControlReceipt:
+        """Apply one calendar release after the caller's clock and parity gates.
+
+        Parameters
+        ----------
+        name : str
+            Original controlled method identity in declared iteration order.
+        learner : ControlledHedge
+            Actual owned learner with an explicit movement-period clock.
+        index : int
+            Even original source-period index selected by the caller.
+        quote : PricePanel
+            Original eligible mark; its UTC clock closes the two-day release
+            interval and starts the selected one-day movement allowance.
+
+        Returns
+        -------
+        ControlReceipt
+            Complete actual release outcome, including an empty or held block.
+
+        Raises
+        ------
+        ValueError
+            Wrong cadence or infeasible/numerically refused release; other
+            original learner failures propagate.
+
+        Notes
+        -----
+        May begin a new movement period and release the real pending block.
+        Preserves the original conditional exports, calendar checks and mutation
+        order; it neither caches admission nor treats a release as a paid fee.
+        """
+        if not learner.export_state().payload.periods or learner.export_state().payload.periods[-1].start != quote.at:
+            learner.begin_period(
+                MovementPeriod(
+                    schema_version=1,
+                    calendar=cast(Reference, learner.config.period_clock),
+                    interval=model.ref("movement-period-" + str(index)),
+                    start=quote.at,
+                    end=quote.at + timedelta(days=1),
+                ),
+                apply_at=quote.at,
+            )
+        interval = ReleaseInterval(
+            interval=model.ref("release-" + str(index)),
+            start=quote.at - timedelta(days=2),
+            end=quote.at,
+            cutoff=quote.at,
+            release_at=quote.at,
+        )
+        cadence = learner.config.controls.cadence
+        if not isinstance(cadence, IntervalCadence):
+            raise ValueError("Explicit interval control requires its actual calendar")
+        result = learner.release(interval, calendar=cadence.calendar, apply_at=quote.at)
+        if result.disposition in {"infeasible", "numerical_failure"}:
+            raise ValueError("Synthetic interval release refused: " + result.disposition)
+        return ControlReceipt(schema_version=1, name=name, outcome=result)
 
     def _pending(self, index: int) -> Pending:
         """Freeze the actual pre-label forecast and past-only signed-loss scales."""
@@ -406,15 +474,7 @@ class Experiment:  # pylint: disable=too-many-instance-attributes
         previous = (
             next((row for row in self.periods[-1].candidates if row.name == name), None) if self.periods else None
         )
-        movement = None
-        if coefficients is not None:
-            movement = 0.0
-            if previous is not None:
-                if previous.coefficients is None:
-                    raise ValueError("A mixture route cannot replace a non-mixture producer")
-                movement = sum(
-                    abs(new.value - old.value) for new, old in zip(coefficients, previous.coefficients, strict=True)
-                )
+        movement = _coefficient_movement(coefficients, previous)
         return CandidateStep(
             schema_version=1,
             name=name,
