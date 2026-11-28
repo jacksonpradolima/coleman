@@ -101,8 +101,10 @@ def test_authored_no_skill_zero_scale_retains_fixed_baseline_without_fake_loss()
         )
         application = apply_signed_volatility(selection, Scalar(spec=model.RAW.spec, status="observed", value=0.0))
         assert fitted.status == application.reason == "zero_scale"
-        assert fitted.scale.status == "observed" and fitted.scale.value == 0.0
-        assert application.output.status == "unavailable" and application.output.value is None
+        assert fitted.scale.status == "observed"
+        assert fitted.scale.value == 0.0
+        assert application.output.status == "unavailable"
+        assert application.output.value is None
         outputs.append(application.output)
     assert not all(row.status == "observed" for row in outputs)
     # No complete observed panel exists, hence no learner update or penalty is

@@ -236,7 +236,8 @@ def test_actual_retained_transition_never_repeats_original_private_owner_work(re
     retained = store.commit_transition(
         request, (selected,), forbidden, compatibility=layout.context.preparation.compatibility
     )
-    assert accepted.status == "new" and retained.status == "retained"
+    assert accepted.status == "new"
+    assert retained.status == "retained"
     assert accepted.accepted_head == retained.accepted_head == retained.current_head == store.read_head()
     assert bodies == ["actual-original-period"]
     assert layout.checkpoint(store).to_json() == original
@@ -304,7 +305,8 @@ def test_fresh_context_reboxes_only_ridge_and_keeps_real_admission_before_ack(re
 
     with ThreadPoolExecutor(max_workers=1) as executor:
         after = executor.submit(Context().run, fresh_context).result(timeout=60)
-    assert after != before and store.read_head() == after
+    assert after != before
+    assert store.read_head() == after
 
 
 @pytest.mark.parametrize("damage", ["outer_future", "nested_future", "nonfinite", "typed_header", "foreign_binding"])

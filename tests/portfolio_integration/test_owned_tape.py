@@ -74,8 +74,9 @@ def test_owned_quote_mismatch_refuses_without_changing_any_live_owner(owned_fron
     before = _owners(experiment)
     index = len(experiment.periods)
     operation = experiment.apply_feedback if "feedback" in phase else experiment.step
+    changed_quote = _changed_quote(index, change)
     with pytest.raises(ValueError):
-        operation(index, prices=_changed_quote(index, change))
+        operation(index, prices=changed_quote)
     assert _owners(experiment) == before
 
 

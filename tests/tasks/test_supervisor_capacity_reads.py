@@ -162,7 +162,8 @@ def test_each_admission_poll_recounts_live_cancelled_memory_and_new_claims(
         owners.enter_context(baseline_lock(tmp_path / "locks" / "running.lock"))
 
         def retain_spawn(root, descriptor, job_id, bootstrap_profile):
-            assert root == tmp_path and bootstrap_profile == profile
+            assert root == tmp_path
+            assert bootstrap_profile == profile
             owners.callback(os.close, os.dup(descriptor))
             spawned.append(job_id)
 

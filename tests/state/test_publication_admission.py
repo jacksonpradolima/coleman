@@ -185,7 +185,9 @@ def _assert_old(case):
     assert all(item.value.value == 0 for item in loaded.values)
 
 
-def test_real_stock_transition_uses_own_publication_and_actual_reader_after_fault_barrier(state_example, tmp_path):
+def test_real_stock_transition_uses_own_publication_and_actual_reader_after_fault_barrier(
+    state_example, tmp_path, monkeypatch
+):
     case = _case(state_example, tmp_path / "stock")
     request = command(1, case.initial.current_head)
     with _publication_calls() as calls:
@@ -203,7 +205,7 @@ def test_real_stock_transition_uses_own_publication_and_actual_reader_after_faul
     first = _Probe.events.index(phases[0])
     second = _Probe.events.index(phases[1])
     assert _Probe.events[first + 1 : second] == [("reader", 0, True), ("reader", 1, True)]
-    _Probe.publishing = False
+    monkeypatch.setattr(_Probe, "publishing", False)
     prepared = case.store.load(case.bindings, compatibility=case.compatibility)
     manifest_path = case.store.root / "manifests" / (receipt.accepted_head.manifest_fingerprint[7:] + ".json")
     manifest = manifest_path.read_bytes()
@@ -224,39 +226,44 @@ def test_real_stock_transition_uses_own_publication_and_actual_reader_after_faul
 
 
 @pytest.mark.parametrize("field,value", [("hidden", 6), ("amount", Decimal("2.0")), ("zero", 0.0)])
-def test_actual_publication_selected_reader_cannot_erase_complete_typed_fields(state_example, tmp_path, field, value):
+def test_actual_publication_selected_reader_cannot_erase_complete_typed_fields(
+    state_example, tmp_path, field, value, monkeypatch
+):
     case = _case(state_example, tmp_path / field)
-    _Probe.read_hook = lambda decoded: object.__setattr__(decoded, field, value)
-    with _publication_calls() as calls, pytest.raises(ValueError):
-        case.store.commit_transition(
-            command(1, case.initial.current_head), case.bindings, _change(case), compatibility=case.compatibility
-        )
+    monkeypatch.setattr(_Probe, "read_hook", lambda decoded: object.__setattr__(decoded, field, value))
+    with _publication_calls() as calls:
+        request = command(1, case.initial.current_head)
+        transition = _change(case)
+        with pytest.raises(ValueError):
+            case.store.commit_transition(request, case.bindings, transition, compatibility=case.compatibility)
     assert calls["_publication_content"] == 1
     assert any(event[0] == "reader" and event[2] for event in _Probe.events)
     _assert_old(case)
 
 
 @pytest.mark.parametrize("phase", ["frontier", "before_blobs"])
-def test_trusted_callback_cannot_mutate_actual_captured_state_before_publication(state_example, tmp_path, phase):
+def test_trusted_callback_cannot_mutate_actual_captured_state_before_publication(
+    state_example, tmp_path, phase, monkeypatch
+):
     case = _case(state_example, tmp_path / phase)
     held = []
     if phase == "frontier":
-        _Probe.frontier_hook = lambda value: object.__setattr__(value, "hidden", 6)
+        monkeypatch.setattr(_Probe, "frontier_hook", lambda value: object.__setattr__(value, "hidden", 6))
     else:
         case.store.hook = lambda name, _index: object.__setattr__(held[0], "hidden", 6) if name == phase else None
-    with _publication_calls() as calls, pytest.raises(ValueError):
-        case.store.commit_transition(
-            command(1, case.initial.current_head),
-            case.bindings,
-            _change(case, held=held),
-            compatibility=case.compatibility,
-        )
+    with _publication_calls() as calls:
+        request = command(1, case.initial.current_head)
+        transition = _change(case, held=held)
+        with pytest.raises(ValueError):
+            case.store.commit_transition(request, case.bindings, transition, compatibility=case.compatibility)
     assert calls["_build_for_publish"] == 1
     _assert_old(case)
 
 
 @pytest.mark.parametrize("target", ["earlier_original", "earlier_decoded"])
-def test_later_actual_publication_reader_cannot_mutate_an_earlier_compared_value(state_example, tmp_path, target):
+def test_later_actual_publication_reader_cannot_mutate_an_earlier_compared_value(
+    state_example, tmp_path, target, monkeypatch
+):
     case = _case(state_example, tmp_path / target)
     held, decoded = [], []
 
@@ -266,14 +273,12 @@ def test_later_actual_publication_reader_cannot_mutate_an_earlier_compared_value
         else:
             object.__setattr__((held if target == "earlier_original" else decoded)[0], "hidden", 6)
 
-    _Probe.read_hook = mutate
-    with _publication_calls() as calls, pytest.raises(ValueError):
-        case.store.commit_transition(
-            command(1, case.initial.current_head),
-            case.bindings,
-            _change(case, held=held),
-            compatibility=case.compatibility,
-        )
+    monkeypatch.setattr(_Probe, "read_hook", mutate)
+    with _publication_calls() as calls:
+        request = command(1, case.initial.current_head)
+        transition = _change(case, held=held)
+        with pytest.raises(ValueError):
+            case.store.commit_transition(request, case.bindings, transition, compatibility=case.compatibility)
     assert calls["_publication_content"] == 1
     assert len(decoded) == 1
     _assert_old(case)
@@ -284,27 +289,26 @@ def test_actual_admitted_byte_ceilings_reject_before_any_new_blob_or_ack(state_e
     limits = StorageLimits(schema_version=1, maximum_component_bytes=256, maximum_collection_bytes=300)
     case = _case(state_example, tmp_path / mode, limits=limits)
     text = "x" * (1000 if mode == "component" else 100)
+    request = command(1, case.initial.current_head)
+    transition = _change(case, text=text)
     with pytest.raises(ValueError, match="encoded byte ceiling"):
-        case.store.commit_transition(
-            command(1, case.initial.current_head),
-            case.bindings,
-            _change(case, text=text),
-            compatibility=case.compatibility,
-        )
+        case.store.commit_transition(request, case.bindings, transition, compatibility=case.compatibility)
     assert not any(event[0] == "barrier" for event in _Probe.events)
     _assert_old(case)
 
 
 @pytest.mark.parametrize("phase", ["before_blobs", "after_blob", "after_manifest", "after_head_update", "after_commit"])
-def test_actual_optimized_fault_barriers_keep_ack_truth_and_same_command_retry(state_example, tmp_path, phase):
+def test_actual_optimized_fault_barriers_keep_ack_truth_and_same_command_retry(
+    state_example, tmp_path, phase, monkeypatch
+):
     case = _case(state_example, tmp_path / phase)
     case.store.fault = (phase, 0 if phase == "after_blob" else None)
     request = command(1, case.initial.current_head)
     bodies = []
-    with _publication_calls() as calls, pytest.raises(_InterruptedError, match=phase):
-        case.store.commit_transition(
-            request, case.bindings, _change(case, calls=bodies), compatibility=case.compatibility
-        )
+    with _publication_calls() as calls:
+        transition = _change(case, calls=bodies)
+        with pytest.raises(_InterruptedError, match=phase):
+            case.store.commit_transition(request, case.bindings, transition, compatibility=case.compatibility)
     assert calls["_build_for_publish"] == 1
     assert calls["_publication_content"] == (0 if phase == "before_blobs" else 1)
     acknowledged = phase == "after_commit"
@@ -319,7 +323,7 @@ def test_actual_optimized_fault_barriers_keep_ack_truth_and_same_command_retry(s
     assert len(bodies) == (1 if acknowledged else 2)
     assert retried["_build_for_publish"] == (0 if acknowledged else 1)
     assert result.accepted_head.generation == 1
-    _Probe.publishing = False
+    monkeypatch.setattr(_Probe, "publishing", False)
     restored = reopened.load(case.bindings, compatibility=case.compatibility)
     assert [item.value.value for item in restored.values] == [-1, -2]
 
@@ -367,10 +371,11 @@ def test_before_blobs_outer_binding_mutation_cannot_relabel_captured_bytes(state
 
     case.store.hook = change
     try:
-        with _publication_calls() as calls, pytest.raises(ValueError):
-            case.store.commit_transition(
-                command(1, case.initial.current_head), case.bindings, _change(case), compatibility=case.compatibility
-            )
+        with _publication_calls() as calls:
+            request = command(1, case.initial.current_head)
+            transition = _change(case)
+            with pytest.raises(ValueError):
+                case.store.commit_transition(request, case.bindings, transition, compatibility=case.compatibility)
         assert calls["_publication_content"] == 1
     finally:
         object.__setattr__(binding, "state_codec", original)
@@ -389,19 +394,21 @@ def test_custom_publish_bytes_must_match_actual_admitted_manifest(state_example,
             return content
 
     case = _case(state_example, tmp_path / "different-bytes", count=1, codec_type=DifferentBytes)
+    request = command(1, case.initial.current_head)
+    transition = _change(case)
     with pytest.raises(ValueError, match="manifest"):
-        case.store.commit_transition(
-            command(1, case.initial.current_head), case.bindings, _change(case), compatibility=case.compatibility
-        )
+        case.store.commit_transition(request, case.bindings, transition, compatibility=case.compatibility)
     _assert_old(case)
 
 
-def test_later_transition_ignores_unpassed_public_snapshot_and_reuses_no_old_bytes(state_example, tmp_path):
+def test_later_transition_ignores_unpassed_public_snapshot_and_reuses_no_old_bytes(
+    state_example, tmp_path, monkeypatch
+):
     case = _case(state_example, tmp_path / "two-calls")
     first = case.store.commit_transition(
         command(1, case.initial.current_head), case.bindings, _change(case), compatibility=case.compatibility
     )
-    _Probe.publishing = False
+    monkeypatch.setattr(_Probe, "publishing", False)
     public = case.store.load(case.bindings, compatibility=case.compatibility)
     original_digests = tuple(item.fingerprint for item in public.manifest.components)
     object.__setattr__(public.values[0].value, "hidden", 6)
@@ -412,7 +419,7 @@ def test_later_transition_ignores_unpassed_public_snapshot_and_reuses_no_old_byt
         )
     assert calls == {"_build_for_publish": 1, "_publication_content": 1}
     assert second.accepted_head.generation == 2
-    _Probe.publishing = False
+    monkeypatch.setattr(_Probe, "publishing", False)
     current = case.store.load(case.bindings, compatibility=case.compatibility)
     assert [item.value.value for item in current.values] == [-4, -5]
     assert all(item.value.hidden == 5 for item in current.values)

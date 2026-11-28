@@ -78,8 +78,10 @@ def test_literal_golden_bytes_preserve_signed_zero_decimal_quantum_null_and_perm
     ).encode()
     codec = codec_for(DeclaredState)
     result = ComponentValue.from_bytes(codec, expected)
-    assert result.codec is codec and type(result.value) is DeclaredState
-    assert result.value.signed == signed and type(result.value.signed) is int
+    assert result.codec is codec
+    assert type(result.value) is DeclaredState
+    assert result.value.signed == signed
+    assert type(result.value.signed) is int
     assert result.value.nullable is None
     assert result.value.zero.hex() == "-0x0.0p+0"
     assert result.value.amount.as_tuple() == Decimal("2.00").as_tuple()
@@ -122,11 +124,13 @@ def test_reader_default_excluded_from_json_must_still_repeat_exactly(route):
 
     codec = codec_for(ChangingDefault)
     payload = b'{"schema_version":1,"value":7}'
-    with pytest.raises(ValueError, match="recover the exact complete declared state"):
-        if route == "factory":
+    if route == "factory":
+        with pytest.raises(ValueError, match="recover the exact complete declared state"):
             ComponentValue.from_bytes(codec, payload)
-        else:
-            ComponentValue(codec, codec.decode(payload))
+    else:
+        decoded = codec.decode(payload)
+        with pytest.raises(ValueError, match="recover the exact complete declared state"):
+            ComponentValue(codec, decoded)
     assert defaults == [0, 1]
 
 
@@ -151,11 +155,13 @@ def test_first_full_signature_is_captured_before_a_second_reader_can_mutate_that
 
     codec = codec_for(AliasedReader)
     payload = b'{"schema_version":1,"value":7}'
-    with pytest.raises(ValueError, match="recover the exact complete declared state"):
-        if route == "factory":
+    if route == "factory":
+        with pytest.raises(ValueError, match="recover the exact complete declared state"):
             ComponentValue.from_bytes(codec, payload)
-        else:
-            ComponentValue(codec, codec.decode(payload))
+    else:
+        decoded = codec.decode(payload)
+        with pytest.raises(ValueError, match="recover the exact complete declared state"):
+            ComponentValue(codec, decoded)
     assert AliasedReader.reads == 2
     assert AliasedReader.first.excluded == 1
 
@@ -229,7 +235,8 @@ def test_monkeypatched_value_construction_hooks_are_never_bypassed(monkeypatch, 
     codec = codec_for(CountedState)
     reset_counted()
     value = ComponentValue.from_bytes(codec, b'{"schema_version":1,"value":7}')
-    assert value.value.value == 7 and calls == [hook]
+    assert value.value.value == 7
+    assert calls == [hook]
     assert CountedState.events == ["reader", "writer", "writer", "reader", "writer"]
 
 
@@ -282,8 +289,9 @@ def test_rejecting_value_constructor_or_post_init_remains_an_actual_admission_gu
         raise ValueError("declared-custom-value-refusal")
 
     monkeypatch.setattr(ComponentValue, hook, reject)
+    codec = codec_for(CountedState)
     with pytest.raises(ValueError, match="declared-custom-value-refusal"):
-        ComponentValue.from_bytes(codec_for(CountedState), b'{"schema_version":1,"value":7}')
+        ComponentValue.from_bytes(codec, b'{"schema_version":1,"value":7}')
 
 
 def test_value_attribute_dispatch_used_by_original_post_init_is_not_bypassed(monkeypatch):
@@ -295,8 +303,9 @@ def test_value_attribute_dispatch_used_by_original_post_init_is_not_bypassed(mon
         return original(self, name)
 
     monkeypatch.setattr(ComponentValue, "__getattribute__", guarded)
+    codec = codec_for(CountedState)
     with pytest.raises(ValueError, match="existing-codec-attribute-guard"):
-        ComponentValue.from_bytes(codec_for(CountedState), b'{"schema_version":1,"value":7}')
+        ComponentValue.from_bytes(codec, b'{"schema_version":1,"value":7}')
 
 
 @pytest.mark.parametrize("field", ["codec", "value"])
@@ -308,8 +317,9 @@ def test_value_field_data_descriptors_preserve_original_post_init_guards(monkeyp
         object.__setattr__(self, "_authored_descriptor_storage", value)
 
     monkeypatch.setattr(ComponentValue, field, property(read, write), raising=False)
+    codec = codec_for(CountedState)
     with pytest.raises(ValueError, match="existing-value-field-descriptor-guard"):
-        ComponentValue.from_bytes(codec_for(CountedState), b'{"schema_version":1,"value":7}')
+        ComponentValue.from_bytes(codec, b'{"schema_version":1,"value":7}')
 
 
 def test_rejecting_codec_encoder_and_value_subclass_keep_their_own_guards():
@@ -346,14 +356,16 @@ def test_rejecting_codec_encoder_and_value_subclass_keep_their_own_guards():
     ],
 )
 def test_future_invalid_nonfinite_duplicate_noncanonical_and_non_utf8_bytes_refuse(payload):
+    codec = codec_for(CountedState)
     with pytest.raises((TypeError, ValueError, UnicodeError)):
-        ComponentValue.from_bytes(codec_for(CountedState), payload)
+        ComponentValue.from_bytes(codec, payload)
 
 
 @pytest.mark.parametrize("payload", [bytearray(b"{}"), memoryview(b"{}"), "{}"])
 def test_own_bytes_factory_never_admits_mutable_or_nonbyte_input(payload):
+    codec = codec_for(CountedState)
     with pytest.raises((TypeError, ValueError)):
-        ComponentValue.from_bytes(codec_for(CountedState), payload)
+        ComponentValue.from_bytes(codec, payload)
 
 
 def test_unchecked_outer_binding_is_validated_before_wrapping_any_value():
@@ -386,11 +398,13 @@ def test_outer_binding_is_still_validated_after_both_selected_readers(route):
 
     codec = codec_for(BindingReader)
     holder.append(codec)
-    with pytest.raises(ValueError):
-        if route == "factory":
+    if route == "factory":
+        with pytest.raises(ValueError):
             ComponentValue.from_bytes(codec, b'{"schema_version":1,"value":7}')
-        else:
-            ComponentValue(codec, codec.decode(b'{"schema_version":1,"value":7}'))
+    else:
+        decoded = codec.decode(b'{"schema_version":1,"value":7}')
+        with pytest.raises(ValueError):
+            ComponentValue(codec, decoded)
     assert reads == ["reader", "reader"]
 
 

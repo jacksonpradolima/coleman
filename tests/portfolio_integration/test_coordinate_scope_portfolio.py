@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 
 import pytest
@@ -77,7 +77,8 @@ def test_scope_lifetime_disposes_proxy_verifier_and_properties_without_implicit_
     root = tmp_path / "uncreated"
     prepared, layout = _declared(root)
     manager = prepared.coordinate_operation
-    assert manager.profile.id == "coleman-coordinate-operation" and manager.profile.version == "1"
+    assert manager.profile.id == "coleman-coordinate-operation"
+    assert manager.profile.version == "1"
     with manager.open(layout.trajectory, layout.context) as scope:
         verifier = scope.progress_verifier
         assert scope is verifier
@@ -118,8 +119,10 @@ def test_scoped_real_full_cycle_uses_one_selected_acquisition_per_ack_and_preser
         result = scope.advance(layout.trajectory, _attempt(layout.context, guards), committed)
         actual = scope.publish_and_read(layout.trajectory, result, layout.context)
         published = scope.read_completed(layout.trajectory, layout.context)
-        assert published is not None and published.to_json() == actual.to_json()
-    assert steps == list(range(16)) and callbacks == [8, 16]
+        assert published is not None
+        assert published.to_json() == actual.to_json()
+    assert steps == list(range(16))
+    assert callbacks == [8, 16]
     assert len(guards) == 17  # One caller guard before work and each of16 actual periods.
     assert len(loads) == 3  # Initialization, original8periodACK and terminal16periodACK.
     store = LocalStateStore.open(layout.context.artifact_directory / "state")
@@ -134,7 +137,8 @@ def test_scoped_real_full_cycle_uses_one_selected_acquisition_per_ack_and_preser
         prepared.coordinate_operation.open(layout.trajectory, layout.context) as later,
     ):
         published = later.read_completed(layout.trajectory, layout.context)
-        assert published is not None and published.to_json() == result.to_json()
+        assert published is not None
+        assert published.to_json() == result.to_json()
     assert later_loads == ["actual-selected-load"]  # A closed scope authorizes no later call.
 
 
@@ -142,18 +146,21 @@ def test_callback_response_gap_retains_ack_and_new_scope_continues_without_repea
     prepared, layout, store = _copy_prefix(prefix, tmp_path)
     callbacks, guards = [], []
     with _actual_steps() as steps:
-        with (
-            pytest.raises(RuntimeError, match="actual outer response gap"),
-            prepared.coordinate_operation.open(layout.trajectory, layout.context) as scope,
-        ):
+        with ExitStack() as cleanup:
+            scope = cleanup.enter_context(prepared.coordinate_operation.open(layout.trajectory, layout.context))
+            attempt = _attempt(layout.context, guards)
 
             def lost_response(progress):
                 scope.validate(_concrete(progress), layout.context)
                 callbacks.append(progress.frontier.position)
                 raise RuntimeError("actual outer response gap")
 
-            scope.advance(layout.trajectory, _attempt(layout.context, guards), lost_response)
-        assert callbacks == [16] and steps == list(range(8, 16))
+            # Keep scope disposal on the propagating failure path before capture.
+            failure_cleanup = cleanup.pop_all()
+            with pytest.raises(RuntimeError, match="actual outer response gap"), failure_cleanup:
+                scope.advance(layout.trajectory, attempt, lost_response)
+        assert callbacks == [16]
+        assert steps == list(range(8, 16))
         assert layout.reconcile(store).frontier.position == 16
         with prepared.coordinate_operation.open(layout.trajectory, layout.context) as resumed:
             assert resumed.reconcile(layout.context).frontier.position == 16
@@ -179,11 +186,13 @@ def test_blob_corruption_between_actual_ack_and_scoped_verification_is_refused(p
         scope.validate(_concrete(progress), layout.context)
 
     try:
-        with (
-            pytest.raises((ValueError, OSError)),
-            prepared.coordinate_operation.open(layout.trajectory, layout.context) as scope,
-        ):
-            scope.advance(layout.trajectory, _attempt(layout.context, []), changed)
+        with ExitStack() as cleanup:
+            scope = cleanup.enter_context(prepared.coordinate_operation.open(layout.trajectory, layout.context))
+            attempt = _attempt(layout.context, [])
+            # Keep scope disposal on the propagating failure path before capture.
+            failure_cleanup = cleanup.pop_all()
+            with pytest.raises((ValueError, OSError)), failure_cleanup:
+                scope.advance(layout.trajectory, attempt, changed)
     finally:
         for path, raw in saved:
             path.write_bytes(raw)
@@ -218,12 +227,15 @@ def test_actual_other_client_new_head_refuses_old_proof_even_when_period_count_i
         accepted.append(receipt)
         scope.validate(_concrete(progress), layout.context)
 
-    with (
-        pytest.raises(ValueError, match="actual current ACK"),
-        prepared.coordinate_operation.open(layout.trajectory, layout.context) as scope,
-    ):
-        scope.advance(layout.trajectory, _attempt(layout.context, []), advance_head)
-    assert len(accepted) == 1 and store.read_head() == accepted[0].current_head
+    with ExitStack() as cleanup:
+        scope = cleanup.enter_context(prepared.coordinate_operation.open(layout.trajectory, layout.context))
+        attempt = _attempt(layout.context, [])
+        # Keep scope disposal on the propagating failure path before capture.
+        failure_cleanup = cleanup.pop_all()
+        with pytest.raises(ValueError, match="actual current ACK"), failure_cleanup:
+            scope.advance(layout.trajectory, attempt, advance_head)
+    assert len(accepted) == 1
+    assert store.read_head() == accepted[0].current_head
     assert layout.reconcile(store).frontier.position == 16
     assert not (layout.context.artifact_directory / "coordinate-result.json").exists()
 
@@ -232,11 +244,10 @@ def test_same_scope_refuses_cross_thread_use_before_storage_effects(tmp_path):
     root = tmp_path / "uncreated"
     prepared, layout = _declared(root)
     with prepared.coordinate_operation.open(layout.trajectory, layout.context) as scope:
-        with (
-            ThreadPoolExecutor(max_workers=1) as executor,
-            pytest.raises(RuntimeError, match="creating thread"),
-        ):
-            executor.submit(scope.reconcile, layout.context).result()
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(scope.reconcile, layout.context)
+            with pytest.raises(RuntimeError, match="creating thread"):
+                future.result()
         assert scope.reconcile(layout.context) is None
     assert not root.exists()
 
@@ -272,7 +283,8 @@ def test_separate_concurrent_scopes_do_not_repeat_actual_periods_and_both_dispos
     assert "completed" in statuses
     assert sorted(steps) == list(range(8, 16))
     assert layout.reconcile(store).frontier.position == 16
-    assert len(scopes) == 2 and scopes[0] is not scopes[1]
+    assert len(scopes) == 2
+    assert scopes[0] is not scopes[1]
     for scope in scopes:
         with pytest.raises(RuntimeError, match="closed"):
             scope.reconcile(layout.context)

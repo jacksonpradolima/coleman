@@ -61,7 +61,8 @@ def test_foreign_complete_definition_with_identical_bindings_refuses_before_stag
     calls = []
     with pytest.raises(ValueError, match="complete acknowledged collection definition"):
         layout.advance(cast(LocalStateStore, observed), lambda: calls.append("unexpected-body"))
-    assert not calls and observed.loads == 0
+    assert not calls
+    assert observed.loads == 0
     assert store.read_head() == original
     assert (
         store.load((layout.binding,), compatibility=layout.context.preparation.compatibility)
@@ -78,7 +79,8 @@ def test_competing_accepted_head_is_not_silently_substituted_before_our_batch(re
     calls = []
     with pytest.raises(ValueError, match="[Ss]tale|predecessor|expected|generation"):
         layout.advance(cast(LocalStateStore, observed), lambda: calls.append("unexpected-body"))
-    assert not calls and observed.loads == 0
+    assert not calls
+    assert observed.loads == 0
     assert store.read_head() != original
     assert layout.checkpoint(store).experiment.next_index == 1
     # Reconciliation still reissues the actual original accepted one-period
@@ -97,5 +99,6 @@ def test_terminal_staged_batch_refuses_without_another_ack_or_guard(real_layout)
     calls = []
     with pytest.raises(ValueError, match="terminal original period"):
         layout.advance(store, lambda: calls.append("unexpected-period"))
-    assert not calls and store.read_head() == original
+    assert not calls
+    assert store.read_head() == original
     assert layout.checkpoint(store).experiment.next_index == 16

@@ -90,8 +90,9 @@ def test_repeated_and_unique_same_size_values_have_identical_budget_outcomes(kin
     assert _size(repeated) == _size(values)
     for graph in (repeated, values, list(reversed(values))):
         _bounds(graph, items=65)
+        size = _size(graph)
         with pytest.raises(ValueError, match="item budget"):
-            _wire.guard_graph(graph, maximum_bytes=_size(graph), maximum_items=64)
+            _wire.guard_graph(graph, maximum_bytes=size, maximum_items=64)
 
 
 @pytest.mark.parametrize("case", range(24))
@@ -110,8 +111,9 @@ def test_repeated_aliases_still_charge_every_container_key_and_value():
     shared = {"repeated": [123456, "repeated", "repeated"]}
     graph = [shared, shared]
     _bounds(graph, items=13)
+    size = _size(graph)
     with pytest.raises(ValueError, match="item budget"):
-        _wire.guard_graph(graph, maximum_bytes=_size(graph), maximum_items=12)
+        _wire.guard_graph(graph, maximum_bytes=size, maximum_items=12)
     shared["repeated"].append("later mutation")
     _bounds(graph, items=15)
 
@@ -200,8 +202,9 @@ def test_supported_value_does_not_admit_equal_scalar_subclass_or_run_its_hooks()
     for value in (Text("same"), Integer(7), object()):
         with pytest.raises(TypeError, match="unsupported opaque"):
             _wire.guard_graph(["same", "same", 7, 7, value], maximum_bytes=1024, maximum_items=6)
+    graph = [{"same": 0}, {Key("same"): 0}]
     with pytest.raises(TypeError, match="built-in strings"):
-        _wire.guard_graph([{"same": 0}, {Key("same"): 0}], maximum_bytes=1024, maximum_items=7)
+        _wire.guard_graph(graph, maximum_bytes=1024, maximum_items=7)
 
 
 @pytest.mark.parametrize(
@@ -216,8 +219,9 @@ def test_supported_value_does_not_admit_equal_scalar_subclass_or_run_its_hooks()
 )
 def test_repetition_at_insufficient_remaining_budget_keeps_the_original_error(value, message):
     graph = [value, value]
+    size = _size(graph)
     with pytest.raises(ValueError) as caught:
-        _wire.guard_graph(graph, maximum_bytes=_size(graph) - 1, maximum_items=3)
+        _wire.guard_graph(graph, maximum_bytes=size - 1, maximum_items=3)
     assert str(caught.value) == message
 
 

@@ -85,7 +85,8 @@ def target(values=("1/2", "1/2")):
 def test_independent_post_charge_target_arithmetic_and_drift():
     first = execute(book(), prices(), target(), fees(), request=ref("initial"))
     assert first.status == "executed"
-    assert first.net_value is not None and first.proportional_paid is not None
+    assert first.net_value is not None
+    assert first.proportional_paid is not None
     assert first.net_value.fraction == Fraction(10000, 101)
     assert first.proportional_paid.fraction == Fraction(100, 101)
     assert tuple(position.units.fraction for position in first.after.positions) == (
@@ -102,13 +103,15 @@ def test_independent_post_charge_target_arithmetic_and_drift():
         Fraction(3, 7),
     )
     hold = execute(first.after, second_prices, None, fees(period="next"), request=ref("hold"))
-    assert hold.turnover is not None and hold.proportional_paid is not None and hold.net_value is not None
+    assert hold.turnover is not None
+    assert hold.proportional_paid is not None
+    assert hold.net_value is not None
     assert hold.turnover.fraction == hold.proportional_paid.fraction == 0
     assert hold.net_value.fraction == Fraction(10500, 101)
     rebalance = execute(first.after, second_prices, target(), fees(period="next"), request=ref("rebalance"))
-    assert (
-        rebalance.turnover is not None and rebalance.proportional_paid is not None and rebalance.net_value is not None
-    )
+    assert rebalance.turnover is not None
+    assert rebalance.proportional_paid is not None
+    assert rebalance.net_value is not None
     assert rebalance.turnover.fraction == Fraction(1500, 101)
     assert rebalance.proportional_paid.fraction == Fraction(15, 101)
     assert rebalance.net_value.fraction == Fraction(10485, 101)
@@ -135,7 +138,9 @@ def test_opposing_recipe_target_changes_net_before_executed_book_charges():
     # trade. Modeling each virtual recipe's charges is a separate calculation.
     funded = execute(book(), prices(), target(), fees(rate=0), request=ref("initial-net"))
     deployed = execute(funded.after, prices(day=1), target(), fees(period="net"), request=ref("netted"))
-    assert deployed.turnover is not None and deployed.proportional_paid is not None and deployed.net_value is not None
+    assert deployed.turnover is not None
+    assert deployed.proportional_paid is not None
+    assert deployed.net_value is not None
     assert deployed.turnover.fraction == deployed.proportional_paid.fraction == 0
     assert deployed.net_value.fraction == 100
     virtual_turnover = Fraction()
@@ -147,7 +152,8 @@ def test_opposing_recipe_target_changes_net_before_executed_book_charges():
         )
         # Sell100 and buy9900/101, pay200/101. These are virtual costs, not
         # additional executed charges on the independently funded mixture.
-        assert changed.turnover is not None and changed.proportional_paid is not None
+        assert changed.turnover is not None
+        assert changed.proportional_paid is not None
         assert changed.turnover.fraction == Fraction(20000, 101)
         assert changed.proportional_paid.fraction == Fraction(200, 101)
         virtual_turnover += changed.turnover.fraction / 2
@@ -168,19 +174,25 @@ def test_legacy_domain_record_reader_keeps_existing_units_and_meaning():
 
 
 def test_inconsistent_book_frontier_rejects():
+    inconsistent = book().model_dump() | {"sequence": 1}
     with pytest.raises(ValueError, match="frontier"):
-        Book.model_validate(book().model_dump() | {"sequence": 1})
+        Book.model_validate(inconsistent)
 
 
 def test_recurring_fee_is_separate_and_does_not_invent_a_trade():
     result = execute(book(), prices(), None, fees(recurring=2), request=ref("hold"))
-    assert result.net_value is not None and result.recurring_paid is not None
-    assert result.turnover is not None and result.proportional_paid is not None
+    assert result.net_value is not None
+    assert result.recurring_paid is not None
+    assert result.turnover is not None
+    assert result.proportional_paid is not None
     assert result.net_value.fraction == 98
     assert result.recurring_paid.fraction == 2
     assert result.turnover.fraction == result.proportional_paid.fraction == 0
+    repeat_prices = prices()
+    repeat_fees = fees(recurring=2)
+    repeat_request = ref("repeat")
     with pytest.raises(ValueError, match="consumed"):
-        execute(result.after, prices(), None, fees(recurring=2), request=ref("repeat"))
+        execute(result.after, repeat_prices, None, repeat_fees, request=repeat_request)
 
 
 @pytest.mark.parametrize(
@@ -189,7 +201,8 @@ def test_recurring_fee_is_separate_and_does_not_invent_a_trade():
 )
 def test_missing_or_carried_price_refuses_without_free_execution(values, statuses, reason):
     result = execute(book(), prices(values, statuses=statuses), target(), fees(), request=ref("missing"))
-    assert result.status == "refused" and result.reason == reason
+    assert result.status == "refused"
+    assert result.reason == reason
     assert result.after.to_json() == result.before.to_json()
     assert result.turnover is result.proportional_paid is result.net_value is None
 
@@ -197,10 +210,13 @@ def test_missing_or_carried_price_refuses_without_free_execution(values, statuse
 def test_unknown_held_asset_price_keeps_total_unknown_and_stale_mark_keeps_age():
     first = execute(book(), prices(), target(), fees(), request=ref("first"))
     unknown = mark(first.after, prices((None, 20), statuses=("unknown", "observed"), day=5))
-    assert unknown.status == "unknown" and unknown.value is None
-    assert unknown.asset_values[0] is None and all(value is None for value in unknown.drifted_weights)
+    assert unknown.status == "unknown"
+    assert unknown.value is None
+    assert unknown.asset_values[0] is None
+    assert all(value is None for value in unknown.drifted_weights)
     carried = mark(first.after, prices(day=5, statuses=("stale", "observed")))
-    assert carried.status == "stale" and carried.prices.quotes[0].event_at == NOW
+    assert carried.status == "stale"
+    assert carried.prices.quotes[0].event_at == NOW
     assert carried.value is not None
 
 
@@ -216,7 +232,8 @@ def test_missing_fee_is_not_zero_and_unfunded_charge_is_infeasible():
     )
     assert execute(book(), prices(), target(), unavailable, request=ref("missing")).reason == "missing_fee"
     refused = execute(book(), prices(), target(), fees(recurring=101), request=ref("unfunded"))
-    assert refused.reason == "insufficient_funding" and refused.net_value is None
+    assert refused.reason == "insufficient_funding"
+    assert refused.net_value is None
 
 
 def test_observed_old_quote_is_only_a_stale_mark_and_future_fee_cannot_trade():
@@ -231,7 +248,8 @@ def test_observed_old_quote_is_only_a_stale_mark_and_future_fee_cannot_trade():
     assert execute(first.after, old, target(), fees(period="later"), request=ref("aged")).reason == "stale_price"
     future = Fees.model_validate(fees().model_dump() | {"declared_at": NOW + timedelta(days=1)})
     refused = execute(book(), prices(), target(), future, request=ref("future-fee"))
-    assert refused.reason == "ineligible_fee" and refused.proportional_paid is None
+    assert refused.reason == "ineligible_fee"
+    assert refused.proportional_paid is None
 
 
 @pytest.mark.parametrize(
@@ -254,8 +272,9 @@ def test_negative_signed_trade_valid_but_negative_cash_weights_or_future_version
     assert Exact.of("-3/2").fraction == Fraction(-3, 2)
     with pytest.raises(ValueError):
         AssetWeight(asset=ASSETS[0], value=Exact.of(-1))
+    future_wire = book().to_json().replace('"schema_version":1', '"schema_version":2')
     with pytest.raises(ValueError):
-        Book.from_json(book().to_json().replace('"schema_version":1', '"schema_version":2'))
+        Book.from_json(future_wire)
     with pytest.raises(ValueError):
         PriceQuote(
             asset=ASSETS[0],
@@ -311,8 +330,10 @@ def test_scaling_capital_preserves_weights_and_scales_paid_costs():
         small = execute(book(), quote, chosen, fees(rate=str(Fraction(index, 100))), request=ref("small"))
         large_book = Book.model_validate(book().model_dump() | {"cash": Exact.of(700)})
         large = execute(large_book, quote, chosen, fees(rate=str(Fraction(index, 100))), request=ref("large"))
-        assert large.net_value is not None and small.net_value is not None
-        assert large.proportional_paid is not None and small.proportional_paid is not None
+        assert large.net_value is not None
+        assert small.net_value is not None
+        assert large.proportional_paid is not None
+        assert small.proportional_paid is not None
         assert large.net_value.fraction == 7 * small.net_value.fraction
         assert large.proportional_paid.fraction == 7 * small.proportional_paid.fraction
         for larger, smaller in zip(large.after.positions, small.after.positions, strict=True):

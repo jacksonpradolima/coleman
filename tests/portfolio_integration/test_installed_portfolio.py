@@ -232,7 +232,9 @@ print('base-remains-click-free')
         timeout=30,
         check=False,
     )
-    assert invalid.returncode == 2 and "No such option" in invalid.stderr and "Traceback" not in invalid.stderr
+    assert invalid.returncode == 2
+    assert "No such option" in invalid.stderr
+    assert "Traceback" not in invalid.stderr
     assert not (outside / "synthetic-portfolio-artifacts").exists()
     assert command([str(base / "bin/python"), "-I", "-B", "-c", program], environment, outside).strip() == (
         "base-remains-click-free"
@@ -241,13 +243,16 @@ print('base-remains-click-free')
 
 def test_installed_full_components_continue_original_pending_and_state(installed):
     result = invoke(installed, "direct")
-    assert result["complete_continuation"] and result["periods"] == 16 and result["predictor_labels"] == 15
+    assert result["complete_continuation"]
+    assert result["periods"] == 16
+    assert result["predictor_labels"] == 15
     installed["direct"] = result
 
 
 def test_installed_actual_causal_engine_matches_direct_with_ready_phase_restart(installed):
     result = invoke(installed, "replay")
-    assert result["actual_causal_engine"] and not result["future_tape_in_consumer"]
+    assert result["actual_causal_engine"]
+    assert not result["future_tape_in_consumer"]
     assert result["state"] == expected_state(installed)
 
 
@@ -262,13 +267,16 @@ def test_installed_real_store_interrupts_without_false_ack_and_resumes_identical
 
 def test_installed_real_shared_task_uses_identical_components_and_original_request(installed):
     result = invoke(installed, "task")
-    assert result["periods"] == 16 and result["state"] == expected_state(installed)
+    assert result["periods"] == 16
+    assert result["state"] == expected_state(installed)
 
 
 def test_installed_actual_cli_executes_same_frozen_task(installed):
     result = invoke(installed, "cli")
-    assert result["transport"] == "actual-cli" and result["state"] == expected_state(installed)
-    assert result["report_transfer"] == "complete-compact-v2" and result["full_artifact_resolved"]
+    assert result["transport"] == "actual-cli"
+    assert result["state"] == expected_state(installed)
+    assert result["report_transfer"] == "complete-compact-v2"
+    assert result["full_artifact_resolved"]
     assert result["inline_completion_bytes"] < 1024**2
 
 
@@ -296,6 +304,8 @@ def test_installed_actual_optional_mcp_executes_same_frozen_task(installed):
         installed["outside"],
     )
     result = invoke(installed, "mcp", virtual=virtual)
-    assert result["transport"] == "actual-stdio" and result["state"] == expected_state(installed)
-    assert result["report_transfer"] == "complete-compact-v2" and result["full_artifact_resolved"]
+    assert result["transport"] == "actual-stdio"
+    assert result["state"] == expected_state(installed)
+    assert result["report_transfer"] == "complete-compact-v2"
+    assert result["full_artifact_resolved"]
     assert result["inline_completion_bytes"] < 1024**2

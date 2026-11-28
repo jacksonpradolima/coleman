@@ -45,8 +45,10 @@ def test_initial_held_and_released_views_are_complete_and_keep_earlier_values():
     assert learner.observe(panel(config, (0.0, 1.0, 1.0))).disposition == "released"
     released = _assert_audited(learner)
     assert released.payload.update_count == released.payload.consumed_panels == 2
-    assert released.payload.release_count == 1 and not released.payload.pending
-    assert held.to_json() == held_wire and initial.to_json() == initial_wire
+    assert released.payload.release_count == 1
+    assert not released.payload.pending
+    assert held.to_json() == held_wire
+    assert initial.to_json() == initial_wire
 
 
 def test_infeasible_view_retains_original_failed_block_and_retry_lineage():
@@ -56,7 +58,8 @@ def test_infeasible_view_retains_original_failed_block_and_retry_lineage():
     failed = _assert_audited(learner)
     original_wire = failed.to_json()
     assert failed.payload.unresolved_failure is not None
-    assert len(failed.payload.pending) == 1 and failed.payload.release_count == 0
+    assert len(failed.payload.pending) == 1
+    assert failed.payload.release_count == 0
     learner.retry_release()
     _assert_audited(learner)
     assert failed.to_json() == original_wire
@@ -91,17 +94,20 @@ def test_numerical_failure_view_survives_held_feedback_and_later_successful_reco
     release = _interval(0)
     outcome = learner.release(release, calendar=calendar, apply_at=release.release_at)
     assert outcome.failure is not None
-    assert outcome.disposition == "numerical_failure" and outcome.failure.code == "positive_underflow"
+    assert outcome.disposition == "numerical_failure"
+    assert outcome.failure.code == "positive_underflow"
     failed = _assert_audited(learner)
     failed_wire = failed.to_json()
     at = START + timedelta(days=1)
     assert learner.observe(panel(config, (1.0, 0.0, 0.0)), eligible_at=at, apply_at=at).disposition == "held"
     held = _assert_audited(learner)
-    assert held.payload.unresolved_failure == outcome and len(held.payload.pending) == 2
+    assert held.payload.unresolved_failure == outcome
+    assert len(held.payload.pending) == 2
     next_release = _interval(1)
     assert learner.release(next_release, calendar=calendar, apply_at=next_release.release_at).disposition == "released"
     recovered = _assert_audited(learner)
-    assert recovered.payload.unresolved_failure is None and not recovered.payload.pending
+    assert recovered.payload.unresolved_failure is None
+    assert not recovered.payload.pending
     assert failed.to_json() == failed_wire
 
 

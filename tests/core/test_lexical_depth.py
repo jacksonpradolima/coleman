@@ -164,8 +164,9 @@ def test_input_subclass_callbacks_are_never_used_by_the_public_boundary():
     for value in (HostileString("{}"), HostileBytes(b"{}"), bytearray(b"{}"), None, True):
         with pytest.raises(TypeError, match="built-in str or bytes"):
             bounded_json_bytes(cast(str | bytes, value), 16)
+    label = cast(ReaderLabel, HostileString("State"))
     with pytest.raises(ValueError, match="diagnostic label"):
-        bounded_json_bytes("{}", 2, label=cast(ReaderLabel, HostileString("State")))
+        bounded_json_bytes("{}", 2, label=label)
 
 
 @pytest.mark.parametrize("text", ["[", "{]", '"unterminated', '"trailing\\', "not JSON"])

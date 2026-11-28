@@ -45,7 +45,9 @@ def _lexical_depth(text):
             maximum = max(maximum, level)
         elif character in "]}":
             level -= 1
-    assert level == 0 and not quoted and not escaped
+    assert level == 0
+    assert not quoted
+    assert not escaped
     return maximum
 
 

@@ -292,8 +292,9 @@ def test_task_outer_snapshot_fully_validates_complete_private_capture():
             untrusted = state_type.model_construct(**invalid)
             with pytest.raises(ValueError):
                 checkpoint_type(**(header | {"experiment": untrusted}))
+            candidate = envelope.model_copy(update={"experiment": untrusted})
             with pytest.raises(ValueError):
-                checkpoint_type.model_validate(envelope.model_copy(update={"experiment": untrusted}))
+                checkpoint_type.model_validate(candidate)
             assert owner.export_state().to_json() == expected.to_json()
 
 
@@ -413,7 +414,8 @@ def test_period_rejects_a_stale_control_objective_from_another_actual_period(ful
 
     before = full_experiment.periods[1]
     actual = next(row.control for row in full_experiment.periods[3].candidates if row.name == "plain")
-    assert actual is not None and actual.disposition == "released"
+    assert actual is not None
+    assert actual.disposition == "released"
     changed = before.model_dump()
     index = model.MODES.index("plain")
     changed["candidates"][index]["control"] = actual
@@ -427,8 +429,9 @@ def test_json_parquet_reproducibility_and_no_partial_completion(full_experiment,
 
     partial = Experiment()
     partial.step(0)
+    partial_state = partial.export_state()
     with pytest.raises(ValueError, match="every executed"):
-        publish(partial.export_state(), tmp_path / "partial")
+        publish(partial_state, tmp_path / "partial")
     assert not (tmp_path / "partial" / "complete.json").exists()
     first, second = tmp_path / "first", tmp_path / "second"
     publish(full_experiment.export_state(), first)
@@ -451,8 +454,9 @@ def test_interrupted_real_publication_has_no_false_completed_artifact(full_exper
         if calls == 2:
             raise InterruptedError("Cancellation between actual immutable data publications")
 
+    complete_state = full_experiment.export_state()
     with pytest.raises(InterruptedError):
-        publish(full_experiment.export_state(), tmp_path, guard=cancel)
+        publish(complete_state, tmp_path, guard=cancel)
     assert (tmp_path / "trajectory.json").exists()
     assert not (tmp_path / "trajectory.parquet").exists()
     assert not (tmp_path / "complete.json").exists()

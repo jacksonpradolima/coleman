@@ -160,8 +160,9 @@ def test_public_restore_retains_exact_tape_compatibility(actual_prefix):
     _, saved = actual_prefix
     different = Experiment(rows=model.PRICE_ROWS[:-1] + ((106, 104),))
     before = different.export_state().to_json()
+    legacy_state = saved.experiment.to_legacy()
     with pytest.raises(ValueError, match="another tape or selected law"):
-        different.restore_state(saved.experiment.to_legacy())
+        different.restore_state(legacy_state)
     assert different.export_state().to_json() == before
     with pytest.raises(ValueError, match="another tape or selected law"):
         different.restore_normalized_state(saved.experiment)

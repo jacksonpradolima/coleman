@@ -62,7 +62,8 @@ def test_real_causal_replay_matches_direct_at_original_feedback_ready_checkpoint
         assert _all_validated_fields(host.experiment) == _all_validated_fields(direct)
         component = next(row for row in direct.periods[-1].candidates if row.name == "composed-online")
         assert isinstance(record.executed.action, VectorAction)
-        assert component.solver is not None and component.solver.executed is not None
+        assert component.solver is not None
+        assert component.solver.executed is not None
         assert tuple(value.value for value in record.executed.action.values) == component.solver.executed
         # The core vector represents the real pre-funding mathematical point;
         # the exact funded asset fractions live in the separate Target record.

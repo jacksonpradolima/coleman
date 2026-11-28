@@ -147,8 +147,10 @@ def test_stock_stage_preserves_export_all_order_three_actual_readers_and_literal
         assert state.to_json() == (
             '{"amount":"2.00","nullable":null,"pending":[1,-2],"schema_version":1,"signed":0,"zero":-0.0}'
         )
-        assert state.zero.hex() == "-0x0.0p+0" and state.amount.as_tuple() == Decimal("2.00").as_tuple()
-        assert state.hidden == 5 and state.pending == (1, -2)
+        assert state.zero.hex() == "-0x0.0p+0"
+        assert state.amount.as_tuple() == Decimal("2.00").as_tuple()
+        assert state.hidden == 5
+        assert state.pending == (1, -2)
     finally:
         stage._close()
 
@@ -181,7 +183,7 @@ def test_second_actual_reader_retains_hidden_default_and_capture_before_alias_mu
 ):
     case = case_for(state_example)
     stages = captured_stages(monkeypatch)
-    CompleteState.change_on = 3
+    monkeypatch.setattr(CompleteState, "change_on", 3)
     if mutate_original:
         original = case.bindings[0].new_owner
 
@@ -201,7 +203,8 @@ def test_second_actual_reader_retains_hidden_default_and_capture_before_alias_mu
     with pytest.raises(ValueError, match="exact complete state"):
         _prepare.stage(case.prepared, case.bindings)
     assert CompleteState.reads == 3
-    assert len(stages) == 1 and not stages[0]._active
+    assert len(stages) == 1
+    assert not stages[0]._active
 
 
 @pytest.mark.parametrize(
@@ -229,9 +232,11 @@ def test_restore_cannot_omit_or_change_any_declared_field(state_example, monkeyp
         return owner
 
     stages = captured_stages(monkeypatch)
+    bindings = (replace(case.bindings[0], new_owner=factory),)
     with pytest.raises(ValueError):
-        _prepare.stage(case.prepared, (replace(case.bindings[0], new_owner=factory),))
-    assert len(stages) == 1 and not stages[0]._active
+        _prepare.stage(case.prepared, bindings)
+    assert len(stages) == 1
+    assert not stages[0]._active
 
 
 @pytest.mark.parametrize("phase", ["factory", "restore", "later-export", "inspector"])
@@ -277,8 +282,8 @@ def test_reader_cannot_mutate_an_already_compared_or_original_state(state_exampl
     case = case_for(state_example, count=2)
     stages = captured_stages(monkeypatch)
     if target == "expected":
-        CompleteState.mutate_target = case.prepared.values[0].value
-        CompleteState.change_on = 3
+        monkeypatch.setattr(CompleteState, "mutate_target", case.prepared.values[0].value)
+        monkeypatch.setattr(CompleteState, "change_on", 3)
     else:
         original = case.bindings[0].new_owner
 
@@ -295,10 +300,11 @@ def test_reader_cannot_mutate_an_already_compared_or_original_state(state_exampl
             return owner
 
         case.bindings = (replace(case.bindings[0], new_owner=factory), case.bindings[1])
-        CompleteState.change_on = 6
+        monkeypatch.setattr(CompleteState, "change_on", 6)
     with pytest.raises(ValueError, match="changed|exact complete"):
         _prepare.stage(case.prepared, case.bindings)
-    assert len(stages) == 1 and not stages[0]._active
+    assert len(stages) == 1
+    assert not stages[0]._active
 
 
 @pytest.mark.parametrize("mode", ["subclass", "class", "instance"])
@@ -349,7 +355,8 @@ def test_custom_stage_export_hook_runs_once_through_legacy_path(state_example, m
         )
     stage = _prepare.stage(case.prepared, case.bindings)
     stage._close()
-    assert calls == ["custom-export"] and CompleteState.reads == 3
+    assert calls == ["custom-export"]
+    assert CompleteState.reads == 3
 
 
 @pytest.mark.parametrize("refuse_at", [1, 2, 3])
@@ -369,7 +376,8 @@ def test_custom_encode_refusal_keeps_legacy_callback_count_and_closes_stage(stat
     with pytest.raises(LookupError, match="actual custom"):
         _prepare.stage(case.prepared, case.bindings)
     assert len(calls) == refuse_at
-    assert len(stages) == 1 and not stages[0]._active
+    assert len(stages) == 1
+    assert not stages[0]._active
 
 
 def test_custom_value_post_init_hook_and_custom_method_writer_are_not_bypassed(state_example, monkeypatch):
@@ -384,7 +392,8 @@ def test_custom_value_post_init_hook_and_custom_method_writer_are_not_bypassed(s
     monkeypatch.setattr(ComponentValue, "__post_init__", post_init)
     stage = _prepare.stage(case.prepared, case.bindings)
     stage._close()
-    assert calls == ["value-hook"] and CompleteState.reads == 3
+    assert calls == ["value-hook"]
+    assert CompleteState.reads == 3
     monkeypatch.undo()
 
     class MethodWriter(CompleteState):
@@ -417,17 +426,20 @@ def test_actual_store_refuses_bad_restoration_without_ack_or_transition_and_reco
 
     bodies = []
     request = command(1, first.current_head)
+    bindings = (replace(case.bindings[0], new_owner=factory),)
+
+    def forbidden_transition(_stage):
+        bodies.append("must-not-execute")
+
     with pytest.raises(ValueError, match="exact complete state"):
-        store.commit_transition(
-            request,
-            (replace(case.bindings[0], new_owner=factory),),
-            lambda _: bodies.append("must-not-execute"),
-            compatibility=case.compatibility,
-        )
-    assert store.read_head() == first.current_head and bodies == []
+        store.commit_transition(request, bindings, forbidden_transition, compatibility=case.compatibility)
+    assert store.read_head() == first.current_head
+    assert bodies == []
     result = store.commit_transition(
         request, case.bindings, lambda _: bodies.append("actual-once"), compatibility=case.compatibility
     )
-    assert result.status == "new" and bodies == ["actual-once"]
+    assert result.status == "new"
+    assert bodies == ["actual-once"]
     loaded = store.load(case.bindings, compatibility=case.compatibility).component(case.bindings[0].codec)
-    assert loaded.zero.hex() == "-0x0.0p+0" and loaded.pending == (1, -2)
+    assert loaded.zero.hex() == "-0x0.0p+0"
+    assert loaded.pending == (1, -2)

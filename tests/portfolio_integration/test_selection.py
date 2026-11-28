@@ -28,7 +28,8 @@ def test_actual_protected_run_retains_descriptive_limits_and_real_access(selecte
     result = run_protected(selected, tmp_path)
     assert result.state.next_index == 16
     assert result.state.strength == selected.selected_strength
-    assert result.status == "descriptive_only" and result.fallback == "equal"
+    assert result.status == "descriptive_only"
+    assert result.fallback == "equal"
     assert result.frozen.protocol.dependence == "serial"
     assert not result.frozen.protocol.normal_differences_assumed
     assert tuple(row.candidate_id for row in result.frozen.candidates) == tuple(sorted(model.MODES))

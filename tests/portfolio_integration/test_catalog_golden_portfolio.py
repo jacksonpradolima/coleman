@@ -47,14 +47,16 @@ def test_independent_catalog_golden_retains_every_original_field_and_binding():
 def test_catalog_reader_rejects_old_future_and_noninteger_versions(version):
     data = json.loads(_wire())
     data["schema_version"] = version
+    wire = _json(data)
     with pytest.raises((ValueError, TypeError)):
-        ExperimentStateV3.from_json(_json(data))
+        ExperimentStateV3.from_json(wire)
 
 
 @pytest.mark.parametrize("reader", [ExperimentState, ExperimentStateV2])
 def test_existing_readers_reject_catalog_state_without_reinterpretation(reader):
+    wire = _wire()
     with pytest.raises((ValueError, TypeError)):
-        reader.from_json(_wire())
+        reader.from_json(wire)
 
 
 def test_catalog_wire_is_independent_of_input_object_key_order():

@@ -29,7 +29,8 @@ def test_concurrent_duplicate_delivery_commits_one_receipt_and_one_charge():
     with ThreadPoolExecutor(max_workers=4) as executor:
         results = tuple(executor.map(deliver, range(12)))
     assert len(set(results)) == 1
-    assert owner.book.sequence == 1 and len(owner.export_state().receipts) == 1
+    assert owner.book.sequence == 1
+    assert len(owner.export_state().receipts) == 1
 
 
 def test_checkpoint_continuation_retains_original_path_and_dedup_receipt():
@@ -91,7 +92,8 @@ def test_complete_byte_budget_refuses_before_acceptance_within_the_numeric_and_c
     base, shift = denominator_value // 8, 2**4088
     first = tuple(base + int(index < 7) for index in range(8))
     second = tuple(value + shift * (1 if index % 2 == 0 else -1) for index, value in enumerate(first))
-    assert sum(first) == sum(second) == denominator_value and min(second) > 0
+    assert sum(first) == sum(second) == denominator_value
+    assert min(second) > 0
     assets = tuple(ref("capacity-asset-" + str(index)) for index in range(8))
     initial = Book(
         schema_version=1,
@@ -157,7 +159,8 @@ def test_complete_byte_budget_refuses_before_acceptance_within_the_numeric_and_c
             assert decoded.book == owner.book
             next_receipt = execute(before.book, panel, proposed, schedule, request=request)
             assert next_receipt.net_value is not None
-            assert next_receipt.status == "executed" and next_receipt.net_value.fraction == 1
+            assert next_receipt.status == "executed"
+            assert next_receipt.net_value.fraction == 1
             oversized = before.model_dump(mode="json")
             oversized["receipts"].append(next_receipt.model_dump(mode="json"))
             rejected = wire(oversized)
@@ -170,7 +173,8 @@ def test_complete_byte_budget_refuses_before_acceptance_within_the_numeric_and_c
             assert wire(owner.export_state().model_dump(mode="json")) == accepted
             return
         assert receipt.net_value is not None
-        assert receipt.status == "executed" and receipt.net_value.fraction == 1
+        assert receipt.status == "executed"
+        assert receipt.net_value.fraction == 1
     raise AssertionError("The complete real history must reach its byte ceiling before128receipts")
 
 
@@ -178,10 +182,12 @@ def test_forks_share_only_immutable_history_and_wrong_owner_restore_is_atomic():
     owner = BookSession(book())
     staged = owner.fork()
     staged.deliver(prices(), target(), fees(), request=ref("independent"))
-    assert owner.book.sequence == 0 and staged.book.sequence == 1
+    assert owner.book.sequence == 0
+    assert staged.book.sequence == 1
     other = Book.model_validate(book().model_dump() | {"cash": Exact.of(200)})
+    foreign_state = BookSession(other).export_state()
     with pytest.raises(ValueError, match="another"):
-        owner.restore_state(BookSession(other).export_state())
+        owner.restore_state(foreign_state)
     assert owner.book.sequence == 0
 
 

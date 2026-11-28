@@ -68,15 +68,18 @@ print(json.dumps({'lazy':True,'guidance':True}))
 )
 def test_click_rejects_bad_flags_without_experiment_artifacts(tmp_path, arguments, message):
     result = invoke(arguments, tmp_path)
-    assert result.returncode == 2 and message in result.stderr
-    assert "Traceback" not in result.stderr and not tuple(tmp_path.iterdir())
+    assert result.returncode == 2
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not tuple(tmp_path.iterdir())
 
 
 def test_click_help_retains_all_flags_and_original_default_output(tmp_path):
     result = invoke(("--help",), tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     assert all(flag in result.stdout for flag in ("--output", "--recipe", "--task-request", "--protected"))
-    assert "synthetic-portfolio-artifacts" in result.stdout and not tuple(tmp_path.iterdir())
+    assert "synthetic-portfolio-artifacts" in result.stdout
+    assert not tuple(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize("flags", [("--recipe",), ("--recipe", "--task-request", "--protected")])

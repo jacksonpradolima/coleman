@@ -215,7 +215,8 @@ def test_in_place_default_dispatch_changes_select_the_original_path(monkeypatch,
     else:
         selected = cast(FunctionType, revisions._validate_complete_state)
         keywords = selected.__kwdefaults__
-        assert keywords is not None and keywords == {"indexed": False}
+        assert keywords is not None
+        assert keywords == {"indexed": False}
         if changed == "keyword_defaults":
             monkeypatch.setattr(selected, "__kwdefaults__", dict(keywords))
         else:
@@ -267,7 +268,8 @@ def test_changed_nested_fingerprint_method_keeps_original_callback_trace(real_fr
     events.clear()
     with _calls(revisions._feedback_index) as calls:
         indexed._IndexedPortfolioReplayState.model_validate(raw)
-    assert expected and tuple(events) == expected
+    assert expected
+    assert tuple(events) == expected
     assert calls["_feedback_index"] == 0
 
 

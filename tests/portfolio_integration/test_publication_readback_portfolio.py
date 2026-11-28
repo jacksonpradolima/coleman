@@ -141,7 +141,8 @@ def test_real_handler_publishes_and_reads_one_full_acquisition_per_operation(com
     with _actual_loads(store.root) as loads:
         again = prepared.publication_readback.publish_and_read(layout.trajectory, result, layout.context)
     assert loads == ["actual-selected-load"]  # No earlier call validates a later one.
-    assert again.to_json() == actual.to_json() and store.read_head() == before
+    assert again.to_json() == actual.to_json()
+    assert store.read_head() == before
 
 
 def test_different_existing_immutable_bytes_are_preserved_and_refused(complete_publication, tmp_path):
@@ -212,7 +213,8 @@ def test_actual_other_client_advance_after_write_refuses_stale_publication(compl
         pytest.raises(ValueError, match="fresh current matching ACK"),
     ):
         layout.publish_and_read(result)
-    assert len(accepted) == 1 and events == ["actual-immutable-write-returned"]
+    assert len(accepted) == 1
+    assert events == ["actual-immutable-write-returned"]
     assert store.read_head() == accepted[0].current_head != before
     assert path.exists()
 

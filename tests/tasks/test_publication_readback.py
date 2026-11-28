@@ -181,8 +181,9 @@ def test_bad_optional_profile_refuses_at_preparation_and_before_publication(hand
     with pytest.raises((ValueError, TypeError)):
         _require_prepared(selected, plan)
     value = _Result(schema_version=1, value=0.0)
+    wrapped = _wrapped(selected)
     with pytest.raises((ValueError, TypeError)):
-        _wrapped(selected).publish_coordinate("coordinate", value, context)
+        wrapped.publish_coordinate("coordinate", value, context)
     assert selected.calls == []
     assert not context.artifact_directory.exists()
 
@@ -211,8 +212,9 @@ def test_combined_readback_must_preserve_complete_concrete_result(damage, tmp_pa
         return readback.model_copy(update=changes[damage])
 
     cast(Any, selected).publish_and_read = damaged
+    wrapped = _wrapped(selected)
     with pytest.raises((ValueError, FileNotFoundError)):
-        _wrapped(selected).publish_coordinate("coordinate", value, context)
+        wrapped.publish_coordinate("coordinate", value, context)
     assert [row[0] for row in selected.calls] == ["combined"]
     assert not (context.preparation.job_root / "complete.json").exists()
 
@@ -228,8 +230,9 @@ def test_declared_handler_exception_preserves_written_artifact_and_never_falls_b
         raise RuntimeError("actual immutable publication response gap")
 
     cast(Any, selected).publish_and_read = lost_response
+    wrapped = _wrapped(selected)
     with pytest.raises(RuntimeError, match="response gap"):
-        _wrapped(selected).publish_coordinate("coordinate", value, context)
+        wrapped.publish_coordinate("coordinate", value, context)
     assert (context.artifact_directory / "coordinate.json").read_text() == value.to_json()
     assert [row[0] for row in selected.calls] == ["combined"]
     assert not (context.preparation.job_root / "complete.json").exists()
@@ -241,7 +244,8 @@ def test_profile_is_rechecked_before_physical_publication(tmp_path):
     selected.profile = Reference(id="coleman-coordinate-publication-readback", version="2")
     _, context = _context(tmp_path)
     value = _Result(schema_version=1, value=0.0)
+    wrapped = _wrapped(selected)
     with pytest.raises(ValueError, match="profile"):
-        _wrapped(selected).publish_coordinate("coordinate", value, context)
+        wrapped.publish_coordinate("coordinate", value, context)
     assert selected.calls == []
     assert not context.artifact_directory.exists()

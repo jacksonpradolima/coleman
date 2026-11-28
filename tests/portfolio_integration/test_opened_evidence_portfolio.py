@@ -56,10 +56,12 @@ def test_open_reconciled_distinguishes_absence_and_unacknowledged_virgin_store(t
     assert absent.open_reconciled() == (None, None, None)
     assert not absent.context.artifact_directory.exists()
     virgin = absent.open(create=True)
-    assert virgin is not None and virgin.read_head() is None
+    assert virgin is not None
+    assert virgin.read_head() is None
     with _actual_loads(virgin.root) as calls:
         reopened, progress, checkpoint = absent.open_reconciled()
-    assert reopened is not None and reopened.root == virgin.root
+    assert reopened is not None
+    assert reopened.root == virgin.root
     assert progress is checkpoint is None
     assert calls == []
     assert virgin.read_head() is None
@@ -74,7 +76,9 @@ def test_open_reconciled_joins_one_full_read_to_real_original_retained_receipt(t
     with _actual_loads(store.root) as calls:
         reopened, progress, checkpoint = layout.open_reconciled()
     assert calls == ["actual-selected-load"]
-    assert reopened is not None and progress is not None and checkpoint is not None
+    assert reopened is not None
+    assert progress is not None
+    assert checkpoint is not None
     assert progress.proof.receipt.status == "retained"
     assert progress.proof.receipt.accepted_head == progress.proof.observed_head == before
     assert progress.frontier.position == checkpoint.experiment.next_index == position
@@ -86,7 +90,8 @@ def test_open_reconciled_joins_one_full_read_to_real_original_retained_receipt(t
         again = layout.open_reconciled()
         third = layout.open_reconciled()
     assert len(calls) == 2  # An earlier read never certifies a later operation.
-    assert again[1] is not None and third[1] is not None
+    assert again[1] is not None
+    assert third[1] is not None
     assert again[1].proof.to_json() == third[1].proof.to_json() == progress.proof.to_json()
     assert store.read_head() == before
 
@@ -106,7 +111,9 @@ def test_open_reconciled_reloads_after_actual_concurrent_advance(tmp_path, posit
     with _actual_loads(store.root, before_retained=competing_client) as calls:
         reopened, progress, checkpoint = layout.open_reconciled()
     assert bodies == ["actual-independent-transition"]
-    assert reopened is not None and progress is not None and checkpoint is not None
+    assert reopened is not None
+    assert progress is not None
+    assert checkpoint is not None
     assert len(calls) == 2
     assert progress.proof.receipt.status == "retained"
     assert progress.proof.receipt.accepted_head == before

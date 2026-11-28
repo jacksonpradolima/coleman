@@ -54,8 +54,10 @@ def test_nonterminal_batch_delivers_one_actual_callback_without_terminal_project
     accepted, result = layout.advance_with_completion(
         cast(LocalStateStore, observed), lambda: guard.append("actual-period"), callbacks.append
     )
-    assert result is None and callbacks == [accepted]
-    assert len(guard) == 8 and accepted.frontier.position == 8
+    assert result is None
+    assert callbacks == [accepted]
+    assert len(guard) == 8
+    assert accepted.frontier.position == 8
     assert observed.loads == 1
     assert [receipt.status for _, receipt in observed.commands] == ["new"]
     assert layout.reconcile(store).frontier.position == 8
@@ -73,8 +75,10 @@ def test_terminal_result_joins_real_callback_retained_sql_and_all_fourteen_books
     accepted, result = layout.advance_with_completion(
         cast(LocalStateStore, observed), lambda: guards.append("actual-period"), committed
     )
-    assert callbacks == [accepted] and len(guards) == 8
-    assert accepted.frontier.position == 16 and result is not None
+    assert callbacks == [accepted]
+    assert len(guards) == 8
+    assert accepted.frontier.position == 16
+    assert result is not None
     assert observed.loads == 1  # No second complete read merely to project this same operation.
     assert [receipt.status for _, receipt in observed.commands] == ["new", "retained"]
     assert observed.commands[0][0].to_json() == observed.commands[1][0].to_json()
@@ -110,8 +114,10 @@ def test_callback_failure_keeps_actual_ack_and_effect_without_replaying_body(aft
 
     with pytest.raises(RuntimeError, match="actual callback response gap"):
         layout.advance_with_completion(cast(LocalStateStore, observed), lambda: guards.append(1), failed_callback)
-    assert len(effects) == 1 and effects[0].frontier.position == 16
-    assert len(guards) == 8 and observed.loads == 1
+    assert len(effects) == 1
+    assert effects[0].frontier.position == 16
+    assert len(guards) == 8
+    assert observed.loads == 1
     assert [receipt.status for _, receipt in observed.commands] == ["new"]
     assert layout.reconcile(store).frontier.position == 16
     assert not (layout.context.artifact_directory / "coordinate-result.json").exists()
@@ -144,7 +150,8 @@ def test_real_callback_head_advance_requires_complete_current_reload(after_eight
         competing.append(receipt)
 
     accepted, result = layout.advance_with_completion(cast(LocalStateStore, observed), lambda: None, committed)
-    assert len(competing) == 1 and result is not None
+    assert len(competing) == 1
+    assert result is not None
     assert observed.loads == 2
     assert accepted.proof.observed_head != store.read_head()
     assert result.proof.observed_head == store.read_head() == competing[0].current_head

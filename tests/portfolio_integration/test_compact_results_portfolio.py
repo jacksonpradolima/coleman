@@ -286,10 +286,12 @@ def test_v1_readers_remain_explicit_and_neither_generation_silently_reinterprets
     wire = LEGACY_FINAL_RESULT.encode(old)
     assert LEGACY_FINAL_RESULT.decode(wire).to_json() == wire
     assert LEGACY_COORDINATE_RESULT.decode(legacy.to_json()).checkpoint.to_json() == expanded.to_json()
+    legacy_wire = legacy.to_json()
     with pytest.raises(ValueError):
-        COORDINATE_RESULT.decode(legacy.to_json())
+        COORDINATE_RESULT.decode(legacy_wire)
+    result_wire = result.to_json()
     with pytest.raises(ValueError):
-        LEGACY_COORDINATE_RESULT.decode(result.to_json())
+        LEGACY_COORDINATE_RESULT.decode(result_wire)
     with pytest.raises(ValueError):
         FINAL_RESULT.decode(wire)
 

@@ -91,8 +91,9 @@ def test_nonvirgin_legacy_writer_goldens_preserve_all_evidence_when_normalized(p
 def test_versioned_readers_reject_unknown_or_noninteger_versions(state_type, name, bad_version):
     data = json.loads((FIXTURES / name).read_bytes())
     data["schema_version"] = bad_version
+    wire = _json(data)
     with pytest.raises(ValueError):
-        state_type.from_json(_json(data))
+        state_type.from_json(wire)
 
 
 def test_v1_and_v2_are_explicit_readers_and_duplicate_field_is_not_an_alternative_source():
@@ -104,8 +105,9 @@ def test_v1_and_v2_are_explicit_readers_and_duplicate_field_is_not_an_alternativ
         ExperimentStateV2.from_json(legacy)
     data = json.loads(normalized)
     data["observations"] = []
+    wire = _json(data)
     with pytest.raises(ValueError):
-        ExperimentStateV2.from_json(_json(data))
+        ExperimentStateV2.from_json(wire)
     assert "observations" in ExperimentState.model_fields
     assert "observations" not in ExperimentStateV2.model_fields
 
@@ -220,8 +222,9 @@ def test_normalized_ingress_and_atomic_restore_reject_corrupt_complete_evidence(
         with pytest.raises(ValueError):
             owner.restore_normalized_state(value)
         assert owner.export_state().to_json() == before
+    wire = _json(_malformed(normalized, change, mode="json"))
     with pytest.raises(ValueError):
-        ExperimentStateV2.from_json(_json(_malformed(normalized, change, mode="json")))
+        ExperimentStateV2.from_json(wire)
 
 
 @pytest.mark.parametrize("change", ["index", "missing", "ridge_count", "prices"])
@@ -298,12 +301,14 @@ def test_live_owner_cannot_discard_inconsistent_same_count_observations_when_nor
 def test_v2_copied_or_constructed_input_cannot_silently_discard_removed_observations(phases, method):
     _legacy, normalized = phases["emitted"]
     injected = {"observations": normalized.observations}
-    with pytest.raises(ValueError):
-        if method == "copy":
-            forged = normalized.model_copy(update=injected)
-        else:
-            forged = ExperimentStateV2.model_construct(**(normalized.model_dump(mode="python") | injected))
-        ExperimentStateV2.model_validate(forged)
+    if method == "copy":
+        forged = normalized.model_copy(update=injected)
+        with pytest.raises(ValueError):
+            ExperimentStateV2.model_validate(forged)
+    else:
+        supplied = normalized.model_dump(mode="python") | injected
+        with pytest.raises(ValueError):
+            ExperimentStateV2.model_construct(**supplied)
 
 
 def test_explicit_conversion_preserves_or_refuses_typed_duplicate_metadata(phases):
@@ -331,7 +336,8 @@ def test_normalized_capture_cannot_drop_live_timestamp_fold_hidden_by_json_equal
     prices = PricePanel.model_validate(original.prices.model_copy(update={"at": original.prices.at.replace(fold=1)}))
     changed = Observation.model_validate(original.model_copy(update={"prices": prices}))
     assert changed.to_json() == original.to_json()
-    assert changed.prices.at.fold == 1 and original.prices.at.fold == 0
+    assert changed.prices.at.fold == 1
+    assert original.prices.at.fold == 0
     owner.observations = (changed, *owner.observations[1:])
     assert owner.export_state().observations[0].prices.at.fold == 1
     with pytest.raises(ValueError):
