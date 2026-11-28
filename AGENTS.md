@@ -136,6 +136,11 @@ Verify the assigned issue against current sources and qualification evidence.
 - Update generated `llms.txt` through `scripts/generate_llms_txt.py`, then check
   equality. A generated file needs source/diff and generator verification,
   not a claim of an invented full manual reread.
+- For requested test-suite hygiene, use
+  [clean-unnecessary-tests](.agents/skills/clean-unnecessary-tests/SKILL.md).
+  Review a source-bound removal plan independently before deleting cases; name
+  surviving equivalent behavior and retain real regressions and critical
+  contracts. Existing authorization is sufficient for reviewed routine edits.
 
 ## 4. Validate a frozen candidate
 
@@ -161,19 +166,28 @@ unchanged evidence being reused. A receipt without matching source/context is
 historical evidence, not a fresh pass. Preserve failures rather than combining
 failed/old coverage into a passing candidate.
 
-For complete coverage qualification, preserve all existing collected tests and
-the current coverage denominator, including subprocess/thread/multiprocessing
-measurement and executed SDK resource extensions. Use the established four
-workers with `--dist=loadfile`. Only these original two corpus modules complete
-serially after the fresh parallel phase:
+By default, complete coverage qualification preserves all existing collected
+tests. An explicitly assigned test-cleanup audit may remove only independently
+reviewed unnecessary cases, with exact removed IDs, reasons and surviving
+equivalent contract/fixture coverage recorded against the baseline. This narrow
+exception does not authorize dropping distinct regressions, critical flows,
+platforms, fault timings or scientific oracles to improve runtime or force green.
+Execute the entire remaining collection exactly once and account for the
+reviewed inventory change.
+
+Preserve the current production coverage denominator, including
+subprocess/thread/multiprocessing measurement and executed SDK resource
+extensions. Use the established four workers with `--dist=loadfile`. Only these
+original two corpus modules complete serially after the fresh parallel phase:
 
 - `tests/corpus/test_installed_public_ci.py`
 - `tests/corpus/test_installed_westermo.py`
 
 Append only that same candidate/run's serial coverage. Enforce the actual
 unrounded combined **>=95%** threshold. Keep original test, boot, memory, work,
-timeout and CI fences. Do not delete tests, add omissions, loosen limits or
-extend deadlines to force green. Resolve missing tooling/source/network access
+timeout and CI fences. Do not hide behavioral gaps through test deletion,
+omissions, loosened limits or extended deadlines to force green. Resolve missing
+tooling/source/network access
 honestly; do not silently convert a required check to a skip. Local/file review
 coverage and code line/branch coverage are separate quantities.
 
@@ -266,6 +280,9 @@ incomplete review is a reported pending gate, never a successful substitute.
   review and gates appropriate to the change, push consolidated fixes, reply
   with commit/evidence and resolve the thread. Do not claim an unavailable,
   superseded or stale review/check approved the current candidate.
+- Require zero unresolved new Sonar findings on the completed matching-head
+  analysis, even when its quality-gate rating is green. Correct source and
+  verify the actual issue inventory; a rating or an older analysis is not zero.
 - Merge only when repository policy, required checks/reviews and unresolved
   blocking comments permit it. No admin/bypass/forced merge. Use the repository's
   permitted normal merge method and exact-head protection where available.
