@@ -5,9 +5,10 @@ from types import FunctionType
 
 import pytest
 
+from coleman.core import base
 from coleman.state import _prepare
 from coleman.state.components import ComponentValue, StagedCollection, _dispatch_snapshot
-from tests.state.test_component_reader_values import CountedState, codec_for, reset_counted
+from tests.state.test_component_reader_values import CountedState, DeclaredState, codec_for, reset_counted
 from tests.state.test_stage_restore_admission import CompleteState, captured_stages, case_for
 
 PAYLOAD = b'{"schema_version":1,"value":7}'
@@ -42,6 +43,32 @@ def _replace_function(monkeypatch, target, replacement):
     monkeypatch.setattr(target, "__code__", replacement.__code__)
     monkeypatch.setattr(target, "__defaults__", replacement.__defaults__)
     monkeypatch.setattr(target, "__kwdefaults__", replacement.__kwdefaults__)
+
+
+def _refusing_writer(self):
+    raise RuntimeError("writer refusal")
+
+
+@pytest.mark.parametrize("hook", ["in-place", "replacement", "canonicalizer"])
+def test_inherited_codec_writer_keeps_actual_public_refusals(monkeypatch, hook):
+    codec = codec_for(DeclaredState)
+    payload = b'{"amount":"2.00","nullable":null,"schema_version":1,"signed":-3,"zero":-0.0}'
+    state = codec.decode(payload)
+    if hook == "in-place":
+        _replace_function(monkeypatch, base.VersionedContract.to_json, _refusing_writer)
+    elif hook == "replacement":
+        monkeypatch.setattr(base.VersionedContract, "to_json", _refusing_writer)
+    else:
+        monkeypatch.setattr(base, "canonical_json", _refusing_writer)
+    with pytest.raises(RuntimeError, match="writer refusal"):
+        state.to_json()
+    for operation in (
+        lambda: codec.encode(state),
+        lambda: codec.decode(payload),
+        lambda: ComponentValue.from_bytes(codec, payload),
+    ):
+        with pytest.raises(RuntimeError, match="writer refusal"):
+            operation()
 
 
 def test_in_place_refusing_post_init_matches_the_actual_ordinary_constructor(monkeypatch):

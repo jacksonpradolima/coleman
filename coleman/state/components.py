@@ -13,9 +13,10 @@ from typing import Any, Self, cast
 
 from pydantic import BaseModel
 
+from coleman.core import base as core_base
 from coleman.core.base import CoreContract, VersionedContract
 from coleman.core.identity import Reference
-from coleman.core.primitives import canonical_json, fingerprint
+from coleman.core.primitives import fingerprint
 from coleman.core.protocols import Stateful
 from coleman.core.reading import bounded_json_bytes
 from coleman.replay.retained_contracts import RetainedContinuation
@@ -117,6 +118,9 @@ def _dispatch_snapshot(members: tuple[object, ...]) -> tuple[_FunctionState, ...
                 )
             )
     return tuple(result)
+
+
+_STOCK_STATE_WRITER = _dispatch_snapshot((VersionedContract.to_json,))[0]
 
 
 def _scalar_signature(value: Any) -> Hashable:
@@ -415,8 +419,9 @@ class ComponentCodec[S: CoreContract]:
         Calls trusted pure validators/serialization only. It never calls encode,
         decode, an owner or storage; both public methods share this primitive.
         After full validation, the unchanged inherited core writer can dump the
-        checked value directly. Custom method-level writers still execute their
-        own contract. The inherited route still executes Pydantic field/model
+        checked value directly, using that writer's actual canonicalizer alias.
+        Replaced or in-place modified writers retain their real method calls.
+        The inherited route still executes Pydantic field/model
         serializers; selected-reader and typed round-trip checks apply to both.
         """
         if type(state) is not self.state_type:  # pylint: disable=unidiomatic-typecheck
@@ -425,11 +430,14 @@ class ComponentCodec[S: CoreContract]:
         embedded = getattr(checked, "binding", None)
         if embedded is not None and embedded != self.binding:
             raise ValueError("Component embedded binding differs from its declared codec")
-        encoded = (
-            canonical_json(checked.model_dump(mode="json"))
-            if self.state_type.to_json is VersionedContract.to_json
-            else checked.to_json()
+        writer = checked.to_json
+        stock_writer = (
+            type(writer) is MethodType  # pylint: disable=unidiomatic-typecheck
+            and writer.__self__ is checked
+            and writer.__func__ is _STOCK_STATE_WRITER.function
+            and _STOCK_STATE_WRITER.unchanged()
         )
+        encoded = core_base.canonical_json(checked.model_dump(mode="json")) if stock_writer else writer()
         content = bounded_json_bytes(encoded, 16 * 1024**2)
         signature = _state_signature(checked)
         if checked is not state and signature != _state_signature(state):
