@@ -125,6 +125,55 @@ class PortfolioOwner:
         self.experiment._restore_checked(current.experiment)  # pylint: disable=protected-access
 
 
+# Dispatch metadata only: preserve customized public owner-export hooks.
+_AUDITED_OWNER_EXPORT = PortfolioOwner.export_state
+
+
+class _StagedPortfolioOwner(PortfolioOwner):
+    """Assemble private staging candidates; actual selected codecs admit them.
+
+    Notes
+    -----
+    Selected only by the adjacent private registered factory. Inherited restore
+    still performs its complete audit. Direct PortfolioOwner and Experiment
+    exports retain their original independently validated contracts.
+    """
+
+    def export_state(self) -> PortfolioCheckpoint:
+        """Assemble every typed field for immediate selected-codec admission.
+
+        Returns
+        -------
+        PortfolioCheckpoint
+            Unchecked complete candidate, never a validation witness or ACK.
+            StagedCollection immediately applies its real ComponentValue/codec
+            admission before comparing, publishing or acknowledging this state.
+
+        Raises
+        ------
+        ValueError, TypeError
+            The existing inner capture detects inconsistent original evidence
+            or cannot preserve its complete typed observation joins.
+
+        Notes
+        -----
+        No field, reader, bound or signature check is removed from actual codec
+        admission. Nothing is cached or published here. A customized base export
+        retains its ordinary call instead of using this private assembly.
+        """
+        if PortfolioOwner.export_state is not _AUDITED_OWNER_EXPORT:
+            return super().export_state()
+        return PortfolioCheckpoint.model_construct(
+            schema_version=self._initial.schema_version,
+            binding=self._initial.binding,
+            plan_fingerprint=self._initial.plan_fingerprint,
+            coordinate_fingerprint=self._initial.coordinate_fingerprint,
+            source=self._initial.source,
+            rows=self._initial.rows,
+            experiment=self.experiment._capture_normalized_state(),  # pylint: disable=protected-access
+        )
+
+
 def _forbidden(_stage: StagedCollection) -> None:
     """Refuse any body execution during an exact retained-command lookup."""
     raise AssertionError("Retained task reconciliation must execute zero transition callbacks")
@@ -225,7 +274,7 @@ class Layout:
         """Supply a fresh actual owner factory without invoking it."""
         return ComponentBinding(
             codec=ComponentCodec(self._identity.binding, PortfolioCheckpoint),
-            new_owner=lambda: PortfolioOwner(self.initial),
+            new_owner=lambda: _StagedPortfolioOwner(self.initial),
             frontier=lambda _: None,
         )
 
