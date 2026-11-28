@@ -8,7 +8,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from datetime import datetime, time
 from decimal import Decimal
 from math import isfinite
-from types import MethodType
+from types import CellType, CodeType, FunctionType, MethodType
 from typing import Any, Self, cast
 
 from pydantic import BaseModel
@@ -21,6 +21,102 @@ from coleman.core.reading import bounded_json_bytes
 from coleman.replay.retained_contracts import RetainedContinuation
 from coleman.state.contracts import StateBinding
 from coleman.state.storage_contracts import ChildFrontier, CollectionManifest
+
+_EMPTY_CELL = object()
+
+
+def _cell_value(cell: CellType) -> object:
+    """Observe a closure cell without evaluating or copying its contents."""
+    try:
+        return cell.cell_contents
+    except ValueError:
+        return _EMPTY_CELL
+
+
+@dataclass(frozen=True)
+class _FunctionState:
+    """Retain shallow Python dispatch metadata, never state-admission results.
+
+    Notes
+    -----
+    Function code, default containers, keyword-default members and closure-cell
+    contents must keep their original identities. Nested mutable defaults,
+    referenced globals and arbitrary Python are not recursively frozen. Closure
+    observation covers the generated frozen dataclass initializer's actual
+    allocation helper without replacing that initializer's behavior.
+    """
+
+    function: FunctionType
+    code: CodeType
+    defaults: tuple[Any, ...] | None
+    keywords: dict[str, Any] | None
+    keyword_members: tuple[tuple[str, Any], ...]
+    closure: tuple[CellType, ...] | None
+    closure_values: tuple[object, ...]
+
+    def unchanged(self) -> bool:
+        """Refuse changed call dispatch while retaining shallow identity limits."""
+        value = cast(FunctionType, self.function)
+        if (
+            value.__code__ is not self.code
+            or value.__defaults__ is not self.defaults
+            or value.__kwdefaults__ is not self.keywords
+            or value.__closure__ is not self.closure
+        ):
+            return False
+        if not self._keywords_unchanged():
+            return False
+        return all(
+            _cell_value(cell) is original
+            for cell, original in zip(self.closure or (), self.closure_values, strict=True)
+        )
+
+    def _keywords_unchanged(self) -> bool:
+        """Compare shallow keyword defaults without invoking member equality."""
+        if self.keywords is None:
+            return True
+        if dict.__len__(self.keywords) != len(self.keyword_members):
+            return False
+        return all(
+            dict.__contains__(self.keywords, name) and dict.__getitem__(self.keywords, name) is original
+            for name, original in self.keyword_members
+        )
+
+
+def _dispatch_functions(member: object) -> tuple[FunctionType, ...]:
+    """Read exact stock functions and descriptor accessors without invoking them."""
+    kind = type(member)
+    if kind is FunctionType:
+        return (cast(FunctionType, member),)
+    if isinstance(member, (staticmethod, classmethod)) and kind in (staticmethod, classmethod):
+        return _dispatch_functions(member.__func__)
+    if isinstance(member, property) and kind is property:
+        return tuple(
+            function
+            for accessor in (member.fget, member.fset, member.fdel)
+            for function in _dispatch_functions(accessor)
+        )
+    return ()
+
+
+def _dispatch_snapshot(members: tuple[object, ...]) -> tuple[_FunctionState, ...]:
+    """Capture immutable references to supported stock callable metadata only."""
+    result = []
+    for member in members:
+        for function in _dispatch_functions(member):
+            keywords, closure = function.__kwdefaults__, function.__closure__
+            result.append(
+                _FunctionState(
+                    function,
+                    function.__code__,
+                    function.__defaults__,
+                    keywords,
+                    () if keywords is None else tuple(dict.items(keywords)),
+                    closure,
+                    tuple(_cell_value(cell) for cell in closure or ()),
+                )
+            )
+    return tuple(result)
 
 
 def _scalar_signature(value: Any) -> Hashable:
@@ -442,11 +538,19 @@ _STOCK_VALUE_HOOKS = tuple(
     for name in ("__init__", "__post_init__", "__new__", "__getattribute__", "codec", "value")
 )
 _STOCK_CODEC_GETATTRIBUTE = ComponentCodec.__getattribute__
+_STOCK_ADMISSION_FUNCTIONS = _dispatch_snapshot(
+    tuple(member for _name, member in _STOCK_CODEC_METHODS)
+    + tuple(member for _name, _present, member in _STOCK_VALUE_HOOKS)
+)
 
 
 def _stock_value_reader(cls: type[ComponentValue[Any]], codec: ComponentCodec[Any]) -> bool:
     """Select only unchanged own dispatch; preserve every custom fallback hook."""
-    if cls is not ComponentValue or type(codec) is not ComponentCodec:  # pylint: disable=unidiomatic-typecheck
+    if (
+        cls is not ComponentValue
+        or type(codec) is not ComponentCodec  # pylint: disable=unidiomatic-typecheck
+        or not all(function.unchanged() for function in _STOCK_ADMISSION_FUNCTIONS)
+    ):
         return False
     if any(
         (name in ComponentValue.__dict__) != present or ComponentValue.__dict__.get(name) is not expected
@@ -671,6 +775,9 @@ class StagedCollection:  # pylint: disable=too-few-public-methods
 _STOCK_RESTORE_NAMESPACES = tuple(
     (cls, tuple(cls.__dict__.items())) for cls in (ComponentValue, ComponentBinding, StagedCollection)
 )
+_STOCK_RESTORE_FUNCTIONS = _dispatch_snapshot(
+    tuple(member for _cls, namespace in _STOCK_RESTORE_NAMESPACES for _name, member in namespace)
+)
 
 
 def _restore_types_unchanged() -> bool:
@@ -679,7 +786,7 @@ def _restore_types_unchanged() -> bool:
         len(cls.__dict__) == len(expected)
         and all(name in cls.__dict__ and cls.__dict__[name] is value for name, value in expected)
         for cls, expected in _STOCK_RESTORE_NAMESPACES
-    )
+    ) and all(function.unchanged() for function in _STOCK_RESTORE_FUNCTIONS)
 
 
 def _stock_restore_exports(

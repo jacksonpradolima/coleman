@@ -6,6 +6,7 @@ import json
 import math
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
+from types import FunctionType
 from typing import Any, ClassVar, Self
 from zoneinfo import ZoneInfo
 
@@ -49,6 +50,9 @@ _GRAPH_BUDGET_IMPLEMENTATIONS = tuple(
     (name, _GraphBudget.__dict__.get(name))
     for name in ("__new__", "__init__", "item", "charge", "__getattribute__", "__setattr__", "__dict__")
 )
+_GRAPH_BUDGET_CODES = tuple(
+    (member, member.__code__) for _name, member in _GRAPH_BUDGET_IMPLEMENTATIONS if isinstance(member, FunctionType)
+)
 
 
 def _plain_budget(budget: _GraphBudget) -> bool:
@@ -57,17 +61,14 @@ def _plain_budget(budget: _GraphBudget) -> bool:
         _GraphBudget is _OriginalGraphBudget
         and type(budget) is _OriginalGraphBudget  # pylint: disable=unidiomatic-typecheck
         and all(_OriginalGraphBudget.__dict__.get(name) is original for name, original in _GRAPH_BUDGET_IMPLEMENTATIONS)
+        and all(member.__code__ is code for member, code in _GRAPH_BUDGET_CODES)
     )
 
 
 def _quoted_size(value: str, remaining: int) -> int:
     """Count exact unescaped-UTF8 JSON string bytes without a large temporary."""
-    # Exact ASCII words/digits cannot contain any JSON escape character.
-    # Check the cheap length bound before scanning an oversized string.
-    if type(value) is str:  # pylint: disable=unidiomatic-typecheck
-        length = len(value)
-        if length + 2 <= remaining and value.isascii() and (value.isidentifier() or value.isdecimal()):
-            return length + 2
+    # Stock identifier field keys are already inlined by the mapping visitor.
+    # The same printable path handles values without a second identifier scan.
     # Common field names/digests need no Python loop. The lower bound precedes
     # scanning, so an oversized input retains the early bounded legacy path.
     if len(value) + 2 <= remaining and value.isascii() and value.isprintable():
@@ -101,6 +102,7 @@ def _quoted_scan(value: str, remaining: int) -> int:
 
 
 _original_quoted_size = _quoted_size
+_original_quoted_code = _quoted_size.__code__
 
 
 def _scalar_size(value: Any, remaining: int) -> int:
@@ -303,7 +305,11 @@ def _visit_plain_mapping(value: dict[Any, Any], depth: int, active: set[int], bu
         length = len(key) + 2
         amount = (
             length + 1
-            if _quoted_size is _original_quoted_size and length <= remaining and key.isascii() and key.isidentifier()
+            if _quoted_size is _original_quoted_size
+            and _quoted_size.__code__ is _original_quoted_code
+            and length <= remaining
+            and key.isascii()
+            and key.isidentifier()
             else _quoted_size(key, remaining) + 1
         )
         budget.bytes += amount
