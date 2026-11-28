@@ -253,7 +253,9 @@ schema1. A separate `ExperimentStateV2`, `export_normalized_state()` and
 | --- | --- | --- |
 | `ExperimentState`, schema1 | Complete period records and a matching top-level `observations` array | Original strict reader and direct APIs remain available |
 | `ExperimentStateV2`, schema2 | Complete `Period.observation` records plus the feedback-ready record, each stored once | A derived, nonserialized `observations` property supplies the same chronological view; missing records reject |
-| `PortfolioCheckpointV2`, schema2 | Complete normalized state plus the original task/source/owner bindings | Current task recipe selects the distinct `STATE_V2` codec, reference version2 |
+| `PortfolioCheckpointV2`, schema2 | Complete normalized state plus the original task/source/owner bindings | Explicit `STATE_V2` reader and `Layout(..., checkpoint_profile="normalized-v2")`; no automatic rebind |
+| `ExperimentStateV3`, schema3 | Typed period records refer to complete shared-fact catalogs | `export_catalog_state()` and `restore_catalog_state()`; original numerical receipts and pending evidence remain explicit |
+| `PortfolioCheckpointV3`, schema3 | Complete catalog state plus task/source/owner bindings | New `synthetic-funded-portfolio@4` plans select `STATE_V3`, codec reference version3 |
 
 Normalization retains all predictor statistics, forecasts, frozen scales,
 accepted labels, controller pending blocks and movement usage, independent books,
@@ -267,6 +269,38 @@ conversion preserves original source and implementation bindings and grants no
 new execution compatibility. V1 readers reject v2, and unknown versions reject.
 The [API example](api/synthetic-portfolio.md#complete-state-stored-once) shows a
 complete normalized serialization, restore and subsequent decision cycle.
+
+Catalog state addresses repeated facts inside those records. A price panel used
+by all candidates is one typed catalog entry. The same applies to funded books,
+fee schedules, targets, frozen scale selections and controller outcomes. Strict
+indices refer only to the matching catalog; they are neither paths nor Python
+imports. Exact wealth, netted trades, paid charges and coefficient movement keep
+their original numeric representations. A settlement's `net_value` remains an
+explicit reduced rational in the period record.
+
+```mermaid
+flowchart LR
+    P[Typed periods and original pending labels] --> I[Strict catalog indices]
+    I --> C[Complete books, prices, fees, targets, scales and control outcomes]
+    P --> A[Complete native semantic admission]
+    C --> A
+    A --> S[Bounded schema3 artifact or task checkpoint]
+    S --> R[Actual selected reader and compatible owner restore]
+```
+
+Each actual read checks the complete catalogs, index ranges, original producer
+joins, chronological frontiers and existing mathematical invariants. The reader
+does not expand every occurrence into an older nested artifact and validate that
+expanded archive again. The standalone artifact supplies its bounds; a task's
+complete outer checkpoint bounds its typed inner body. There is no persistent
+validation token or cross-operation cache.
+
+For a new run, use the [complete catalog-state cycle](api/synthetic-portfolio.md#catalog-state)
+to serialize, read, restore and continue. Explicit conversions to schema1 or
+schema2 fully validate their output and can have different capacity limits.
+Conversion preserves original bindings and supplies no permission to execute
+under another image. Retain original installed images for operational
+continuation of old stores; do not replace their codec or manifest by hand.
 
 ## Let the existing replay own delivery and eligibility
 
@@ -309,6 +343,13 @@ canonical bytes and component frontier can reuse its completed validation. Copie
 constructed models, JSON and a fresh owner take full validation. Use `host.resume`
 to select that fresh owner's trusted concrete snapshot class before the existing
 replay restores the same versioned fields. An artifact never selects Python code.
+
+New hosts emit catalog host schema3 with codec3. The closed host-state reader
+also recognizes legacy1; it rejects host/experiment version mismatches and
+unknown versions. The outer causal-replay contract retains its own schema1.
+The stock provider uses the existing indexed complete replay validator within
+each metadata reconstruction. Generic replay and customized callback routes
+retain the original validation path; cold readers still audit the whole state.
 
 The replay `VectorAction` is the actual binary64 constrained **mathematical
 point before funding**. It does not claim to encode exact non-dyadic holdings.
@@ -483,9 +524,9 @@ intent rather than rewriting their meaning.
 
 ### Receive a compact result and inspect its full evidence
 
-The selected `synthetic-funded-portfolio@3` recipe publishes **schema2**
-coordinate results and final reports, referencing a complete **schema2**
-normalized checkpoint under the distinct version2 state codec. A compact result
+The selected `synthetic-funded-portfolio@4` recipe publishes **schema2**
+coordinate results and final reports, referencing a complete **schema3**
+catalog checkpoint under the distinct version3 state codec. A compact result
 contains all fourteen terminal book summaries and exact references to that
 complete evidence:
 
@@ -507,9 +548,9 @@ from an unacknowledged file.
 flowchart LR
     Plan[Same frozen 16-period plan] --> Scope[Host opens optional coordinate operation v1]
     Scope --> Owner[All real component and book state]
-    Owner --> State[Schema2: period observations plus ready label]
-    State --> Commit[Existing state store and ACK / state codec v2]
-    Commit --> Full[Complete schema2 state artifact]
+    Owner --> State[Schema3: complete typed catalogs and original period records]
+    State --> Commit[Existing state store and ACK / state codec v3]
+    Commit --> Full[Complete schema3 state artifact]
     Commit --> Coordinate[Compact schema2 coordinate and 14 outcomes]
     Coordinate --> Publish[Optional v1 immutable publication and actual codec readback]
     Full -->|Full selected acquisition| Publish
@@ -554,7 +595,8 @@ The explicit `LEGACY_COORDINATE_RESULT` and `LEGACY_FINAL_RESULT` codecs continu
 to read the earlier schema1 inline artifacts. Schema1 and schema2 publication
 readers reject one another's wire rather than guessing or silently converting
 it. The original `PortfolioCheckpoint` reader and `STATE` codec retain schema1;
-the current task explicitly selects `PortfolioCheckpointV2` and `STATE_V2`.
+`PortfolioCheckpointV2` and `STATE_V2` retain schema2. The current task explicitly
+selects `PortfolioCheckpointV3` and `STATE_V3`.
 Accounting units and formulas are unchanged. Earlier compact-result artifacts
 retain their recorded state-codec and image bindings; a schema2 result alone
 does not authorize substituting the current checkpoint reader. Reading or
@@ -567,7 +609,7 @@ approved recipe.
 
 | Mechanism | Qualified profile |
 | --- | --- |
-| Task results | Complete compact schema2 report; full normalized schema2 state via exact ACK artifact and trusted local resolver; original interactive/output caps retained |
+| Task results | Complete compact schema2 report; full catalog schema3 state via exact ACK artifact and trusted local resolver; original interactive/output caps retained |
 | Holdings, cash, net and gross | Funded divisible long-only assets, nonnegative cash, no contributions or withdrawals |
 | Leverage and shorting | Unsupported; signed generic solver coordinates do not supply financing |
 | Borrow, collateral, margin, funding interest | Unsupported |
@@ -578,7 +620,7 @@ approved recipe.
 | Fee availability | The declared schedule must be available by the execution cutoff; retrospective future rates cannot authorize trading |
 | Prices | Strictly positive rational synthetic-credit/unit; zero/negative instrument-price conventions require a different profile |
 | Arithmetic | Reduced exact rationals, at most 4096 bits per numerator/denominator; capacity errors stay explicit |
-| State | Explicit schema1 legacy or schema2 normalized reader; at most 16 MiB/depth 64; exact selected codec/profile/tape/law required for continuation |
+| State | Explicit schema1 legacy, schema2 normalized or schema3 catalog reader; at most 16 MiB/depth 64; exact selected codec/profile/tape/law required for continuation |
 | Legacy artifacts | Existing TCPCI readers and meanings unchanged; no implicit conversion or checkpoint migration |
 | Unknown versions | Reject; retain original bytes and select a compatible reader or explicit reviewed migration |
 

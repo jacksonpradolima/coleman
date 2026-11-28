@@ -10,10 +10,13 @@ from coleman.core._wire import model_storage
 from coleman.prediction import RidgePayload
 from coleman.state.contracts import AlgorithmState
 
+from .compact_state import ExperimentBodyV3
 from .experiment import Experiment
 from .flow_contracts import ExperimentStateV2
 from .recipe import STATE_V2 as STATE
+from .recipe import STATE_V3
 from .task_contracts import PortfolioCheckpointV2 as PortfolioCheckpoint
+from .task_contracts import PortfolioCheckpointV3
 
 
 class PortfolioOwner:
@@ -74,13 +77,18 @@ class PortfolioOwner:
         self.experiment._restore_checked(current.experiment)  # pylint: disable=protected-access
 
 
-def _ridge_representation(value: AlgorithmState[RidgePayload]) -> AlgorithmState[RidgePayload]:
+def _ridge_representation(
+    value: AlgorithmState[RidgePayload],
+    state_type: type[ExperimentStateV2] | type[ExperimentBodyV3] = ExperimentStateV2,
+) -> AlgorithmState[RidgePayload]:
     """Rebox only an equivalent generic wrapper without validating its fields.
 
     Parameters
     ----------
     value : AlgorithmState of RidgePayload
         Original owned capture; every declared field remains unchecked here.
+    state_type : type of ExperimentStateV2 or type of ExperimentBodyV3, optional
+        Trusted selected concrete field layout, never selected from wire data.
 
     Returns
     -------
@@ -96,7 +104,7 @@ def _ridge_representation(value: AlgorithmState[RidgePayload]) -> AlgorithmState
     Only the current three-field v1 wrapper is projected; new layouts are not
     truncated. Inspection is constant-size before actual bounded validation.
     """
-    schema_fields = cast(dict[str, FieldInfo], ExperimentStateV2.model_fields)
+    schema_fields = cast(dict[str, FieldInfo], state_type.model_fields)
     # Pylint retains Pydantic's class descriptor instead of its FieldInfo dict.
     declared = cast(
         type[AlgorithmState[RidgePayload]],
@@ -165,6 +173,105 @@ class _StagedPortfolioOwner(PortfolioOwner):
         if ridge is not captured.ridge:
             captured = captured.model_copy(update={"ridge": ridge})
         return PortfolioCheckpoint.model_construct(
+            schema_version=self._initial.schema_version,
+            binding=self._initial.binding,
+            plan_fingerprint=self._initial.plan_fingerprint,
+            coordinate_fingerprint=self._initial.coordinate_fingerprint,
+            source=self._initial.source,
+            rows=self._initial.rows,
+            experiment=captured,
+        )
+
+
+class CatalogPortfolioOwner:
+    """Own the same experiment under a separate complete schema3 envelope.
+
+    Parameters
+    ----------
+    initial : PortfolioCheckpointV3
+        Complete virgin state with the selected source, owner and codec bindings.
+
+    Notes
+    -----
+    Construction occurs inside existing accepted staging. No additional RNG,
+    pending label, mutable cache or external effect belongs to this adapter.
+    """
+
+    def __init__(self, initial: PortfolioCheckpointV3) -> None:
+        """Construct actual kernels without accepting a mathematical observation."""
+        self._initial = initial
+        self.experiment = Experiment(strength=initial.experiment.strength, rows=initial.rows)
+
+    def export_state(self) -> PortfolioCheckpointV3:
+        """Export every owned value through the complete schema3 reader.
+
+        Returns
+        -------
+        PortfolioCheckpointV3
+            Fully validated snapshot, without a durable acknowledgement.
+
+        Raises
+        ------
+        ValueError, TypeError
+            Malformed live state, inconsistent evidence or capacity failure.
+        """
+        return PortfolioCheckpointV3(
+            **self._initial.model_dump(exclude={"experiment"}),
+            experiment=self.experiment._capture_catalog_body(),  # pylint: disable=protected-access
+        )
+
+    def restore_state(self, snapshot: PortfolioCheckpointV3, /) -> None:
+        """Audit the complete selected state before restoring actual kernels.
+
+        Parameters
+        ----------
+        snapshot : PortfolioCheckpointV3
+            Exact source, plan, coordinate and concrete codec bindings.
+
+        Raises
+        ------
+        ValueError, TypeError
+            Invalid complete state or changed bindings. Live owners remain
+            unchanged on refusal; reading does not grant image compatibility.
+        """
+        current = STATE_V3.validate(snapshot)
+        if current.model_dump(exclude={"experiment"}) != self._initial.model_dump(exclude={"experiment"}):
+            raise ValueError("Portfolio restore requires its exact complete execution bindings")
+        self.experiment._restore_checked(current.experiment.view())  # pylint: disable=protected-access
+
+
+_AUDITED_CATALOG_EXPORT = CatalogPortfolioOwner.export_state
+
+
+class _StagedCatalogPortfolioOwner(CatalogPortfolioOwner):
+    """Assemble unchecked complete candidates for immediate selected admission."""
+
+    def export_state(self) -> PortfolioCheckpointV3:
+        """Capture every field without claiming validation or publication.
+
+        Returns
+        -------
+        PortfolioCheckpointV3
+            Unchecked candidate; the real ComponentCodec immediately audits
+            all fields, typed references and mathematical invariants.
+
+        Raises
+        ------
+        ValueError, TypeError
+            Original live observation joins cannot be represented losslessly.
+
+        Notes
+        -----
+        Customized public exports retain their ordinary call. No authority
+        token, cross-operation cache or prevalidated-input flag is accepted.
+        """
+        if CatalogPortfolioOwner.export_state is not _AUDITED_CATALOG_EXPORT:
+            return super().export_state()
+        captured = self.experiment._capture_catalog_body()  # pylint: disable=protected-access
+        ridge = _ridge_representation(captured.ridge, ExperimentBodyV3)
+        if ridge is not captured.ridge:
+            captured = captured.model_copy(update={"ridge": ridge})
+        return PortfolioCheckpointV3.model_construct(
             schema_version=self._initial.schema_version,
             binding=self._initial.binding,
             plan_fingerprint=self._initial.plan_fingerprint,

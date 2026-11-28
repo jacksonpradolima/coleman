@@ -26,12 +26,12 @@ from .recipe import (
     frontier_definition,
 )
 from .recipe import (
-    STATE_V2 as STATE,
+    STATE_V3 as STATE,
 )
 from .recipe import recipe as declare_recipe
 from .scoped_portfolio import PortfolioCoordinateOperations
 from .task_contracts import (
-    PortfolioCheckpointV2 as PortfolioCheckpoint,
+    PortfolioCheckpointV3 as PortfolioCheckpoint,
 )
 from .task_contracts import (
     PortfolioConfiguration,
@@ -227,6 +227,8 @@ class PreparedPortfolio:
     def _require_result(self, layout: Layout, result: PortfolioCoordinateResultV2) -> PortfolioCheckpoint:
         """Resolve all current state, summaries and exact original ACK bindings."""
         _store, checkpoint = layout.open_resolved(result)
+        if type(checkpoint) is not PortfolioCheckpoint:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("The current portfolio task requires its exact catalog checkpoint")
         return checkpoint
 
     def resolve_result(self, result: PortfolioCoordinateResultV2, context: CoordinateContext, /) -> PortfolioCheckpoint:

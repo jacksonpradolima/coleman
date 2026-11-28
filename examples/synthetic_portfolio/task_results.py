@@ -13,6 +13,7 @@ from coleman.state.storage_contracts import StateBlobRef
 from coleman.tasks.contracts import OwnedCommitProof
 
 from . import model
+from .compact_state import ExperimentBodyV3, ExperimentStateV3
 from .experiment import ExperimentState, ExperimentStateV2
 
 
@@ -63,12 +64,14 @@ class PortfolioTerminalOutcome(PortfolioContract):
         return self
 
 
-def terminal_outcomes(state: ExperimentState | ExperimentStateV2) -> tuple[PortfolioTerminalOutcome, ...]:
+def terminal_outcomes(
+    state: ExperimentState | ExperimentStateV2 | ExperimentStateV3,
+) -> tuple[PortfolioTerminalOutcome, ...]:
     """Project every candidate from a fully validated complete original path.
 
     Parameters
     ----------
-    state : ExperimentState or ExperimentStateV2
+    state : ExperimentState, ExperimentStateV2 or ExperimentStateV3
         Complete16-period typed state. Every settlement must be executed.
 
     Returns
@@ -86,13 +89,15 @@ def terminal_outcomes(state: ExperimentState | ExperimentStateV2) -> tuple[Portf
         current = ExperimentState.model_validate(state)
     elif type(state) is ExperimentStateV2:  # pylint: disable=unidiomatic-typecheck
         current = ExperimentStateV2.model_validate(state)
+    elif type(state) is ExperimentStateV3:  # pylint: disable=unidiomatic-typecheck
+        current = ExperimentStateV3.model_validate(state)
     else:
         raise TypeError("Terminal summaries require an exact selected experiment state")
     return _terminal_outcomes_checked(current)
 
 
 def _terminal_outcomes_checked(
-    current: ExperimentState | ExperimentStateV2,
+    current: ExperimentState | ExperimentStateV2 | ExperimentBodyV3,
 ) -> tuple[PortfolioTerminalOutcome, ...]:
     """Project only same-operation, completely audited original evidence.
 

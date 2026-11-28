@@ -20,7 +20,7 @@ from examples.synthetic_portfolio.recipe import binding, frontier_definition
 from examples.synthetic_portfolio.task_contracts import PortfolioConfiguration, PortfolioTrajectory
 
 
-def make_layout(tmp_path):
+def make_layout(tmp_path, *, checkpoint_profile="normalized-v2"):
     """Initialize a real store; declared test ownership adds no task approval."""
     configuration = PortfolioConfiguration(schema_version=1, strength=0.05)
     trajectory = PortfolioTrajectory(
@@ -51,7 +51,9 @@ def make_layout(tmp_path):
         target=TaskFrontier(profile=frontier_definition(), coordinate=trajectory.reference, position=16),
         artifact_directory=tmp_path / "actual-owned-state",
     )
-    layout = Layout(configuration, trajectory, context)
+    # This fixture deliberately exercises the unchanged concrete schema2 reader.
+    # Ordinary Layout/planning/installed entry points select schema3 by default.
+    layout = Layout(configuration, trajectory, context, checkpoint_profile=checkpoint_profile)
     store = layout.open(create=True)
     assert store is not None
     layout.initialize(store)

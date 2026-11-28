@@ -13,6 +13,7 @@ from coleman.state.contracts import StateBinding
 from coleman.tasks.contracts import OwnedCommitProof
 
 from . import model
+from .compact_state import ExperimentBodyV3
 from .experiment import ExperimentState, ExperimentStateV2, _implementation
 
 
@@ -148,6 +149,52 @@ class PortfolioCheckpointV2(PortfolioContract):
     @model_validator(mode="after")
     def _source(self) -> Self:
         """Retain the same complete exogenous-source/state identity check."""
+        if self.experiment.tape_fingerprint != fingerprint([list(row) for row in self.rows]):
+            raise ValueError("Portfolio checkpoint tape and complete state disagree")
+        return self
+
+
+class PortfolioCheckpointV3(PortfolioContract):
+    """Bind complete catalog state to the explicit schema3 task codec.
+
+    Attributes
+    ----------
+    schema_version : int
+        Required strict integer3; unknown versions reject without migration.
+    binding : StateBinding
+        Original owner, implementation, selected codec and configuration.
+    plan_fingerprint, coordinate_fingerprint : str
+        Stable content joins to the original admitted task and coordinate.
+    source : DefinitionBinding
+        Original authored synthetic source identity; not source authentication.
+    rows : tuple of tuple of int
+        Complete16-row two-asset tape, in synthetic credits per asset unit.
+        The execution consumer receives only each eligible current prefix.
+    experiment : ExperimentBodyV3
+        Every typed catalog, mathematical statistic, book path, original label,
+        pending producer and cadence/movement counter under the outer bounds.
+
+    Notes
+    -----
+    Logical task identities, complete source rows and every mathematical state
+    remain explicit. Typed catalog indices describe shared facts, not external
+    paths or executable imports. V1 and V2 readers remain separate; constructing
+    this envelope does not rebind an older collection or acknowledge a command.
+    Unknown versions and inconsistent source/state fingerprints raise ValueError.
+    Content fingerprints establish consistency, not authenticated provenance.
+    """
+
+    schema_version: Annotated[int, Field(strict=True, ge=3, le=3)]
+    binding: StateBinding
+    plan_fingerprint: Fingerprint
+    coordinate_fingerprint: Fingerprint
+    source: DefinitionBinding
+    rows: tuple[tuple[int, int], ...]
+    experiment: ExperimentBodyV3
+
+    @model_validator(mode="after")
+    def _source(self) -> Self:
+        """Retain the complete original exogenous-source/state identity check."""
         if self.experiment.tape_fingerprint != fingerprint([list(row) for row in self.rows]):
             raise ValueError("Portfolio checkpoint tape and complete state disagree")
         return self

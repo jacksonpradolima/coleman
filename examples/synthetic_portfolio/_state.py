@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal, cast
 
 from coleman.artifacts import ArtifactWriter
 from coleman.core.primitives import canonical_json, fingerprint
@@ -29,14 +30,19 @@ from coleman.state.storage_contracts import (
 from coleman.tasks.contracts import OwnedCommitProof, TaskFrontier
 from coleman.tasks.protocols import CommittedProgress, CoordinateContext
 
-from ._owner import PortfolioOwner, _StagedPortfolioOwner
+from ._owner import CatalogPortfolioOwner, PortfolioOwner, _StagedCatalogPortfolioOwner, _StagedPortfolioOwner
 from ._state_records import _AcknowledgedState, _CheckpointIdentity, _OpenedState
+from .compact_state import ExperimentBodyV3
 from .experiment import ExperimentStateV2
-from .recipe import COORDINATE_RESULT, frontier_definition, reference
-from .recipe import STATE_V2 as STATE
-from .task_contracts import PortfolioCheckpointV2 as PortfolioCheckpoint
-from .task_contracts import PortfolioConfiguration, PortfolioTrajectory
+from .recipe import COORDINATE_RESULT, STATE_V2, STATE_V3, ModelCodec, frontier_definition, reference
+from .task_contracts import PortfolioCheckpointV2, PortfolioCheckpointV3, PortfolioConfiguration, PortfolioTrajectory
 from .task_results import PortfolioCoordinateResultV2, PortfolioSnapshotReference, _terminal_outcomes_checked
+
+PortfolioCheckpoint = PortfolioCheckpointV2 | PortfolioCheckpointV3
+PortfolioBinding = (
+    ComponentBinding[PortfolioCheckpointV2, PortfolioOwner]
+    | ComponentBinding[PortfolioCheckpointV3, CatalogPortfolioOwner]
+)
 
 
 def read_text(path: Path, maximum_bytes: int) -> str:
@@ -85,11 +91,35 @@ class Layout:
         Exact complete original coordinate and virgin inner state.
     context : CoordinateContext
         Actual admitted execution bindings and trusted local artifact directory.
+    checkpoint_profile : {'catalog-v3', 'normalized-v2'}, optional
+        Trusted explicit new or legacy concrete codec selection. This selects
+        no implementation from input JSON and does not rebind an older store.
     """
 
     configuration: PortfolioConfiguration
     trajectory: PortfolioTrajectory
     context: CoordinateContext
+    checkpoint_profile: Literal["catalog-v3", "normalized-v2"] = "catalog-v3"
+
+    @property
+    def state_codec(self) -> ModelCodec[PortfolioCheckpointV2] | ModelCodec[PortfolioCheckpointV3]:
+        """Return the explicitly selected concrete complete-state reader.
+
+        Returns
+        -------
+        ModelCodec
+            Schema3 by default; the legacy schema2 profile remains explicit.
+
+        Raises
+        ------
+        ValueError
+            An unknown trusted profile is supplied at runtime.
+        """
+        if self.checkpoint_profile == "catalog-v3":
+            return STATE_V3
+        if self.checkpoint_profile == "normalized-v2":
+            return STATE_V2
+        raise ValueError("Unknown portfolio checkpoint profile")
 
     @property
     def _identity(self) -> _CheckpointIdentity:
@@ -103,7 +133,7 @@ class Layout:
         selected = StateBinding(
             owner=self.trajectory.reference,
             implementation=context.preparation.implementation,
-            state_codec=STATE.declaration.binding.reference,
+            state_codec=self.state_codec.declaration.binding.reference,
             configuration_fingerprint=fingerprint(
                 {
                     "configuration": self.configuration.fingerprint,
@@ -115,7 +145,7 @@ class Layout:
             ),
         )
         return _CheckpointIdentity(
-            schema_version=2,
+            schema_version=3 if self.checkpoint_profile == "catalog-v3" else 2,
             binding=selected,
             plan_fingerprint=context.preparation.plan_fingerprint,
             coordinate_fingerprint=context.coordinate_fingerprint,
@@ -127,10 +157,15 @@ class Layout:
     def initial(self) -> PortfolioCheckpoint:
         """Construct a complete validated virgin snapshot, never a real owner.
 
-        The explicit v1-to-v2 conversion remains lossless and fully validated.
+        The explicit v1 conversion remains lossless and fully validated.
         Metadata-only operations do not request this unused state projection.
         """
-        return PortfolioCheckpoint(
+        if self.checkpoint_profile == "catalog-v3":
+            return PortfolioCheckpointV3(
+                **self._identity.model_dump(mode="python"),
+                experiment=ExperimentBodyV3.from_legacy(self.trajectory.initial_state),
+            )
+        return PortfolioCheckpointV2(
             **self._identity.model_dump(mode="python"),
             experiment=ExperimentStateV2.from_legacy(self.trajectory.initial_state),
         )
@@ -164,13 +199,33 @@ class Layout:
         )
 
     @property
-    def binding(self) -> ComponentBinding[PortfolioCheckpoint, PortfolioOwner]:
+    def binding(self) -> PortfolioBinding:
         """Supply a fresh actual owner factory without invoking it."""
+        if self.checkpoint_profile == "catalog-v3":
+            return ComponentBinding(
+                codec=ComponentCodec(self._identity.binding, PortfolioCheckpointV3),
+                new_owner=lambda: _StagedCatalogPortfolioOwner(self._catalog_initial()),
+                frontier=lambda _: None,
+            )
         return ComponentBinding(
-            codec=ComponentCodec(self._identity.binding, PortfolioCheckpoint),
-            new_owner=lambda: _StagedPortfolioOwner(self.initial),
+            codec=ComponentCodec(self._identity.binding, PortfolioCheckpointV2),
+            new_owner=lambda: _StagedPortfolioOwner(self._normalized_initial()),
             frontier=lambda _: None,
         )
+
+    def _catalog_initial(self) -> PortfolioCheckpointV3:
+        """Retain exact concrete initial type for the schema3 owner factory."""
+        current = self.initial
+        if type(current) is not PortfolioCheckpointV3:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("Catalog owner requires the catalog checkpoint profile")
+        return current
+
+    def _normalized_initial(self) -> PortfolioCheckpointV2:
+        """Retain exact concrete initial type for the legacy owner factory."""
+        current = self.initial
+        if type(current) is not PortfolioCheckpointV2:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("Normalized owner requires the normalized checkpoint profile")
+        return current
 
     def open(self, *, create: bool = False) -> LocalStateStore | None:
         """Open exact existing state; only explicitly virgin absence can create.
@@ -422,7 +477,7 @@ class Layout:
         """
         if prepared.manifest.definition.to_json() != self.definition.to_json():
             raise ValueError("Synthetic Portfolio store has a different complete collection definition")
-        current = prepared.component(self.binding.codec)
+        current = prepared.component(cast(ComponentCodec[PortfolioCheckpoint], self.binding.codec))
         if (
             current.model_dump(exclude={"experiment"}) != self._identity.model_dump(mode="python")
             or current.experiment.strength != self.configuration.strength
@@ -523,7 +578,7 @@ class Layout:
     def _reconcile_selected(
         self,
         store: LocalStateStore,
-        selected: ComponentBinding[PortfolioCheckpoint, PortfolioOwner],
+        selected: PortfolioBinding,
         prepared: PreparedCollection,
     ) -> _AcknowledgedState:
         """Join one actual selected load to the unchanged real retained path."""
@@ -826,7 +881,12 @@ class Layout:
 
         def apply(stage: StagedCollection) -> None:
             """Observe only this bounded original batch on its fresh actual owner."""
-            owner = stage.owner(selected)
+            # Both closed bindings own the same actual Experiment interface.
+            # The cast expresses that shared interface without altering the
+            # selected concrete codec or its full staging/restore admission.
+            owner = stage.owner(
+                cast(ComponentBinding[PortfolioCheckpoint, PortfolioOwner | CatalogPortfolioOwner], selected)
+            )
             start = len(owner.experiment.periods)
             stop = min(start + self.configuration.periods_per_commit, len(self.trajectory.periods))
             if start >= stop:

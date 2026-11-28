@@ -23,6 +23,7 @@ from coleman.tasks.identity import (
 from .task_contracts import (
     PortfolioCheckpoint,
     PortfolioCheckpointV2,
+    PortfolioCheckpointV3,
     PortfolioConfiguration,
     PortfolioCoordinateResult,
     PortfolioInputs,
@@ -182,8 +183,9 @@ INPUTS = ModelCodec(PortfolioInputs, 2 * 1024**2)
 COORDINATE = ModelCodec(PortfolioTrajectory, 16 * 1024**2)
 STATE = ModelCodec(PortfolioCheckpoint, 16 * 1024**2)
 STATE_V2 = ModelCodec(PortfolioCheckpointV2, 16 * 1024**2, reference_version="2")
+STATE_V3 = ModelCodec(PortfolioCheckpointV3, 16 * 1024**2, reference_version="3")
 # The original concrete readers remain explicit, read-only compatibility tools.
-# New plans select compact schema2; no old store is rebound to a new image.
+# New plans select catalog schema3; no old store is rebound to a new image.
 LEGACY_COORDINATE_RESULT = ModelCodec(PortfolioCoordinateResult, 16 * 1024**2)
 LEGACY_FINAL_RESULT = ModelCodec(PortfolioReport, 16 * 1024**2)
 COORDINATE_RESULT = ModelCodec(PortfolioCoordinateResultV2, 1024**2)
@@ -206,14 +208,14 @@ def recipe() -> ExecutorRecipe:
         ("coordinate", COORDINATE),
         ("coordinate_result", COORDINATE_RESULT),
         ("final_result", FINAL_RESULT),
-        ("state", STATE_V2),
+        ("state", STATE_V3),
         ("progress_proof", PROGRESS_PROOF),
     )
     return ExecutorRecipe(
         contract="coleman-tasks-v1",
         schema_version=1,
         artifact_type="executor_recipe",
-        reference=Reference(id="synthetic-funded-portfolio", version="3"),
+        reference=Reference(id="synthetic-funded-portfolio", version="4"),
         lineage=DefinitionLineage(source=None, source_fingerprint=None, declared_at=None, supersedes=None),
         entry_point=EntryPointSelection(
             distribution="coleman-synthetic-portfolio-reference",

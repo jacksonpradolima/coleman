@@ -17,7 +17,9 @@ from coleman.state.storage_contracts import CollectionManifest
 from coleman.tasks.contracts import OwnedCommitProof
 from coleman.tasks.protocols import CommittedProgress
 
-from .task_contracts import PortfolioCheckpointV2 as PortfolioCheckpoint
+from .task_contracts import PortfolioCheckpointV2, PortfolioCheckpointV3
+
+PortfolioCheckpoint = PortfolioCheckpointV2 | PortfolioCheckpointV3
 
 
 @dataclass(frozen=True)
@@ -48,7 +50,7 @@ class _CheckpointIdentity(CoreImmutable):
 
     # Repeat the public checkpoint identity without importing its full state view.
     # pylint: disable=duplicate-code
-    schema_version: Annotated[int, Field(strict=True, ge=2, le=2)]
+    schema_version: Annotated[int, Field(strict=True, ge=2, le=3)]
     binding: StateBinding
     plan_fingerprint: Fingerprint
     coordinate_fingerprint: Fingerprint

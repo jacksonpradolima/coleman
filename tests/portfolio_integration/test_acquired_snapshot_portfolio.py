@@ -84,7 +84,7 @@ def test_open_pair_returns_one_actual_checked_acquisition_and_every_full_field(r
         expected.step(index)
     assert checkpoint.experiment.to_legacy().to_json() == expected.export_state().to_json()
     assert layout.configuration.periods_per_commit == 8
-    assert recipe().reference.version == "3"
+    assert recipe().reference.version == "4"
 
 
 @pytest.mark.parametrize("position", [0, 1])

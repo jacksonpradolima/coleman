@@ -38,6 +38,7 @@ from coleman.state.components import ComponentCodec
 from coleman.state.contracts import StateBinding
 
 from . import model
+from .compact_state import ExperimentBodyV3, ExperimentStateV3
 from .feedback import ControlReceipt
 from .flow_contracts import (
     CandidateStep,
@@ -68,7 +69,15 @@ def _rational_coefficients(weights: tuple[Weight, ...]) -> tuple[Fraction, ...]:
 def _implementation() -> DefinitionBinding:
     """Bind exact selected public host bytes, independently of filesystem paths."""
     digest = sha256()
-    for name in ("model.py", "feedback.py", "diagnostics.py", "flow_contracts.py", "experiment.py"):
+    for name in (
+        "model.py",
+        "feedback.py",
+        "diagnostics.py",
+        "flow_contracts.py",
+        "compact_state.py",
+        "compact_views.py",
+        "experiment.py",
+    ):
         digest.update(name.encode())
         digest.update(Path(__file__).with_name(name).read_bytes())
     return DefinitionBinding(
@@ -746,6 +755,69 @@ class Experiment:  # pylint: disable=too-many-instance-attributes
         unchanged. Different representation versions have different digests.
         """
         return ExperimentStateV2.model_validate(self._capture_normalized_state())
+
+    def _capture_catalog_state(self) -> ExperimentStateV3:
+        """Assemble complete unchecked schema3 fields for immediate admission.
+
+        Catalog references preserve every original field. This private capture
+        grants no validation or acknowledgement; the enclosing selected reader
+        must audit the complete candidate before serialization or publication.
+        """
+        return ExperimentStateV3.capture_candidate(self._capture_normalized_state())
+
+    def _capture_catalog_body(self) -> ExperimentBodyV3:
+        """Capture every unchecked field for one complete enclosing reader.
+
+        The task or replay envelope supplies the whole-graph bounds. The body
+        retains every typed field and semantic validator; it is not a validated
+        snapshot or an independently published artifact.
+        """
+        return ExperimentBodyV3.capture_candidate(self._capture_normalized_state())
+
+    def export_catalog_state(self) -> ExperimentStateV3:
+        """Export complete schema3 state with typed shared-fact catalogs.
+
+        Returns
+        -------
+        ExperimentStateV3
+            Fully audited books, original evidence, learner/predictor statistics
+            and pending phases. Coefficients and paid costs retain their units.
+
+        Raises
+        ------
+        ValueError, TypeError
+            Inconsistent live evidence, unsupported values or capacity failure.
+
+        Notes
+        -----
+        Performs no publication, acknowledgement or mathematical update. The
+        legacy and normalized exports retain their original wire meanings.
+        """
+        return ExperimentStateV3.model_validate(self._capture_catalog_state())
+
+    def restore_catalog_state(self, state: ExperimentStateV3, /) -> None:
+        """Audit complete schema3 input before atomically restoring its owners.
+
+        Parameters
+        ----------
+        state : ExperimentStateV3
+            Exact source, implementation, units and complete catalog state.
+
+        Raises
+        ------
+        ValueError, TypeError
+            Unsupported version, inconsistent references or incompatible source
+            or implementation. Existing live state remains unchanged on failure.
+
+        Notes
+        -----
+        Reading or explicitly converting an older artifact supplies no automatic
+        execution compatibility. All concrete mathematical restores still run.
+        """
+        if type(state) is not ExperimentStateV3:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("Catalog restore requires the exact schema3 state")
+        checked = ExperimentStateV3.model_validate(state)
+        self._restore_checked(checked.view())
 
     def restore_normalized_state(self, state: ExperimentStateV2, /) -> None:
         """Audit and atomically restore complete current-image schema2 state.

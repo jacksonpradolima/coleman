@@ -1,0 +1,9 @@
+{
+  "artifact_sha256": "c57b09d00629b5fe220bfb56fcb9874f1f16812bf1bbc69e877784a8fa20a1cd",
+  "limits": "Captured deterministic synthetic read-compatibility fixture. Content bindings do not authenticate external observations or grant current-image continuation.",
+  "method": "Actual unchanged previous candidate noneditable provider and SDK installation outside the checkout; real first causal decision and complete public continuation export, with no mocks or future label.",
+  "provider_wheel_sha256": "11cac88a85e04b9352c687f9b616f7246f7c1b5c8ab389b285bbccc589264510",
+  "schema_version": 1,
+  "source_candidate": "47b24bbaf1796efcde3a41be60f2dca07ef8b6ac",
+  "verified_provider_sources": 20
+}

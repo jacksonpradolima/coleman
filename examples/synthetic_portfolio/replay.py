@@ -45,11 +45,12 @@ from coleman.results.domain import Measurement
 from coleman.state.contracts import StateBinding
 
 from . import model
+from .compact_state import ExperimentBodyV3
 from .experiment import Experiment, _implementation
 from .flow_contracts import ExperimentState, Observation
 
 SOURCE = model.ref("replay-observed-prices")
-CODEC = model.ref("portfolio-replay-host-state")
+CODEC = model.ref("portfolio-replay-host-state").model_copy(update={"version": "3"})
 TASK = model.ref("pre-funding-continuous-allocation")
 OBJECTIVE = model.ref("declared-continuous-target-distance")
 PRICE_SEMANTICS = UnitSemantics(unit="synthetic-credit/asset-unit", meaning="authored-exogenous-current-mark-v1")
@@ -113,25 +114,37 @@ def _exported_wire(value: CoreContract) -> str:
 
 
 class PortfolioReplayState(PortfolioContract):
-    """Own the same domain state plus original outer producers and applied labels."""
+    """Read explicit legacy1 or catalog3 host state with original lineage.
 
+    Notes
+    -----
+    Known versions are a closed reader inventory, never an import choice. New
+    hosts emit schema3/codec3. Legacy1 remains readable; reading never changes
+    its codec or authorizes continuation under a different executable image.
+    """
+
+    schema_version: Annotated[int, Field(strict=True, ge=1, le=3)]
     binding: StateBinding
-    experiment: ExperimentState
+    experiment: Annotated[ExperimentBodyV3 | ExperimentState, Field(union_mode="left_to_right")]
     pending_request: DecisionRequest | None
     applied: Annotated[tuple[ReplayApplication, ...], Field(max_length=15)]
 
     @model_validator(mode="after")
     def _originals(self) -> Self:
         """Reject a substituted original source, request or feedback-ready frontier."""
-        if len(self.applied) != len(self.experiment.observations):
+        expected_version = 3 if isinstance(self.experiment, ExperimentBodyV3) else 1
+        if self.schema_version != expected_version:
+            raise ValueError("Portfolio replay host and experiment versions disagree")
+        experiment = self.experiment.view() if isinstance(self.experiment, ExperimentBodyV3) else self.experiment
+        if len(self.applied) != len(experiment.observations):
             raise ValueError("Portfolio replay lost actual applied original feedback")
-        pending = self.experiment.next_index > 0 and self.experiment.ready_observation is None
+        pending = experiment.next_index > 0 and experiment.ready_observation is None
         if pending != (self.pending_request is not None):
             raise ValueError("Portfolio replay lost its original pending action producer")
-        if self.pending_request is not None and self.pending_request.round != self.experiment.next_index - 1:
+        if self.pending_request is not None and self.pending_request.round != experiment.next_index - 1:
             raise ValueError("Portfolio replay pending producer has another original period")
         for index, (application, observation) in enumerate(
-            zip(self.applied, self.experiment.observations, strict=True), start=1
+            zip(self.applied, experiment.observations, strict=True), start=1
         ):
             if application.executed.proposal.request.round != index - 1 or observation.index != index:
                 raise ValueError("Portfolio replay observation belongs to another original producer")
@@ -247,9 +260,9 @@ class PortfolioReplayHost:
         # inner field, then validate it here once rather than validating the
         # full archive both in the inner export and again at this outer boundary.
         candidate = self._state_type(
-            schema_version=1,
+            schema_version=3,
             binding=self.binding,
-            experiment=self.experiment._capture_state(),  # pylint: disable=protected-access
+            experiment=self.experiment._capture_catalog_body(),  # pylint: disable=protected-access
             pending_request=self.pending_request,
             applied=self.applied,
         )
@@ -268,6 +281,7 @@ class PortfolioReplayHost:
                     {
                         "domain": _implementation().definition_fingerprint,
                         "bridge": sha256(Path(__file__).read_bytes()).hexdigest(),
+                        "replay_index": sha256(Path(__file__).with_name("_indexed_replay.py").read_bytes()).hexdigest(),
                     }
                 ),
             ),
@@ -440,7 +454,12 @@ class PortfolioReplayHost:
         staged = Experiment(
             strength=self.experiment.strength, rows=None, source_fingerprint=self.experiment.source_fingerprint
         )
-        staged.restore_state(checked.experiment)
+        if isinstance(checked.experiment, ExperimentBodyV3):
+            # The enclosing complete reader has just admitted every catalog and
+            # original join. Actual concrete mathematical restores still run.
+            staged._restore_checked(checked.experiment.view())  # pylint: disable=protected-access
+        else:
+            staged.restore_state(checked.experiment)
         self.experiment, self.pending_request, self.applied = staged, checked.pending_request, checked.applied
         self._refresh_snapshot()
 
@@ -471,7 +490,14 @@ class PortfolioReplayHost:
             type[ReplayContinuation[PortfolioReplayState]], ReplayContinuation.__class_getitem__(self.state_type)
         )
         current = envelope(schema_version=1, state=inspected.state, host_state=selected)
-        return CausalReplay.from_continuation(self, current, state_type=self.state_type, state_codec=CODEC)
+        return _indexed_replay._PortfolioReplay.from_continuation(  # pylint: disable=protected-access
+            self, current, state_type=self.state_type, state_codec=CODEC
+        )
+
+
+# Import after the concrete host exists so the closed provider can capture its
+# stock dispatch before callers may customize it. No host/engine is constructed.
+from . import _indexed_replay  # noqa: E402  # pylint: disable=wrong-import-position
 
 
 def source_history(rows: tuple[tuple[int, int], ...] = model.PRICE_ROWS) -> ObservationHistory:
@@ -533,7 +559,7 @@ def start(
         Actual portfolio host and existing CausalReplay with admitted source.
     """
     host = PortfolioReplayHost(source_fingerprint=fingerprint([list(row) for row in rows]), strength=strength)
-    replay = CausalReplay(
+    replay = _indexed_replay._PortfolioReplay(  # pylint: disable=protected-access
         host,
         ReplayPolicy(
             schema_version=1,

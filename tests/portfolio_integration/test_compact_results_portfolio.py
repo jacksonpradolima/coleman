@@ -84,7 +84,7 @@ def report_item(result):
 
 def test_compact_summaries_retain_independently_summed_credit_charges_and_every_actual_book(complete_evidence):
     layout, store, result, checkpoint = complete_evidence
-    assert recipe().reference.version == "3"
+    assert recipe().reference.version == "4"
     assert result.experiment_fingerprint == checkpoint.experiment.fingerprint
     assert tuple(row.to_json() for row in result.outcomes) == tuple(
         row.to_json() for row in terminal_outcomes(checkpoint.experiment)

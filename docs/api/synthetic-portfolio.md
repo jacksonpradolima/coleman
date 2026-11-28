@@ -49,9 +49,8 @@ ordinary `observations` property reconstructs their ordered view without adding
 a serialized field or caching a validation result. A missing period observation
 rejects; it cannot disappear through filtering. All predictor statistics,
 pending forecasts and scales, controller origins and movement usage, funded
-books, price prefixes and complete outputs remain in the checkpoint. The task
-owner selects `PortfolioCheckpointV2` through `STATE_V2` (codec reference version2)
-in the explicitly selected `synthetic-funded-portfolio@3` recipe. The original
+books, price prefixes and complete outputs remain in the checkpoint. The explicit
+`PortfolioCheckpointV2`/`STATE_V2` reader retains codec reference version2. The original
 `PortfolioCheckpoint` and `STATE` remain separate schema1 readers.
 
 After installing the matching SDK and example provider wheels as described in
@@ -85,6 +84,50 @@ from another implementation. Unknown versions reject. Old v1 readers remain
 available and reject v2 rather than silently interpreting it as v1. Operational
 continuation still requires the selected owner, source, configuration and codec
 to match; there is no automatic migration of an older installed runtime.
+
+## Catalog state
+
+New task plans select `synthetic-funded-portfolio@4` and the complete
+`PortfolioCheckpointV3`/`STATE_V3` codec3. A schema3 period uses strict indices
+into typed catalogs of books, prices, fees, targets, scale selections and
+controller outcomes. These are complete original records, not lossy summaries.
+The current learner/predictor statistics, pending panels, forecast, labels,
+period movement usage and explicit numerical settlements remain in the state.
+
+```python
+from coleman_synthetic_portfolio.compact_state import ExperimentStateV3
+from coleman_synthetic_portfolio.experiment import Experiment
+
+original = Experiment()
+for index in range(8):
+    original.step(index)
+
+wire = original.export_catalog_state().to_json()
+decoded = ExperimentStateV3.from_json(wire)
+assert decoded.schema_version == 3
+assert decoded.to_legacy().to_json() == original.export_state().to_json()
+
+resumed = Experiment()
+resumed.restore_catalog_state(decoded)
+for index in range(8, 16):
+    assert resumed.step(index).to_json() == original.step(index).to_json()
+assert resumed.export_catalog_state().to_json() == original.export_catalog_state().to_json()
+```
+
+`ExperimentStateV3.from_legacy()` and `.from_normalized()` explicitly read and
+convert older representations. `.to_legacy()` and `.to_normalized()` fully audit
+expanded output. Different representations have different bytes and digests;
+no conversion rewrites the original source or implementation binding. New
+schema3 readers validate catalog contents and cross-record invariants directly.
+The inner `ExperimentBodyV3` is a typed component of a bounded checkpoint; use
+`ExperimentStateV3` for standalone artifact admission and publication.
+The body's JSON and fingerprint convenience accessors first pass through that
+same bounded standalone reader; they accept no cached validation result.
+
+`Layout(..., checkpoint_profile="normalized-v2")` keeps a deliberate legacy
+concrete-reader route for library compatibility checks. It does not approve an
+old task recipe under a new installation. Operational continuation additionally
+requires the exact saved recipe, image, owner, source, configuration and codec.
 
 ::: coleman.problems.portfolio.contracts
 

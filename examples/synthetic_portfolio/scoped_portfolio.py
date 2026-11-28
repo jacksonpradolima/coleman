@@ -20,8 +20,8 @@ from coleman.tasks.protocols import AttemptContext, CommittedProgress, Coordinat
 
 from ._state import _forbidden, read_text
 from ._state_records import _AcknowledgedState, _require_matching_progress
-from .recipe import COORDINATE_RESULT, PROGRESS_PROOF, STATE_V2, ModelCodec
-from .task_contracts import PortfolioCheckpointV2, PortfolioTrajectory
+from .recipe import COORDINATE_RESULT, PROGRESS_PROOF, STATE_V3, ModelCodec
+from .task_contracts import PortfolioCheckpointV3, PortfolioTrajectory
 from .task_results import PortfolioCoordinateResultV2, PortfolioReportV2
 
 if TYPE_CHECKING:
@@ -198,16 +198,16 @@ class ScopedPortfolio:
         return Reference(id="coleman-coordinate-publication-readback", version="1")
 
     @property
-    def state_codec(self) -> ModelCodec[PortfolioCheckpointV2]:
-        """Return the unchanged complete normalized checkpoint codec.
+    def state_codec(self) -> ModelCodec[PortfolioCheckpointV3]:
+        """Return the complete selected catalog checkpoint codec.
 
         Returns
         -------
         ModelCodec
-            Selected version-two codec; no snapshot is captured or certified.
+            Selected version-three codec; no snapshot is captured or certified.
         """
         self._require_live()
-        return STATE_V2
+        return STATE_V3
 
     def _retained(self) -> _AcknowledgedState | None:
         """Reconcile real SQL and integrity before using any held actual read."""
