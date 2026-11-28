@@ -5,12 +5,13 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 
 from tests.installed_support import build_install_stdlib_wheel, seed_locked_dependencies
-from tests.portfolio_integration.installed_driver import _state_attempt
+from tests.portfolio_integration.installed_driver import _cleanup_after_failure, _state_attempt
 
 ROOT = Path(__file__).parents[2]
 
@@ -134,19 +135,17 @@ def installed(tmp_path_factory):
 
 def invoke(installed, mode, *, virtual=None):
     selected = virtual or installed["virtual"]
-    output = command(
-        [
-            str(selected / "bin/python"),
-            "-I",
-            "-B",
-            str(installed["outside"] / "driver.py"),
-            mode,
-            str(installed["outside"] / mode),
-        ],
-        installed["environment"],
-        installed["outside"],
-    )
-    return json.loads(output)
+    root = Path(tempfile.mkdtemp(prefix=mode + "-", dir=installed["outside"]))
+    prefix = [str(selected / "bin/python"), "-I", "-B", str(installed["outside"] / "driver.py")]
+    try:
+        output = command([*prefix, mode, str(root)], installed["environment"], installed["outside"])
+        return json.loads(output)
+    except BaseException as error:
+        if mode in {"task", "cli", "mcp"}:
+            _cleanup_after_failure(
+                error, [*prefix, "cleanup", str(root)], installed["environment"], installed["outside"]
+            )
+        raise
 
 
 def expected_state(installed):

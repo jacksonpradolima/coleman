@@ -323,23 +323,135 @@ def _execute_request(plan_id, key):
     )
 
 
+def _cleanup_after_failure(error, arguments, environment, cwd):
+    """Attach a bounded cleanup attempt without replacing the original failure.
+
+    The separate process has fifteen seconds, independent of the unchanged
+    observer/driver limits. This helper runs only after failure and never turns
+    cancellation, an unavailable status or a cleanup error into test success.
+    """
+    try:
+        result = subprocess.run(
+            arguments, cwd=cwd, env=environment, capture_output=True, text=True, timeout=15, check=False
+        )
+        note = "Owned test job cleanup: " + json.dumps(
+            {"returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr, "timeout_seconds": 15},
+            sort_keys=True,
+            allow_nan=False,
+        )
+    except BaseException as cleanup_error:
+        # The original failure is already propagating, including interruption.
+        # A second failure must remain evidence rather than replace its cause.
+        try:
+            note = "Owned test job cleanup failed: " + type(cleanup_error).__name__ + ": " + str(cleanup_error)
+        except BaseException:
+            note = "Owned test job cleanup failed while recording its error"
+    BaseException.add_note(error, note)
+
+
+def _cleanup_owned_jobs(root):
+    """Cancel only tasks in this retained isolated test invocation's workspace.
+
+    No provider, bootstrap, resume, scheduler start, process-name lookup or
+    artifact deletion is used. Ten seconds bound release observation; the
+    caller's separate fifteen-second process cap bounds blocked metadata calls.
+    Completed jobs are inspected without cancellation or artifact modification.
+    """
+    from contextlib import closing
+
+    from coleman.application.tasks import TaskService
+    from coleman.tasks.contracts import TaskJobRecord
+
+    root = Path(root).resolve()
+    if root.parent != Path(__file__).resolve().parent:
+        raise ValueError("Cleanup requires this copied driver's isolated child workspace")
+    if not (root / "workspace.sqlite3").is_file():
+        return {"workspace": str(root), "jobs": [], "all_released": True, "status": "no-task-workspace"}
+    deadline = time.monotonic() + 10
+    service = TaskService(root)
+    with closing(service.store.connect()) as connection:
+        jobs = tuple(
+            job
+            for job in service.store.records(connection)
+            if isinstance(job, TaskJobRecord) and job.owner == service.owner
+        )
+    evidence = [_cleanup_job(service, job.job_id, deadline) for job in jobs]
+    released = all(
+        record["error"] is None
+        and record["last_status"] is not None
+        and not record["last_status"]["worker_active"]
+        and record["last_status"]["job"]["state"] not in {"queued", "running"}
+        for record in evidence
+    )
+    return {
+        "workspace": str(root),
+        "owner": service.owner,
+        "jobs": evidence,
+        "all_released": released,
+        "release_observation_seconds": 10,
+        "status": "observed",
+    }
+
+
+def _cleanup_job(service, identity, deadline):
+    """Retain actual typed before/after observations around one owned cancellation."""
+    record = {
+        "job_id": identity,
+        "cancel_requested": False,
+        "before_status": None,
+        "last_status": None,
+        "error": None,
+    }
+    try:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Owned task cleanup observation budget exhausted")
+        view = service.status(identity)
+        record["before_status"] = json.loads(view.to_json())
+        record["last_status"] = record["before_status"]
+        if view.job.state in {"queued", "running"}:
+            record["cancel_requested"] = True
+            view = service.cancel(identity)
+            record["last_status"] = json.loads(view.to_json())
+        while view.worker_active and time.monotonic() < deadline:
+            time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
+            view = service.status(identity)
+            record["last_status"] = json.loads(view.to_json())
+    except Exception as cleanup_error:
+        record["error"] = type(cleanup_error).__name__ + ": " + str(cleanup_error)
+    return record
+
+
+def _note_task_status(error, view):
+    """Keep the last typed observation without obscuring its primary failure."""
+    try:
+        status = "unavailable before first successful status read" if view is None else view.to_json()
+        BaseException.add_note(error, "Last observed typed task status: " + status)
+    except BaseException:
+        BaseException.add_note(error, "Last observed typed task status could not be serialized")
+
+
 def _wait(service, identity):
     """Poll only within the declared120-second observation allowance."""
     deadline = time.monotonic() + 120
-    while time.monotonic() < deadline:
-        try:
-            view = service.status(identity)
-        except sqlite3.OperationalError as error:
-            code = getattr(error, "sqlite_errorcode", 0)
-            if not isinstance(code, int) or code & 0xFF not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
-                raise
-            time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
-            continue
-        if not view.worker_active and view.job.state not in {"queued", "running"}:
-            assert view.job.state == "completed", view.to_json()
-            return view
-        time.sleep(0.025)
-    raise TimeoutError("Synthetic task did not finish within its original120-second fence")
+    view = None
+    try:
+        while time.monotonic() < deadline:
+            try:
+                view = service.status(identity)
+            except sqlite3.OperationalError as error:
+                code = getattr(error, "sqlite_errorcode", 0)
+                if not isinstance(code, int) or code & 0xFF not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                    raise
+                time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
+                continue
+            if not view.worker_active and view.job.state not in {"queued", "running"}:
+                assert view.job.state == "completed", view.to_json()
+                return view
+            time.sleep(0.025)
+        raise TimeoutError("Synthetic task did not finish within its original120-second fence")
+    except BaseException as error:
+        _note_task_status(error, view)
+        raise
 
 
 def task(root):
@@ -542,23 +654,37 @@ def main():
     """Dispatch a fixed local qualification mode, outside repository imports."""
     mode = sys.argv[1]
     root = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else Path.cwd()
-    if mode == "boundaries":
-        result = boundaries()
-    elif mode == "direct":
-        result = direct()
-    elif mode == "durable":
-        result = durable(root)
-    elif mode == "replay":
-        result = replayed()
-    elif mode == "task":
-        result = task(root)
-    elif mode == "cli":
-        result = cli(root)
-    elif mode == "mcp":
-        result = asyncio.run(mcp(root))
-    else:
-        raise ValueError("Unknown fixed qualification mode")
+    try:
+        if mode == "boundaries":
+            result = boundaries()
+        elif mode == "direct":
+            result = direct()
+        elif mode == "durable":
+            result = durable(root)
+        elif mode == "replay":
+            result = replayed()
+        elif mode == "task":
+            result = task(root)
+        elif mode == "cli":
+            result = cli(root)
+        elif mode == "mcp":
+            result = asyncio.run(mcp(root))
+        elif mode == "cleanup":
+            result = _cleanup_owned_jobs(root)
+        else:
+            raise ValueError("Unknown fixed qualification mode")
+    except BaseException as error:
+        if mode in {"task", "cli", "mcp"}:
+            _cleanup_after_failure(
+                error,
+                [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "cleanup", str(root)],
+                None,
+                Path(__file__).resolve().parent,
+            )
+        raise
     print(json.dumps(result, sort_keys=True, allow_nan=False))
+    if mode == "cleanup" and not result["all_released"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
