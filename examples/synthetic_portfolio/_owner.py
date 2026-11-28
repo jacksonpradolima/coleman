@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
+from typing import cast
+
+from pydantic.fields import FieldInfo
+
+from coleman.core._wire import model_storage
+from coleman.prediction import RidgePayload
+from coleman.state.contracts import AlgorithmState
+
 from .experiment import Experiment
+from .flow_contracts import ExperimentStateV2
 from .recipe import STATE_V2 as STATE
 from .task_contracts import PortfolioCheckpointV2 as PortfolioCheckpoint
 
@@ -65,6 +74,52 @@ class PortfolioOwner:
         self.experiment._restore_checked(current.experiment)  # pylint: disable=protected-access
 
 
+def _ridge_representation(value: AlgorithmState[RidgePayload]) -> AlgorithmState[RidgePayload]:
+    """Rebox only an equivalent generic wrapper without validating its fields.
+
+    Parameters
+    ----------
+    value : AlgorithmState of RidgePayload
+        Original owned capture; every declared field remains unchecked here.
+
+    Returns
+    -------
+    AlgorithmState of RidgePayload
+        Original value, or the schema-declared equivalent wrapper preserving
+        the exact schema_version, binding and payload objects verbatim.
+
+    Notes
+    -----
+    This changes only the representation of context-local duplicate generic
+    classes. It grants no validation, source or continuation authority. Other
+    profiles and extra fields stay raw for actual complete codec admission.
+    Only the current three-field v1 wrapper is projected; new layouts are not
+    truncated. Inspection is constant-size before actual bounded validation.
+    """
+    schema_fields = cast(dict[str, FieldInfo], ExperimentStateV2.model_fields)
+    # Pylint retains Pydantic's class descriptor instead of its FieldInfo dict.
+    declared = cast(
+        type[AlgorithmState[RidgePayload]],
+        schema_fields["ridge"].annotation,  # pylint: disable=unsubscriptable-object
+    )
+    actual = type(value)
+    if actual is declared or not isinstance(value, AlgorithmState):
+        return value
+    original = actual.__pydantic_generic_metadata__
+    expected = declared.__pydantic_generic_metadata__
+    if original["origin"] is not expected["origin"] or len(original["args"]) != len(expected["args"]):
+        return value
+    if any(left is not right for left, right in zip(original["args"], expected["args"], strict=True)):
+        return value
+    fields = ("schema_version", "binding", "payload")
+    if tuple(actual.model_fields) != fields or tuple(declared.model_fields) != fields:
+        return value
+    content = model_storage(value)
+    if len(content) != len(fields) or any(field not in content for field in fields):
+        return value
+    return declared.model_construct(**content)
+
+
 # Dispatch metadata only: preserve customized public owner-export hooks.
 _AUDITED_OWNER_EXPORT = PortfolioOwner.export_state
 
@@ -100,9 +155,15 @@ class _StagedPortfolioOwner(PortfolioOwner):
         No field, reader, bound or signature check is removed from actual codec
         admission. Nothing is cached or published here. A customized base export
         retains its ordinary call instead of using this private assembly.
+        Equivalent context-local ridge wrappers are reboxed without validating
+        or changing any field. All other captured values remain raw for Core.
         """
         if PortfolioOwner.export_state is not _AUDITED_OWNER_EXPORT:
             return super().export_state()
+        captured = self.experiment._capture_normalized_state()  # pylint: disable=protected-access
+        ridge = _ridge_representation(captured.ridge)
+        if ridge is not captured.ridge:
+            captured = captured.model_copy(update={"ridge": ridge})
         return PortfolioCheckpoint.model_construct(
             schema_version=self._initial.schema_version,
             binding=self._initial.binding,
@@ -110,5 +171,5 @@ class _StagedPortfolioOwner(PortfolioOwner):
             coordinate_fingerprint=self._initial.coordinate_fingerprint,
             source=self._initial.source,
             rows=self._initial.rows,
-            experiment=self.experiment._capture_normalized_state(),  # pylint: disable=protected-access
+            experiment=captured,
         )

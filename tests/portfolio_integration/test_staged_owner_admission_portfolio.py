@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import Context
 
 import pytest
 
@@ -12,8 +14,9 @@ from coleman.objectives.bindings import DefinitionBinding
 from coleman.state.components import ComponentValue, _state_signature
 from coleman.state.contracts import StateBinding
 from coleman.state.storage_contracts import CommitIntent, CommitRequest
-from examples.synthetic_portfolio import _state, model
+from examples.synthetic_portfolio import _owner, _state, model
 from examples.synthetic_portfolio._state import PortfolioOwner
+from examples.synthetic_portfolio.flow_contracts import ExperimentStateV2
 from examples.synthetic_portfolio.task_contracts import PortfolioCheckpointV2
 from tests.portfolio_integration.test_task_state_portfolio import real_layout as real_layout
 
@@ -238,3 +241,144 @@ def test_actual_retained_transition_never_repeats_original_private_owner_work(re
     assert bodies == ["actual-original-period"]
     assert layout.checkpoint(store).to_json() == original
     assert layout.checkpoint(store).experiment.next_index == 1
+
+
+@pytest.mark.parametrize("phase", ["virgin", "emitted", "feedback_ready"])
+def test_fresh_context_reboxes_only_ridge_and_keeps_real_admission_before_ack(real_layout, phase):
+    """An equivalent generic wrapper changes no original field or ACK boundary."""
+    layout, store = real_layout
+    before = store.read_head()
+    assert before is not None
+    original = layout.checkpoint(store).to_json()
+
+    def fresh_context():
+        selected, owner = _original_owner(layout, store)
+        if phase != "virgin":
+            owner.experiment.step(0)
+            owner.experiment.step(1)
+            if phase == "feedback_ready":
+                owner.experiment.apply_feedback(2)
+        raw = owner.experiment._capture_normalized_state()
+        declared = ExperimentStateV2.model_fields["ridge"].annotation
+        assert type(raw.ridge) is not declared
+        represented = _owner._ridge_representation(raw.ridge)
+        assert type(represented) is declared
+        for field in ("schema_version", "binding", "payload"):
+            assert getattr(represented, field) is getattr(raw.ridge, field)
+        assert _owner._ridge_representation(represented) is represented
+        candidate = owner.export_state()
+        assert type(candidate.experiment.ridge) is declared
+        assert candidate.binding is owner._initial.binding
+        assert candidate.source is owner._initial.source
+        assert candidate.rows is owner._initial.rows
+        with _selected_reads() as reads:
+            admitted = ComponentValue(selected.codec, candidate)
+        assert reads == ["actual-complete-selected-reader"]
+        encoded = selected.codec.encode(admitted.value)
+        decoded = selected.codec.decode(encoded.content)
+        assert _state_signature(candidate) == _state_signature(decoded)
+        public = PortfolioOwner(layout.initial)
+        public.restore_state(decoded)
+        assert public.export_state().to_json().encode() == encoded.content
+        assert store.read_head() == before
+        assert layout.checkpoint(store).to_json() == original
+        request = CommitRequest(
+            schema_version=1,
+            expected=before,
+            intent=CommitIntent(
+                schema_version=1,
+                generation=before.generation + 1,
+                kind="transition",
+                content_fingerprint=fingerprint({"actual-fresh-context-ridge": phase}),
+            ),
+        )
+        accepted = store.commit_transition(
+            request,
+            (selected,),
+            lambda stage: stage.owner(selected).restore_state(decoded),
+            compatibility=layout.context.preparation.compatibility,
+        )
+        assert accepted.status == "new"
+        assert layout.checkpoint(store).to_json().encode() == encoded.content
+        return accepted.current_head
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        after = executor.submit(Context().run, fresh_context).result(timeout=60)
+    assert after != before and store.read_head() == after
+
+
+@pytest.mark.parametrize("damage", ["outer_future", "nested_future", "nonfinite", "typed_header", "foreign_binding"])
+def test_fresh_context_preserves_existing_poison_refusal_before_real_ack(real_layout, damage):
+    """Generic reboxing cannot normalize any malformed non-ridge field."""
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(
+            Context().run, test_real_commit_refuses_invalid_private_candidate_before_a_new_ack, real_layout, damage
+        ).result(timeout=60)
+
+
+@pytest.mark.parametrize("damage", ["version", "binding", "payload", "stored_extra", "declared_extra", "other_profile"])
+def test_fresh_context_ridge_rebox_preserves_malformed_fields_and_extra_wrappers(real_layout, monkeypatch, damage):
+    """Only generic identity is translated; malformed child evidence stays raw."""
+    layout, store = real_layout
+    before = store.read_head()
+    assert before is not None
+    original = layout.checkpoint(store).to_json()
+
+    def fresh_context():
+        selected = layout.binding
+        request = CommitRequest(
+            schema_version=1,
+            expected=before,
+            intent=CommitIntent(
+                schema_version=1,
+                generation=before.generation + 1,
+                kind="transition",
+                content_fingerprint=fingerprint({"actual-fresh-context-ridge-poison": damage}),
+            ),
+        )
+        with monkeypatch.context() as patch:
+
+            def observe(stage):
+                owner = stage.owner(selected)
+                owner.experiment.step(0)
+                raw = owner.experiment._capture_normalized_state()
+                ridge = raw.ridge
+                if damage == "version":
+                    changed = ridge.model_copy(update={"schema_version": 3})
+                elif damage == "binding":
+                    changed = ridge.model_copy(update={"binding": ridge.binding.model_dump()})
+                elif damage == "payload":
+                    changed = ridge.model_copy(
+                        update={"payload": ridge.payload.model_copy(update={"schema_version": 3})}
+                    )
+                elif damage == "stored_extra":
+                    changed = ridge.model_copy(update={"unrecorded_evidence": 19})
+                elif damage == "declared_extra":
+                    base = type(ridge)
+
+                    class ExtendedRidge(base):
+                        extra_evidence: int = 19
+
+                    changed = ExtendedRidge.model_validate(ridge.model_dump(mode="python"))
+                else:
+                    assert damage == "other_profile"
+                    changed = raw.references[0].state
+                represented = _owner._ridge_representation(changed)
+                if damage in {"stored_extra", "declared_extra", "other_profile"}:
+                    assert represented is changed
+                else:
+                    for field in ("schema_version", "binding", "payload"):
+                        assert getattr(represented, field) is getattr(changed, field)
+                poisoned = raw.model_copy(update={"ridge": changed})
+                patch.setattr(owner.experiment, "_capture_normalized_state", lambda: poisoned)
+
+            with pytest.raises((ValueError, TypeError)):
+                store.commit_transition(
+                    request, (selected,), observe, compatibility=layout.context.preparation.compatibility
+                )
+        assert store.read_head() == before
+        assert layout.checkpoint(store).to_json() == original
+        assert not (layout.context.artifact_directory / "coordinate-result.json").exists()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(Context().run, fresh_context).result(timeout=60)
