@@ -249,16 +249,8 @@ def durable(root):
     assert retained.proof.receipt.status == "retained"
     assert completed.frontier.position == retained.frontier.position == 16
     final = final_checkpoint.experiment.to_legacy()
-    if TYPE_CHECKING:
-        from examples.synthetic_portfolio.experiment import Experiment
-    else:
-        from coleman_synthetic_portfolio.experiment import Experiment
-
-    expected = Experiment()
-    for index in range(16):
-        expected.step(index)
     full_wire = final.to_json()
-    assert full_wire == expected.export_state().to_json()
+    # The parent compares this complete-content digest with its real direct run.
     return {
         "state": fingerprint(json.loads(full_wire)),
         "acknowledged_before_interruption": 8,
