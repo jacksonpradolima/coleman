@@ -58,7 +58,7 @@ def canonical_json(payload: Any) -> str:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
-def _plain_json_tree(payload: Any, remaining: int = 64) -> bool:
+def _plain_json_tree(payload: Any, remaining: int = 64) -> bool:  # pylint: disable=too-many-return-statements
     """Select hook-free built-ins without rejecting or normalizing other input.
 
     Parameters
@@ -82,19 +82,28 @@ def _plain_json_tree(payload: Any, remaining: int = 64) -> bool:
     hooks during this preflight. A false result sends the entire original root
     to the legacy routine, preserving its error order and subtype callbacks.
     The routing budget avoids traversing deep/cyclic inputs before that routine.
+    Scalars are checked before container introspection. Arrays are scanned in
+    their original order without a generator or copied sibling collection;
+    recursive storage is O(depth), and every alias occurrence is checked anew.
     """
     payload_type = type(payload)
+    if payload_type is str or payload is None or payload_type is bool:
+        return True
+    if payload_type is int:
+        return int.bit_length(payload) <= 2048
+    if payload_type is float:
+        return math.isfinite(payload)
     if payload_type is dict:
         return remaining > 0 and _plain_json_object(payload, remaining - 1)
     if payload_type is list:
-        return remaining > 0 and all(_plain_json_tree(value, remaining - 1) for value in payload)
-    if payload_type is float:
-        return math.isfinite(payload)
-    if payload_type is int:
-        return int.bit_length(payload) <= 2048
-    return payload is None or payload_type is str or payload_type is bool
+        if remaining <= 0:
+            return False
+        return _plain_json_array(payload, remaining - 1)
+    return False
 
 
+# Keep each first-failure return before any later value or subclass is inspected.
+# pylint: disable-next=too-many-return-statements
 def _plain_json_object(payload: dict[Any, Any], remaining: int) -> bool:
     """Inspect each exact key and value in their original insertion order.
 
@@ -110,10 +119,77 @@ def _plain_json_object(payload: dict[Any, Any], remaining: int) -> bool:
     bool
         False at the first nonplain key/value so original encoding can decide
         which error or subtype hook precedes later siblings.
+
+    Notes
+    -----
+    Exact leaf and container checks stay in this loop to avoid a separate
+    routing call per value. Scalar checks and each repeated alias still run in
+    insertion order; only nested containers consume the remaining allowance.
     """
     for key, value in payload.items():
-        key_type = type(key)
-        if key_type is not str or not _plain_json_tree(value, remaining):
+        if type(key) is not str:  # pylint: disable=unidiomatic-typecheck
+            return False
+        value_type = type(value)
+        if value_type is str or value is None or value_type is bool:
+            continue
+        if value_type is int:
+            if int.bit_length(value) > 2048:
+                return False
+        elif value_type is float:
+            if not math.isfinite(value):
+                return False
+        elif value_type is dict:
+            if not (remaining > 0 and _plain_json_object(value, remaining - 1)):
+                return False
+        elif value_type is list:
+            if remaining <= 0 or not _plain_json_array(value, remaining - 1):
+                return False
+        else:
+            return False
+    return True
+
+
+def _plain_json_array(payload: list[Any], remaining: int) -> bool:
+    """Inspect exact array elements without per-scalar recursion or copies.
+
+    Parameters
+    ----------
+    payload : list
+        Already selected exact built-in array, never a subclass or iterator.
+    remaining : int
+        Container allowance for each child. Scalar leaves consume no depth;
+        exhaustion selects whole-root legacy encoding rather than rejection.
+
+    Returns
+    -------
+    bool
+        Whether all occurrences are plain finite JSON under the routing budget.
+        A false result leaves the original encoder's errors/hooks authoritative.
+
+    Notes
+    -----
+    Checks retain original array order, the 2048-bit integer fallback and every
+    alias occurrence. Only containers recurse, so storage is O(depth). The
+    matching object loop deliberately inlines the same cheap checks; no value
+    is coerced, cached or materialized into a second sibling collection.
+    """
+    for value in payload:
+        value_type = type(value)
+        if value_type is str or value is None or value_type is bool:
+            continue
+        if value_type is int:
+            if int.bit_length(value) > 2048:
+                return False
+        elif value_type is float:
+            if not math.isfinite(value):
+                return False
+        elif value_type is dict:
+            if not (remaining > 0 and _plain_json_object(value, remaining - 1)):
+                return False
+        elif value_type is list:
+            if remaining <= 0 or not _plain_json_array(value, remaining - 1):
+                return False
+        else:
             return False
     return True
 

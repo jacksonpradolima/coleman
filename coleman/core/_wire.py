@@ -93,6 +93,9 @@ def _quoted_size(value: str, remaining: int) -> int:
     return size
 
 
+_original_quoted_size = _quoted_size
+
+
 def _scalar_size(value: Any, remaining: int) -> int:
     """Bound only declared standard scalar forms, never an arbitrary encoder."""
     kind = type(value)
@@ -252,14 +255,45 @@ def _visit_plain_container(value: Any, depth: int, active: set[int], budget: _Gr
 
 
 def _visit_plain_mapping(value: dict[Any, Any], depth: int, active: set[int], budget: _GraphBudget) -> None:
-    """Bound each JSON key and value without expanding a complete child list."""
+    """Charge each exact dictionary key before visiting its complete value.
+
+    Parameters
+    ----------
+    value : dict
+        Actual mapping; each key must be an exact built-in string.
+    depth : int
+        Current container depth, already checked by the container visitor.
+    active : set of int
+        Ancestor identities used to refuse cycles without suppressing aliases.
+    budget : _GraphBudget
+        Fresh unchanged counter, measured in UTF-8 bytes and graph occurrences.
+
+    Raises
+    ------
+    ValueError, TypeError
+        Invalid key, exceeded item/byte allowance or an invalid child graph.
+
+    Notes
+    -----
+    Count the key occurrence before measuring its bytes, then charge its colon
+    before visiting the value. Only the unchanged string helper's sufficient-
+    allowance ASCII-identifier branch is inlined. Every other key retains the
+    actual helper, including its error order and any replacement callback.
+    No key size or traversal result is cached between occurrences.
+    """
     for key, item in value.items():
         if type(key) is not str:  # pylint: disable=unidiomatic-typecheck
             raise TypeError("Graph object keys must be built-in strings")
         budget.items += 1
         if budget.items > budget.maximum_items:
             raise ValueError("Graph item budget exceeded before model validation")
-        amount = _quoted_size(key, budget.maximum_bytes - budget.bytes) + 1
+        remaining = budget.maximum_bytes - budget.bytes
+        length = len(key) + 2
+        amount = (
+            length + 1
+            if _quoted_size is _original_quoted_size and length <= remaining and key.isascii() and key.isidentifier()
+            else _quoted_size(key, remaining) + 1
+        )
         budget.bytes += amount
         if budget.bytes > budget.maximum_bytes:
             raise ValueError("Graph byte budget exceeded before model serialization")

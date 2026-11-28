@@ -89,13 +89,52 @@ def _state_signature(value: Any) -> Hashable:  # pylint: disable=too-many-return
     Reads only declared fields; private implementation caches are not captured.
     The host still owns snapshot completeness. Validators and serializers must
     remain pure and deterministic; this is not an arbitrary-Python sandbox.
-    Exact builtin text, integers, booleans, bytes and None retain their existing
-    type-tagged values without model/container introspection. Subclasses and
-    other scalar representations follow the original comparison checks.
+    Exact builtins select their original scalar/container branch without model
+    or dataclass introspection. Every container occurrence still visits every
+    child recursively, including shared aliases; no signature is cached.
+    Finite floats retain their original scalar checks. Subclasses, models and
+    dataclasses keep the original dispatch, field reads and comparison checks.
     """
     kind = type(value)
     if kind is str or kind is int or kind is bool or value is None or kind is bytes:
         return kind, value
+    # Exact builtins cannot be model/dataclass subclasses. Keep every subtype
+    # on the original introspection path, including its custom access hooks.
+    if kind is float:
+        return _scalar_signature(value)
+    if kind is tuple or kind is list:
+        return kind, tuple(_state_signature(item) for item in value)
+    if kind is dict:
+        return kind, frozenset((_state_signature(key), _state_signature(item)) for key, item in value.items())
+    if kind is set or kind is frozenset:
+        return kind, frozenset(_state_signature(item) for item in value)
+    return _nonbuiltin_signature(value)
+
+
+def _nonbuiltin_signature(value: Any) -> Hashable:
+    """Retain original model, dataclass and subclass introspection precedence.
+
+    Parameters
+    ----------
+    value : object
+        Value outside the exact built-in routing branches of the main visitor.
+
+    Returns
+    -------
+    collections.abc.Hashable
+        Original typed signature, including all declared fields and children.
+
+    Raises
+    ------
+    ValueError, TypeError
+        A nested value violates the original portable finite-state profile.
+
+    Notes
+    -----
+    Reads the same original getters and iterators in the same order. Recursive
+    children always reenter the main visitor; no occurrence or result is cached.
+    Model/dataclass handling precedes container-subclass and scalar handling.
+    """
     if isinstance(value, BaseModel):
         return type(value), tuple((name, _state_signature(getattr(value, name))) for name in type(value).model_fields)
     if is_dataclass(value) and not isinstance(value, type):
