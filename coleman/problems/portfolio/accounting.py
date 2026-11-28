@@ -65,12 +65,19 @@ def mark(book: Book, prices: PricePanel) -> Valuation:
         (quote.status == "stale" or quote.event_at != prices.at) and position.units.numerator != 0
         for position, quote in zip(book.positions, prices.quotes, strict=True)
     )
+    status: Literal["unknown", "stale", "complete"]
+    if not known:
+        status = "unknown"
+    elif stale:
+        status = "stale"
+    else:
+        status = "complete"
     return Valuation(
         schema_version=1,
         book_fingerprint=book.fingerprint,
         prices=prices,
         value=None if total is None else Exact.of(total),
-        status="unknown" if not known else "stale" if stale else "complete",
+        status=status,
         asset_values=tuple(None if value is None else Exact.of(value) for value in values),
         drifted_weights=tuple(
             None if total is None or total == 0 or value is None else Exact.of(value / total) for value in values
@@ -120,17 +127,15 @@ def _availability(
     prices: PricePanel, fees: Fees
 ) -> Literal["missing_price", "stale_price", "missing_fee", "ineligible_fee"] | None:
     """Choose explicit refusal priority without inventing missing evidence."""
-    return (
-        "missing_price"
-        if any(item.status in {"unknown", "unavailable"} for item in prices.quotes)
-        else "stale_price"
-        if any(item.status == "stale" or item.event_at != prices.at for item in prices.quotes)
-        else "missing_fee"
-        if fees.status != "observed"
-        else "ineligible_fee"
-        if fees.declared_at > prices.at
-        else None
-    )
+    if any(item.status in {"unknown", "unavailable"} for item in prices.quotes):
+        return "missing_price"
+    if any(item.status == "stale" or item.event_at != prices.at for item in prices.quotes):
+        return "stale_price"
+    if fees.status != "observed":
+        return "missing_fee"
+    if fees.declared_at > prices.at:
+        return "ineligible_fee"
+    return None
 
 
 def execute(book: Book, prices: PricePanel, target: Target | None, fees: Fees, *, request: Reference) -> Execution:

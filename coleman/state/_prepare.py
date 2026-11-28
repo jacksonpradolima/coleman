@@ -34,6 +34,9 @@ from coleman.state.storage_contracts import (
     StorageLimits,
 )
 
+_COMPONENT_BYTES_EXCEEDED = "Component exceeds its persisted encoded byte ceiling"
+_COLLECTION_BYTES_EXCEEDED = "Complete collection exceeds its persisted encoded byte ceiling"
+
 type Bindings = tuple[ComponentBinding[Any, Any], ...]
 type Values = tuple[ComponentValue[Any], ...]
 type Codecs = tuple[ComponentCodec[Any], ...]
@@ -160,10 +163,10 @@ def encoded(definition: CollectionDefinition, values: Values, limits: StorageLim
     for item in ordered:
         content = item.codec.encode(item.value)
         if content.byte_count > limits.maximum_component_bytes:
-            raise ValueError("Component exceeds its persisted encoded byte ceiling")
+            raise ValueError(_COMPONENT_BYTES_EXCEEDED)
         total += content.byte_count
         if total > limits.maximum_collection_bytes:
-            raise ValueError("Complete collection exceeds its persisted encoded byte ceiling")
+            raise ValueError(_COLLECTION_BYTES_EXCEEDED)
         result.append(content)
     return tuple(result)
 
@@ -353,10 +356,10 @@ def _build_for_publish(  # pylint: disable=too-many-arguments,too-many-positiona
         binding_signature = _state_signature(item.codec.binding)
         content, signature = _encode_with_signature(item.codec, item.value)
         if content.byte_count > limits.maximum_component_bytes:
-            raise ValueError("Component exceeds its persisted encoded byte ceiling")
+            raise ValueError(_COMPONENT_BYTES_EXCEEDED)
         total += content.byte_count
         if total > limits.maximum_collection_bytes:
-            raise ValueError("Complete collection exceeds its persisted encoded byte ceiling")
+            raise ValueError(_COLLECTION_BYTES_EXCEEDED)
         captured.append(_PublicationValue(item, content, signature, binding_signature))
     content = tuple(item.encoded for item in captured)
     actual = frontiers(definition, values, bindings)
@@ -414,10 +417,10 @@ def _verify_publication_content(
     references = []
     for item in content:
         if item.byte_count > limits.maximum_component_bytes:
-            raise ValueError("Component exceeds its persisted encoded byte ceiling")
+            raise ValueError(_COMPONENT_BYTES_EXCEEDED)
         total += item.byte_count
         if total > limits.maximum_collection_bytes:
-            raise ValueError("Complete collection exceeds its persisted encoded byte ceiling")
+            raise ValueError(_COLLECTION_BYTES_EXCEEDED)
         references.append(StateBlobRef(binding=item.binding, fingerprint=item.fingerprint, byte_count=item.byte_count))
     if tuple(references) != prepared.manifest.components:
         raise ValueError("Actual publication bytes differ from the complete admitted manifest")

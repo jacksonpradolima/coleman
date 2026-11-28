@@ -35,7 +35,12 @@ def _valuation_status(value: Valuation) -> None:
         (quote.status == "stale" or quote.event_at != value.prices.at) and amount is not None and amount.numerator != 0
         for quote, amount in zip(value.prices.quotes, value.asset_values, strict=True)
     )
-    expected = "unknown" if unknown else "stale" if stale else "complete"
+    if unknown:
+        expected = "unknown"
+    elif stale:
+        expected = "stale"
+    else:
+        expected = "complete"
     if value.status != expected or (value.value is None) != unknown:
         raise ValueError("Valuation status and exact total missingness disagree")
 

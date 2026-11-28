@@ -17,6 +17,8 @@ from coleman.core.reading import bounded_json_bytes
 
 HARD_ENVELOPE_BYTES = 64 * 1024**2
 HARD_GRAPH_ITEMS = 2_000_000
+_BYTE_BUDGET_EXCEEDED = "Graph byte budget exceeded before model serialization"
+_ITEM_BUDGET_EXCEEDED = "Graph item budget exceeded before model validation"
 
 
 class _GraphBudget:
@@ -33,13 +35,13 @@ class _GraphBudget:
         """Charge bytes without permitting the current allowance to overflow."""
         self.bytes += amount
         if self.bytes > self.maximum_bytes:
-            raise ValueError("Graph byte budget exceeded before model serialization")
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
 
     def item(self) -> None:
         """Count another occurrence, including references to a shared alias."""
         self.items += 1
         if self.items > self.maximum_items:
-            raise ValueError("Graph item budget exceeded before model validation")
+            raise ValueError(_ITEM_BUDGET_EXCEEDED)
 
 
 _OriginalGraphBudget = _GraphBudget
@@ -73,6 +75,11 @@ def _quoted_size(value: str, remaining: int) -> int:
         if size > remaining:
             raise ValueError("Graph byte budget exceeded by a UTF-8/escaped string")
         return size
+    return _quoted_scan(value, remaining)
+
+
+def _quoted_scan(value: str, remaining: int) -> int:
+    """Measure the original generic path, checking each character's byte charge."""
     size = 2
     for character in value:
         code = ord(character)
@@ -194,7 +201,7 @@ def _visit_plain_graph(value: Any, depth: int, active: set[int], budget: _GraphB
     """
     budget.items += 1
     if budget.items > budget.maximum_items:
-        raise ValueError("Graph item budget exceeded before model validation")
+        raise ValueError(_ITEM_BUDGET_EXCEEDED)
     kind = type(value)
     # Exact built-ins cannot be BaseModel subclasses. Dispatching them directly
     # avoids repeated metaclass checks and temporary sets without skipping any
@@ -203,35 +210,40 @@ def _visit_plain_graph(value: Any, depth: int, active: set[int], budget: _GraphB
         amount = _quoted_size(value, budget.maximum_bytes - budget.bytes)
         budget.bytes += amount
         if budget.bytes > budget.maximum_bytes:
-            raise ValueError("Graph byte budget exceeded before model serialization")
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
         return
     if kind is int or kind is float or kind is bool:
         amount = _number_size(value, budget.maximum_bytes - budget.bytes)
         budget.bytes += amount
         if budget.bytes > budget.maximum_bytes:
-            raise ValueError("Graph byte budget exceeded before model serialization")
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
         return
     if value is None:
         amount = 4
         budget.bytes += amount
         if budget.bytes > budget.maximum_bytes:
-            raise ValueError("Graph byte budget exceeded before model serialization")
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
         return
     if kind is dict or kind is list or kind is tuple or kind is set or kind is frozenset:
         _visit_plain_container(value, depth, active, budget)
         return
     if isinstance(value, BaseModel):
-        identity = id(value)
-        if identity in active:
-            raise ValueError("Cannot validate a cyclic model graph")
-        active.add(identity)
-        _visit_plain_graph(model_storage(value), depth, active, budget)
-        active.remove(identity)
+        _visit_plain_model(value, depth, active, budget)
         return
     amount = _scalar_size(value, budget.maximum_bytes - budget.bytes)
     budget.bytes += amount
     if budget.bytes > budget.maximum_bytes:
-        raise ValueError("Graph byte budget exceeded before model serialization")
+        raise ValueError(_BYTE_BUDGET_EXCEEDED)
+
+
+def _visit_plain_model(value: BaseModel, depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Traverse complete original model storage under the current ancestor set."""
+    identity = id(value)
+    if identity in active:
+        raise ValueError("Cannot validate a cyclic model graph")
+    active.add(identity)
+    _visit_plain_graph(model_storage(value), depth, active, budget)
+    active.remove(identity)
 
 
 def _visit_plain_container(value: Any, depth: int, active: set[int], budget: _GraphBudget) -> None:
@@ -245,7 +257,7 @@ def _visit_plain_container(value: Any, depth: int, active: set[int], budget: _Gr
     amount = 2 + max(0, len(value) - 1)
     budget.bytes += amount
     if budget.bytes > budget.maximum_bytes:
-        raise ValueError("Graph byte budget exceeded before model serialization")
+        raise ValueError(_BYTE_BUDGET_EXCEEDED)
     if type(value) is dict:  # pylint: disable=unidiomatic-typecheck
         _visit_plain_mapping(value, depth, active, budget)
     else:
@@ -286,7 +298,7 @@ def _visit_plain_mapping(value: dict[Any, Any], depth: int, active: set[int], bu
             raise TypeError("Graph object keys must be built-in strings")
         budget.items += 1
         if budget.items > budget.maximum_items:
-            raise ValueError("Graph item budget exceeded before model validation")
+            raise ValueError(_ITEM_BUDGET_EXCEEDED)
         remaining = budget.maximum_bytes - budget.bytes
         length = len(key) + 2
         amount = (
@@ -296,7 +308,7 @@ def _visit_plain_mapping(value: dict[Any, Any], depth: int, active: set[int], bu
         )
         budget.bytes += amount
         if budget.bytes > budget.maximum_bytes:
-            raise ValueError("Graph byte budget exceeded before model serialization")
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
         _visit_plain_graph(item, depth + 1, active, budget)
 
 

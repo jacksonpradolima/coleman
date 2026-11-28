@@ -103,7 +103,6 @@ def _plain_json_tree(payload: Any, remaining: int = 64) -> bool:  # pylint: disa
 
 
 # Keep each first-failure return before any later value or subclass is inspected.
-# pylint: disable-next=too-many-return-statements
 def _plain_json_object(payload: dict[Any, Any], remaining: int) -> bool:
     """Inspect each exact key and value in their original insertion order.
 
@@ -122,9 +121,9 @@ def _plain_json_object(payload: dict[Any, Any], remaining: int) -> bool:
 
     Notes
     -----
-    Exact leaf and container checks stay in this loop to avoid a separate
-    routing call per value. Scalar checks and each repeated alias still run in
-    insertion order; only nested containers consume the remaining allowance.
+    Exact leaf checks stay in this loop to avoid a routing call per scalar.
+    Nested containers use the shared routing tail with the already read type.
+    Each repeated alias runs in insertion order and consumes its own allowance.
     """
     for key, value in payload.items():
         if type(key) is not str:  # pylint: disable=unidiomatic-typecheck
@@ -133,18 +132,12 @@ def _plain_json_object(payload: dict[Any, Any], remaining: int) -> bool:
         if value_type is str or value is None or value_type is bool:
             continue
         if value_type is int:
-            if int.bit_length(value) > 2048:
-                return False
+            accepted = int.bit_length(value) <= 2048
         elif value_type is float:
-            if not math.isfinite(value):
-                return False
-        elif value_type is dict:
-            if not (remaining > 0 and _plain_json_object(value, remaining - 1)):
-                return False
-        elif value_type is list:
-            if remaining <= 0 or not _plain_json_array(value, remaining - 1):
-                return False
+            accepted = math.isfinite(value)
         else:
+            accepted = _plain_json_nested(value, value_type, remaining)
+        if not accepted:
             return False
     return True
 
@@ -178,20 +171,45 @@ def _plain_json_array(payload: list[Any], remaining: int) -> bool:
         if value_type is str or value is None or value_type is bool:
             continue
         if value_type is int:
-            if int.bit_length(value) > 2048:
-                return False
+            accepted = int.bit_length(value) <= 2048
         elif value_type is float:
-            if not math.isfinite(value):
-                return False
-        elif value_type is dict:
-            if not (remaining > 0 and _plain_json_object(value, remaining - 1)):
-                return False
-        elif value_type is list:
-            if remaining <= 0 or not _plain_json_array(value, remaining - 1):
-                return False
+            accepted = math.isfinite(value)
         else:
+            accepted = _plain_json_nested(value, value_type, remaining)
+        if not accepted:
             return False
     return True
+
+
+def _plain_json_nested(value: Any, value_type: type[Any], remaining: int) -> bool:
+    """Route an already classified nonscalar without reexamining siblings.
+
+    Parameters
+    ----------
+    value : object
+        Original child, whose scalar cases the caller has already handled.
+    value_type : type
+        Its previously observed exact type; subclasses are never normalized.
+    remaining : int
+        Remaining container allowance, with the existing whole-root fallback.
+
+    Returns
+    -------
+    bool
+        The original recursive route for an exact container, otherwise false.
+
+    Notes
+    -----
+    Performs no conversion, caching or scalar inspection. Recursive results
+    retain their original single truth observation in the calling loop.
+    """
+    if value_type is dict:
+        return remaining > 0 and _plain_json_object(value, remaining - 1)
+    if value_type is list:
+        if remaining <= 0:
+            return False
+        return _plain_json_array(value, remaining - 1)
+    return False
 
 
 def _legacy_canonical_json(payload: Any) -> str:

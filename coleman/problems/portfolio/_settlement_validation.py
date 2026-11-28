@@ -30,17 +30,15 @@ def _refusal(value: Execution, gross: Fraction | None, amounts: tuple[Fraction |
 def _refusal_reason(value: Execution) -> str:
     """Check actual quote/schedule eligibility at the original execution cutoff."""
     quotes = value.valuation.prices.quotes
-    return (
-        "missing_price"
-        if any(quote.status in {"unknown", "unavailable"} for quote in quotes)
-        else "stale_price"
-        if any(quote.status == "stale" or quote.event_at != value.valuation.prices.at for quote in quotes)
-        else "missing_fee"
-        if value.fees.status == "unavailable"
-        else "ineligible_fee"
-        if value.fees.declared_at > value.valuation.prices.at
-        else "insufficient_funding"
-    )
+    if any(quote.status in {"unknown", "unavailable"} for quote in quotes):
+        return "missing_price"
+    if any(quote.status == "stale" or quote.event_at != value.valuation.prices.at for quote in quotes):
+        return "stale_price"
+    if value.fees.status == "unavailable":
+        return "missing_fee"
+    if value.fees.declared_at > value.valuation.prices.at:
+        return "ineligible_fee"
+    return "insufficient_funding"
 
 
 def _accepted(value: Execution, assets: tuple) -> None:
