@@ -177,10 +177,17 @@ def _schedule(
         validate_queued_tasks(store, connection, bootstrap_profile)
         active = [job for job in jobs if worker_active(store.root, job.job_id)]
         _reconcile_ownership(store, connection, jobs, active)
-        memory = sum(limits(store.read_plan(connection, job.plan_id, job.owner)).max_memory_bytes for job in active)
+        memory = None
         for job in jobs:
             if job.state != "queued" or len(active) >= store.policy.max_running:
                 continue
+            if memory is None:
+                # Capacity is needed only when admitting a queued owner. Read
+                # every live reservation in this same transaction, including
+                # a cancelled worker that still holds its kernel lock.
+                memory = sum(
+                    limits(store.read_plan(connection, item.plan_id, item.owner)).max_memory_bytes for item in active
+                )
             plan = store.read_plan(connection, job.plan_id, job.owner)
             caps = limits(plan)
             if memory + caps.max_memory_bytes > store.policy.max_active_memory_bytes:
