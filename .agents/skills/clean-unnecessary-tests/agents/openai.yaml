@@ -1,0 +1,4 @@
+interface:
+  display_name: "COLEMAN Test Hygiene"
+  short_description: "Audit redundant tests using behavior and timing evidence"
+  default_prompt: "Use $clean-unnecessary-tests to audit slow COLEMAN tests, review redundant candidates, and safely remove only behaviorally unnecessary cases."

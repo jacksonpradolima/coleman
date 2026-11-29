@@ -1,0 +1,15 @@
+{
+  "artifact_sha256": "bd761d3d5fc8950b77a748434bf6c73e5e1f35d8fae6e82b0180a2b4c4ba93a4",
+  "limits": "Virgin-state wire and original binding evidence only; no runtime compatibility, source authentication, fitted-data or performance claim.",
+  "mapping": [
+    "Keep every original non-observation state field verbatim.",
+    "Remove the empty duplicate observations array.",
+    "Set explicit representation version3.",
+    "Store each of the17 complete sorted original books once and replace each named frontier with its strict zero-based book index.",
+    "Declare empty prices, fees, targets, selections and outcomes catalogs."
+  ],
+  "method": "Independent standard-library structural mapping of the preserved virgin schema1 fixture; no COLEMAN helper, learner or converter was executed.",
+  "schema_version": 1,
+  "source_fixture": "../normalized-state-v2/legacy-virgin-state-v1.json",
+  "source_sha256": "a1d4ec2c68c108769717f641ab30e1151c08f053e0f8260cab8a074aca03800a"
+}

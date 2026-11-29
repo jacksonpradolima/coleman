@@ -6,17 +6,21 @@ import json
 import math
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
+from types import FunctionType
 from typing import Any, ClassVar, Self
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, model_validator
 
+from coleman.core._dispatch import _namespace_snapshot
 from coleman.core.base import CoreContract
 from coleman.core.primitives import canonical_json
 from coleman.core.reading import bounded_json_bytes
 
 HARD_ENVELOPE_BYTES = 64 * 1024**2
 HARD_GRAPH_ITEMS = 2_000_000
+_BYTE_BUDGET_EXCEEDED = "Graph byte budget exceeded before model serialization"
+_ITEM_BUDGET_EXCEEDED = "Graph item budget exceeded before model validation"
 
 
 class _GraphBudget:
@@ -33,17 +37,51 @@ class _GraphBudget:
         """Charge bytes without permitting the current allowance to overflow."""
         self.bytes += amount
         if self.bytes > self.maximum_bytes:
-            raise ValueError("Graph byte budget exceeded before model serialization")
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
 
     def item(self) -> None:
         """Count another occurrence, including references to a shared alias."""
         self.items += 1
         if self.items > self.maximum_items:
-            raise ValueError("Graph item budget exceeded before model validation")
+            raise ValueError(_ITEM_BUDGET_EXCEEDED)
+
+
+_OriginalGraphBudget = _GraphBudget
+_GRAPH_BUDGET_IMPLEMENTATIONS = tuple(
+    (name, _GraphBudget.__dict__.get(name))
+    for name in ("__new__", "__init__", "item", "charge", "__getattribute__", "__setattr__", "__dict__")
+)
+_GRAPH_BUDGET_CODES = tuple(
+    (member, member.__code__) for _name, member in _GRAPH_BUDGET_IMPLEMENTATIONS if isinstance(member, FunctionType)
+)
+
+
+def _plain_budget(budget: _GraphBudget) -> bool:
+    """Select direct counters for the internally constructed stock budget."""
+    return (
+        _GraphBudget is _OriginalGraphBudget
+        and type(budget) is _OriginalGraphBudget  # pylint: disable=unidiomatic-typecheck
+        and all(_OriginalGraphBudget.__dict__.get(name) is original for name, original in _GRAPH_BUDGET_IMPLEMENTATIONS)
+        and all(member.__code__ is code for member, code in _GRAPH_BUDGET_CODES)
+    )
 
 
 def _quoted_size(value: str, remaining: int) -> int:
     """Count exact unescaped-UTF8 JSON string bytes without a large temporary."""
+    # Stock identifier field keys are already inlined by the mapping visitor.
+    # The same printable path handles values without a second identifier scan.
+    # Common field names/digests need no Python loop. The lower bound precedes
+    # scanning, so an oversized input retains the early bounded legacy path.
+    if len(value) + 2 <= remaining and value.isascii() and value.isprintable():
+        size = len(value) + 2 + value.count('"') + value.count("\\")
+        if size > remaining:
+            raise ValueError("Graph byte budget exceeded by a UTF-8/escaped string")
+        return size
+    return _quoted_scan(value, remaining)
+
+
+def _quoted_scan(value: str, remaining: int) -> int:
+    """Measure the original generic path, checking each character's byte charge."""
     size = 2
     for character in value:
         code = ord(character)
@@ -62,6 +100,10 @@ def _quoted_size(value: str, remaining: int) -> int:
         if size > remaining:
             raise ValueError("Graph byte budget exceeded by a UTF-8/escaped string")
     return size
+
+
+_original_quoted_size = _quoted_size
+_original_quoted_code = _quoted_size.__code__
 
 
 def _scalar_size(value: Any, remaining: int) -> int:
@@ -100,6 +142,22 @@ def _number_size(value: bool | int | float, remaining: int) -> int:
 def _visit_graph(value: Any, depth: int, active: set[int], budget: _GraphBudget) -> None:
     """Traverse with an ancestor set so aliases are charged per occurrence."""
     budget.item()
+    kind = type(value)
+    # Exact built-ins cannot be BaseModel subclasses. Dispatching them directly
+    # avoids repeated metaclass checks and temporary sets without skipping any
+    # occurrence, scalar validation or container bound.
+    if kind is str:
+        budget.charge(_quoted_size(value, budget.maximum_bytes - budget.bytes))
+        return
+    if kind is int or kind is float or kind is bool:
+        budget.charge(_number_size(value, budget.maximum_bytes - budget.bytes))
+        return
+    if value is None:
+        budget.charge(4)
+        return
+    if kind is dict or kind is list or kind is tuple or kind is set or kind is frozenset:
+        _visit_container(value, depth, active, budget)
+        return
     if isinstance(value, BaseModel):
         identity = id(value)
         if identity in active:
@@ -108,9 +166,11 @@ def _visit_graph(value: Any, depth: int, active: set[int], budget: _GraphBudget)
         _visit_graph(model_storage(value), depth, active, budget)
         active.remove(identity)
         return
-    if type(value) not in {dict, list, tuple, set, frozenset}:
-        budget.charge(_scalar_size(value, budget.maximum_bytes - budget.bytes))
-        return
+    budget.charge(_scalar_size(value, budget.maximum_bytes - budget.bytes))
+
+
+def _visit_container(value: Any, depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Apply the original bounds to an already selected exact built-in container."""
     if depth >= 64:
         raise ValueError("Graph container depth exceeds 64 before validation")
     identity = id(value)
@@ -134,6 +194,129 @@ def _visit_mapping(value: dict[Any, Any], depth: int, active: set[int], budget: 
         budget.item()
         budget.charge(_quoted_size(key, budget.maximum_bytes - budget.bytes) + 1)
         _visit_graph(item, depth + 1, active, budget)
+
+
+def _visit_plain_graph(value: Any, depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Charge every occurrence directly on a fresh unchanged stock counter.
+
+    Evaluate each scalar helper before updating bytes, retaining error order.
+    Legacy visitor exports keep their original virtual counter dispatch.
+    """
+    budget.items += 1
+    if budget.items > budget.maximum_items:
+        raise ValueError(_ITEM_BUDGET_EXCEEDED)
+    kind = type(value)
+    # Exact built-ins cannot be BaseModel subclasses. Dispatching them directly
+    # avoids repeated metaclass checks and temporary sets without skipping any
+    # occurrence, scalar validation or container bound.
+    if kind is str:
+        amount = _quoted_size(value, budget.maximum_bytes - budget.bytes)
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
+        return
+    if kind is int or kind is float or kind is bool:
+        amount = _number_size(value, budget.maximum_bytes - budget.bytes)
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
+        return
+    if value is None:
+        amount = 4
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
+        return
+    if kind is dict or kind is list or kind is tuple or kind is set or kind is frozenset:
+        _visit_plain_container(value, depth, active, budget)
+        return
+    if isinstance(value, BaseModel):
+        _visit_plain_model(value, depth, active, budget)
+        return
+    amount = _scalar_size(value, budget.maximum_bytes - budget.bytes)
+    budget.bytes += amount
+    if budget.bytes > budget.maximum_bytes:
+        raise ValueError(_BYTE_BUDGET_EXCEEDED)
+
+
+def _visit_plain_model(value: BaseModel, depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Traverse complete original model storage under the current ancestor set."""
+    identity = id(value)
+    if identity in active:
+        raise ValueError("Cannot validate a cyclic model graph")
+    active.add(identity)
+    _visit_plain_graph(model_storage(value), depth, active, budget)
+    active.remove(identity)
+
+
+def _visit_plain_container(value: Any, depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Apply the original bounds to an already selected exact built-in container."""
+    if depth >= 64:
+        raise ValueError("Graph container depth exceeds 64 before validation")
+    identity = id(value)
+    if identity in active:
+        raise ValueError("Cannot validate a cyclic container graph")
+    active.add(identity)
+    amount = 2 + max(0, len(value) - 1)
+    budget.bytes += amount
+    if budget.bytes > budget.maximum_bytes:
+        raise ValueError(_BYTE_BUDGET_EXCEEDED)
+    if type(value) is dict:  # pylint: disable=unidiomatic-typecheck
+        _visit_plain_mapping(value, depth, active, budget)
+    else:
+        for item in value:
+            _visit_plain_graph(item, depth + 1, active, budget)
+    active.remove(identity)
+
+
+def _visit_plain_mapping(value: dict[Any, Any], depth: int, active: set[int], budget: _GraphBudget) -> None:
+    """Charge each exact dictionary key before visiting its complete value.
+
+    Parameters
+    ----------
+    value : dict
+        Actual mapping; each key must be an exact built-in string.
+    depth : int
+        Current container depth, already checked by the container visitor.
+    active : set of int
+        Ancestor identities used to refuse cycles without suppressing aliases.
+    budget : _GraphBudget
+        Fresh unchanged counter, measured in UTF-8 bytes and graph occurrences.
+
+    Raises
+    ------
+    ValueError, TypeError
+        Invalid key, exceeded item/byte allowance or an invalid child graph.
+
+    Notes
+    -----
+    Count the key occurrence before measuring its bytes, then charge its colon
+    before visiting the value. Only the unchanged string helper's sufficient-
+    allowance ASCII-identifier branch is inlined. Every other key retains the
+    actual helper, including its error order and any replacement callback.
+    No key size or traversal result is cached between occurrences.
+    """
+    for key, item in value.items():
+        if type(key) is not str:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("Graph object keys must be built-in strings")
+        budget.items += 1
+        if budget.items > budget.maximum_items:
+            raise ValueError(_ITEM_BUDGET_EXCEEDED)
+        remaining = budget.maximum_bytes - budget.bytes
+        length = len(key) + 2
+        amount = (
+            length + 1
+            if _quoted_size is _original_quoted_size
+            and _quoted_size.__code__ is _original_quoted_code
+            and length <= remaining
+            and key.isascii()
+            and key.isidentifier()
+            else _quoted_size(key, remaining) + 1
+        )
+        budget.bytes += amount
+        if budget.bytes > budget.maximum_bytes:
+            raise ValueError(_BYTE_BUDGET_EXCEEDED)
+        _visit_plain_graph(item, depth + 1, active, budget)
 
 
 def guard_graph(value: Any, *, maximum_bytes: int, maximum_items: int) -> None:
@@ -162,7 +345,11 @@ def guard_graph(value: Any, *, maximum_bytes: int, maximum_items: int) -> None:
     """
     if any(type(limit) is not int or limit <= 0 for limit in (maximum_bytes, maximum_items)):  # pylint: disable=unidiomatic-typecheck
         raise ValueError("Graph limits require strict positive integers")
-    _visit_graph(value, 0, set(), _GraphBudget(maximum_bytes, maximum_items))
+    # Only this freshly constructed unchanged implementation uses direct
+    # counters. Legacy helpers and altered budget methods retain their calls.
+    budget = _GraphBudget(maximum_bytes, maximum_items)
+    visitor = _visit_plain_graph if _plain_budget(budget) else _visit_graph
+    visitor(value, 0, set(), budget)
 
 
 def model_storage(value: BaseModel) -> dict[str, Any]:
@@ -286,3 +473,7 @@ def wire_size(value: Any) -> int:
     """
     payload = value.model_dump(mode="json") if hasattr(value, "model_dump") else value
     return len(canonical_json(payload).encode("utf-8"))
+
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

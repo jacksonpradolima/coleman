@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
+
+from coleman.core._dispatch import _namespace_snapshot
 
 MAXIMUM_DEPTH = 64
 ReaderLabel = Literal["Replay", "State"]
+_STRUCTURAL = re.compile(r'[^"{}\[\]]*+(?:"[^"\\]*+(?:\\.[^"\\]*+)*+\\?"?[^"{}\[\]]*+)*+(.)?', re.DOTALL)
 
 
 def bounded_json_bytes(payload: str | bytes, maximum_bytes: int, *, label: ReaderLabel = "State") -> bytes:
@@ -56,20 +60,26 @@ def bounded_json_bytes(payload: str | bytes, maximum_bytes: int, *, label: Reade
 def _depth(text: str, label: ReaderLabel) -> None:
     """Check lexical containers iteratively, leaving grammar to the JSON reader."""
     depth = 0
-    quoted = escaped = False
     changes = {"[": 1, "{": 1, "]": -1, "}": -1}
-    for character in text:
-        if quoted:
-            if escaped:
-                escaped = False
-            elif character == "\\":
-                escaped = True
-            elif character == '"':
-                quoted = False
-            continue
-        if character == '"':
-            quoted = True
-            continue
-        depth += changes.get(character, 0)
+    # An ordinary run stops at a quote or bracket. Each subsequent quoted span
+    # consumes through its real closing quote or EOF (including a lone escape),
+    # then consumes another ordinary run. The remaining optional character can
+    # therefore only be an outside bracket; None is EOF. Quoted keys do not
+    # create extra Python-loop tokens. DOTALL makes every escaped code point
+    # consume once, including a newline in malformed input. Possessive runs
+    # cannot repartition or retry inside a quoted tail; work stays linear.
+    # Python supports these possessive quantifiers since 3.11:
+    # https://docs.python.org/3.14/library/re.html#regular-expression-syntax
+    # This is lexical depth only: the actual JSON reader still rejects grammar,
+    # including invalid escapes, literal newlines and unterminated strings.
+    for token in _STRUCTURAL.finditer(text):
+        character = token[1]
+        if character is None:
+            break
+        depth += changes[character]
         if not 0 <= depth <= MAXIMUM_DEPTH:
             raise ValueError(f"{label} JSON container depth is invalid or exceeds 64")
+
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

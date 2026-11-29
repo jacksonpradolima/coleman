@@ -22,6 +22,7 @@ from coleman.state.local import LocalStateStore
 from coleman.state.storage_contracts import AcknowledgedHead, CommitIntent, CommitKind, CommitRequest, StorageLimits
 
 PROCESS_OBSERVATION_SECONDS = 600
+SHARED_REFERENCE_KEY = "shared_reference"
 
 
 def load_example():
@@ -126,7 +127,7 @@ def restore(layout, values, live):
 
 def _identity(layout):
     return {
-        "profile": "actual-shipped32-complete-recovery-v1",
+        "profile": "actual-shipped32-shared-reference-recovery-v2",
         "definition": layout.definition.fingerprint,
         "compatibility": layout.compatibility().fingerprint,
         "driver_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -167,6 +168,51 @@ def _previous(root, order, phase, identity):
     return result
 
 
+def _shared_reference(root, identity):
+    """Read the one real isolated reference with its original provenance."""
+    result = _previous(root, "isolated", "reference", identity)
+    name = "isolated-reference.json"
+    return result, {
+        "name": name,
+        "file_sha256": hashlib.sha256((root / name).read_bytes()).hexdigest(),
+        "identity": identity,
+        "order": "isolated",
+        "phase": "reference",
+        "actual_runs": 1,
+    }
+
+
+def _require_full_roots(layout, owners):
+    """Check all173 distinct actual roots, not only aggregate counters."""
+    observed = inventory(layout, owners)
+    DeclaredRootGuard(layout.ownership).check(observed)
+    if len(observed.roots) != 173 or len({id(item.root) for item in observed.roots}) != 173:
+        raise AssertionError("The actual full collection must retain173 distinct declared roots")
+
+
+def _require_completed_profiles(layout, owners):
+    """Check every actual controlled child's complete release and origin joins."""
+    example = load_example()
+    _require_full_roots(layout, owners)
+    for owner in owners[:-1]:
+        if isinstance(owner.method, example.ControlledHedge):
+            payload = owner.method.export_state().payload
+            recipe = next(item for item in layout.ownership.recipes if item.child == owner.specification.identity)
+            if recipe.controls != owner.method.config.binding:
+                raise AssertionError("The controlled recipe must retain its actual declared controls")
+            if payload.release_count < 2 or len(payload.periods) != 1:
+                raise AssertionError("Every controlled child requires two releases in one exact period")
+            if payload.exact_path is None or payload.exact_path.through_origin != payload.origin.binding:
+                raise AssertionError("Every controlled child requires its complete original exact path")
+
+
+def _source_integrity(source, original):
+    """Refuse changed collection source before publishing a phase receipt."""
+    if source.read_bytes() != original:
+        raise AssertionError("The actual collection source changed during its qualification phase")
+    return {"name": source.name, "sha256": hashlib.sha256(original).hexdigest(), "unchanged": True}
+
+
 def _bootstrap(layout, values):
     owners = tuple(binding.new_owner() for binding in layout.bindings)
     guard = DeclaredRootGuard(layout.ownership)
@@ -182,20 +228,26 @@ def _bootstrap(layout, values):
 def _reference_phase(layout, root, order):
     example = load_example()
     owners, initial = example.pending_values(layout, isolated=True)
-    DeclaredRootGuard(layout.ownership).check(inventory(layout, owners))
+    _require_full_roots(layout, owners)
     before = example.summary(layout, owners)
     _require_full_counts(before, pending=True)
     initial_file = _write_values(root / f"{order}-reference-initial.json", initial)
     example.complete_pending(layout, owners)
+    _require_completed_profiles(layout, owners)
     after = example.summary(layout, owners)
     _require_full_counts(after, pending=False)
     final_file = _write_values(root / f"{order}-reference-final.json", states(layout, owners))
-    return {"before": before, "after": after, "initial": initial_file, "final": final_file}
+    return {
+        "before": before,
+        "after": after,
+        "initial": initial_file,
+        "final": final_file,
+    }
 
 
 def _interleaved_phase(layout, root, order, identity):
     example = load_example()
-    reference = _previous(root, order, "reference", identity)
+    reference, provenance = _shared_reference(root, identity)
     initial = _read_values(layout, root, reference["initial"])
     selected = tuple(spec.child for spec in layout.specifications)
     selected = tuple(reversed(selected)) if order == "reverse" else selected
@@ -203,11 +255,17 @@ def _interleaved_phase(layout, root, order, identity):
     DeclaredRootGuard(layout.ownership).check(inventory(layout, owners))
     if state_wires(values) != state_wires(initial):
         raise AssertionError("The actual interleaved32 prefix differs from its complete isolated reference")
-    return {"initial": _write_values(root / f"{order}-interleaved-initial.json", values)}
+    return {
+        "initial": _write_values(root / f"{order}-interleaved-initial.json", values),
+        SHARED_REFERENCE_KEY: provenance,
+    }
 
 
 def _restored_phase(layout, root, order, identity):
     previous = _previous(root, order, "interleaved", identity)
+    _reference, provenance = _shared_reference(root, identity)
+    if previous[SHARED_REFERENCE_KEY] != provenance:
+        raise AssertionError("The interleaved phase must retain its actual shared reference")
     values = _read_values(layout, root, previous["initial"])
     live = _bootstrap(layout, values)
     first = restore(layout, values, live)
@@ -219,17 +277,21 @@ def _restored_phase(layout, root, order, identity):
         "initial": _write_values(root / f"{order}-restored-initial.json", states(layout, second)),
         "repeated_complete_restores": 2,
         "actual_live_root_checks": True,
+        SHARED_REFERENCE_KEY: provenance,
     }
 
 
 def _completed_phase(layout, root, order, identity):
     example = load_example()
-    reference = _previous(root, order, "reference", identity)
+    reference, provenance = _shared_reference(root, identity)
     restored = _previous(root, order, "restored", identity)
+    if restored[SHARED_REFERENCE_KEY] != provenance:
+        raise AssertionError("The restored phase must retain its actual shared reference")
     original = _read_values(layout, root, restored["initial"])
     expected = _read_values(layout, root, reference["final"])
     owners = _bootstrap(layout, original)
     example.complete_pending(layout, owners)
+    _require_completed_profiles(layout, owners)
     after = example.summary(layout, owners)
     _require_full_counts(after, pending=False)
     values = states(layout, owners)
@@ -241,13 +303,24 @@ def _completed_phase(layout, root, order, identity):
     DeclaredRootGuard(layout.ownership).check(inventory(layout, owners))
     if state_wires(states(layout, owners)[1:]) != other_before:
         raise AssertionError("Explicit restore of one complete child changed another child or registry")
-    return {"after": after, "final": final_file, "other_children_reset_unchanged": True}
+    return {
+        "after": after,
+        "final": final_file,
+        "other_children_reset_unchanged": True,
+        SHARED_REFERENCE_KEY: provenance,
+    }
 
 
 def direct(root: Path, order: str, phase: str):
-    if order not in {"forward", "reverse"}:
+    if phase == "reference":
+        if order != "isolated":
+            raise ValueError("Direct32 reference must use its explicit isolated order")
+    elif order not in {"forward", "reverse"}:
         raise ValueError("Direct32 order must be forward or reverse")
-    layout = load_example().collection_layout()
+    example = load_example()
+    source = Path(example.__file__)
+    original_source = source.read_bytes()
+    layout = example.collection_layout()
     identity = _identity(layout)
     result: dict[str, Any]
     if phase == "reference":
@@ -260,7 +333,12 @@ def direct(root: Path, order: str, phase: str):
         result = _completed_phase(layout, root, order, identity)
     else:
         raise ValueError("Unknown explicit direct32 qualification phase")
-    result.update(identity=identity, order=order, phase=phase)
+    result.update(
+        identity=identity,
+        order=order,
+        phase=phase,
+        source_integrity=_source_integrity(source, original_source),
+    )
     atomic_json(root / f"{order}-{phase}.json", result)
     return result
 

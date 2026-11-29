@@ -15,12 +15,12 @@ from pydantic import Field, model_validator
 
 from coleman.application.baseline_lock import BaselineBusyError, baseline_lock
 from coleman.application.execution_bootstrap import acknowledge_profile, profile_observed, validate_queued_tasks
-from coleman.application.execution_views import changed, limits
+from coleman.application.execution_views import Job, changed, limits
 from coleman.application.workflow_ownership import worker_active
 from coleman.application.workflow_store import WorkflowStore, _sqlite_contended
 from coleman.tasks.contracts import TaskJobRecord, TaskLimits
 from coleman.tasks.identity import HostBootstrapProfile
-from coleman.workflows.contracts import WorkflowContract, WorkflowError
+from coleman.workflows.contracts import WorkflowContract, WorkflowError, WorkflowLimits
 
 _ACK_WAIT_SECONDS = 10.0
 _MAX_GENERATION = 2**63 - 1
@@ -99,7 +99,8 @@ def _spawn(
     if bootstrap_profile is not None:
         arguments[1:1] = ["-I", "-B"]
         arguments.extend(["--bootstrap-profile", HostBootstrapProfile.model_validate(bootstrap_profile).to_json()])
-    subprocess.Popen(
+    # A Popen context waits on exit; this coordinator must detach its owner.
+    subprocess.Popen(  # pylint: disable=consider-using-with
         arguments,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -177,28 +178,26 @@ def _schedule(
         validate_queued_tasks(store, connection, bootstrap_profile)
         active = [job for job in jobs if worker_active(store.root, job.job_id)]
         _reconcile_ownership(store, connection, jobs, active)
-        memory = sum(limits(store.read_plan(connection, job.plan_id, job.owner)).max_memory_bytes for job in active)
+        memory = None
         for job in jobs:
             if job.state != "queued" or len(active) >= store.policy.max_running:
                 continue
+            if memory is None:
+                # Capacity is needed only when admitting a queued owner. Read
+                # every live reservation in this same transaction, including
+                # a cancelled worker that still holds its kernel lock.
+                memory = sum(
+                    limits(store.read_plan(connection, item.plan_id, item.owner)).max_memory_bytes for item in active
+                )
             plan = store.read_plan(connection, job.plan_id, job.owner)
             caps = limits(plan)
             if memory + caps.max_memory_bytes > store.policy.max_active_memory_bytes:
                 continue
             try:
                 with baseline_lock(store.root / "locks" / f"{job.job_id}.lock", handoff=True) as worker_descriptor:
-                    maximum = caps.max_invocations if isinstance(caps, TaskLimits) else caps.max_attempts
-                    if job.invocations >= maximum:
-                        store.save_record(
-                            connection,
-                            changed(job, state="failed", error="invocation_limit"),
-                        )
+                    updated = _admit_owned_worker(store, connection, job, caps, (worker_descriptor, bootstrap_profile))
+                    if updated is None:
                         continue
-                    updated = changed(job, state="running", invocations=job.invocations + 1, error=None)
-                    store.save_record(connection, updated)
-                    # A queued child snapshot synchronizes with this commit before
-                    # deciding to run; inherited ownership is already continuous.
-                    _spawn_owned_worker(store.root, worker_descriptor, job.job_id, bootstrap_profile)
                     active.append(updated)
                     memory += caps.max_memory_bytes
             except BaselineBusyError:
@@ -216,6 +215,50 @@ def _schedule(
             # admission cannot observe a retiring owner and strand queued work.
             os.close(supervisor_descriptor)
         return pending
+
+
+def _admit_owned_worker(
+    store: WorkflowStore,
+    connection: sqlite3.Connection,
+    job: Job,
+    caps: WorkflowLimits | TaskLimits,
+    ownership: tuple[int, HostBootstrapProfile | None],
+) -> Job | None:
+    """Save and spawn under the caller's unchanged transaction and handoff lock.
+
+    Parameters
+    ----------
+    store : WorkflowStore
+        Actual workspace and retained job metadata.
+    connection : sqlite3.Connection
+        The scheduler's currently open transaction.
+    job : JobRecord or TaskJobRecord
+        Original queued record whose ownership lock is already held.
+    caps : WorkflowLimits or TaskLimits
+        Its already read invocation and memory limits; no plan is read again.
+    ownership : tuple of (int, HostBootstrapProfile or None)
+        Existing inherited descriptor and original explicit startup approval.
+
+    Returns
+    -------
+    JobRecord or TaskJobRecord or None
+        Saved running record after spawn, or None after the original invocation
+        refusal. The caller appends and charges memory before releasing its lock.
+
+    Notes
+    -----
+    A queued child synchronizes with this transaction before deciding to run.
+    Spawn/storage errors propagate under the original rollback boundary.
+    """
+    maximum = caps.max_invocations if isinstance(caps, TaskLimits) else caps.max_attempts
+    if job.invocations >= maximum:
+        store.save_record(connection, changed(job, state="failed", error="invocation_limit"))
+        return None
+    updated = changed(job, state="running", invocations=job.invocations + 1, error=None)
+    store.save_record(connection, updated)
+    descriptor, profile = ownership
+    _spawn_owned_worker(store.root, descriptor, job.job_id, profile)
+    return updated
 
 
 def _spawn_owned_worker(
@@ -306,20 +349,22 @@ def _work(root: Path, job_id: str, bootstrap_profile: HostBootstrapProfile | Non
     with closing(store.connect()) as connection:
         task = next(job for job in store.records(connection) if job.job_id == job_id)
     if isinstance(task, TaskJobRecord):
-        from coleman.application.execution_driver import run_job as run_task
+        # Keep family implementations lazy at this fixed execution boundary.
+        from coleman.application.execution_driver import run_job as run_task  # pylint: disable=import-outside-toplevel
 
         run_task(root, job_id, bootstrap_profile=bootstrap_profile)
     else:
-        from coleman.application.workflow_worker import run_job
+        from coleman.application.workflow_worker import run_job  # pylint: disable=import-outside-toplevel
 
         run_job(root, job_id)
 
 
 def _verify_inherited_lock(path: Path, descriptor: int) -> None:
     """Verify the actual retained inode and exclusive inherited ownership, without a PID assumption."""
-    import fcntl
+    # POSIX ownership is qualified only when entering this worker boundary.
+    import fcntl  # pylint: disable=import-outside-toplevel
 
-    from coleman.corpus.materialization import validate_source_storage
+    from coleman.corpus.materialization import validate_source_storage  # pylint: disable=import-outside-toplevel
 
     validate_source_storage(path)
     inherited, current = os.fstat(descriptor), path.stat()

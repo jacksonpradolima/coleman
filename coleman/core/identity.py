@@ -1,5 +1,6 @@
 """Versioned local references and canonical bounded identity declarations."""
 
+from coleman.core._dispatch import _namespace_snapshot
 from coleman.core.base import CoreImmutable
 from coleman.core.primitives import MAX_MEMBERS, Identifier
 
@@ -56,3 +57,6 @@ def ordered_references(values: tuple[Reference, ...]) -> tuple[Reference, ...]:
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate reference ID or conflicting semantic version")
     return tuple(sorted(checked, key=lambda value: value.id))
+
+
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

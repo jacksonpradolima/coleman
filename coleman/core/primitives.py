@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import json.decoder as json_decoder
+import json.encoder as json_encoder
 import math
 from decimal import Decimal
 from typing import Annotated, Any
 
 from pydantic import Field
+
+from coleman.core._dispatch import _namespace_snapshot
 
 MAX_MEMBERS = 4096
 MAX_DIMENSIONS = 64
@@ -58,7 +62,7 @@ def canonical_json(payload: Any) -> str:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
-def _plain_json_tree(payload: Any, remaining: int = 64) -> bool:
+def _plain_json_tree(payload: Any, remaining: int = 64) -> bool:  # pylint: disable=too-many-return-statements
     """Select hook-free built-ins without rejecting or normalizing other input.
 
     Parameters
@@ -82,19 +86,27 @@ def _plain_json_tree(payload: Any, remaining: int = 64) -> bool:
     hooks during this preflight. A false result sends the entire original root
     to the legacy routine, preserving its error order and subtype callbacks.
     The routing budget avoids traversing deep/cyclic inputs before that routine.
+    Scalars are checked before container introspection. Arrays are scanned in
+    their original order without a generator or copied sibling collection;
+    recursive storage is O(depth), and every alias occurrence is checked anew.
     """
     payload_type = type(payload)
+    if payload_type is str or payload is None or payload_type is bool:
+        return True
+    if payload_type is int:
+        return int.bit_length(payload) <= 2048
+    if payload_type is float:
+        return math.isfinite(payload)
     if payload_type is dict:
         return remaining > 0 and _plain_json_object(payload, remaining - 1)
     if payload_type is list:
-        return remaining > 0 and all(_plain_json_tree(value, remaining - 1) for value in payload)
-    if payload_type is float:
-        return math.isfinite(payload)
-    if payload_type is int:
-        return int.bit_length(payload) <= 2048
-    return payload is None or payload_type is str or payload_type is bool
+        if remaining <= 0:
+            return False
+        return _plain_json_array(payload, remaining - 1)
+    return False
 
 
+# Keep each first-failure return before any later value or subclass is inspected.
 def _plain_json_object(payload: dict[Any, Any], remaining: int) -> bool:
     """Inspect each exact key and value in their original insertion order.
 
@@ -110,12 +122,98 @@ def _plain_json_object(payload: dict[Any, Any], remaining: int) -> bool:
     bool
         False at the first nonplain key/value so original encoding can decide
         which error or subtype hook precedes later siblings.
+
+    Notes
+    -----
+    Exact leaf checks stay in this loop to avoid a routing call per scalar.
+    Nested containers use the shared routing tail with the already read type.
+    Each repeated alias runs in insertion order and consumes its own allowance.
     """
     for key, value in payload.items():
-        key_type = type(key)
-        if key_type is not str or not _plain_json_tree(value, remaining):
+        if type(key) is not str:  # pylint: disable=unidiomatic-typecheck
+            return False
+        value_type = type(value)
+        if value_type is str or value is None or value_type is bool:
+            continue
+        if value_type is int:
+            accepted = int.bit_length(value) <= 2048
+        elif value_type is float:
+            accepted = math.isfinite(value)
+        else:
+            accepted = _plain_json_nested(value, value_type, remaining)
+        if not accepted:
             return False
     return True
+
+
+def _plain_json_array(payload: list[Any], remaining: int) -> bool:
+    """Inspect exact array elements without per-scalar recursion or copies.
+
+    Parameters
+    ----------
+    payload : list
+        Already selected exact built-in array, never a subclass or iterator.
+    remaining : int
+        Container allowance for each child. Scalar leaves consume no depth;
+        exhaustion selects whole-root legacy encoding rather than rejection.
+
+    Returns
+    -------
+    bool
+        Whether all occurrences are plain finite JSON under the routing budget.
+        A false result leaves the original encoder's errors/hooks authoritative.
+
+    Notes
+    -----
+    Checks retain original array order, the 2048-bit integer fallback and every
+    alias occurrence. Only containers recurse, so storage is O(depth). The
+    matching object loop deliberately inlines the same cheap checks; no value
+    is coerced, cached or materialized into a second sibling collection.
+    """
+    for value in payload:
+        value_type = type(value)
+        if value_type is str or value is None or value_type is bool:
+            continue
+        if value_type is int:
+            accepted = int.bit_length(value) <= 2048
+        elif value_type is float:
+            accepted = math.isfinite(value)
+        else:
+            accepted = _plain_json_nested(value, value_type, remaining)
+        if not accepted:
+            return False
+    return True
+
+
+def _plain_json_nested(value: Any, value_type: type[Any], remaining: int) -> bool:
+    """Route an already classified nonscalar without reexamining siblings.
+
+    Parameters
+    ----------
+    value : object
+        Original child, whose scalar cases the caller has already handled.
+    value_type : type
+        Its previously observed exact type; subclasses are never normalized.
+    remaining : int
+        Remaining container allowance, with the existing whole-root fallback.
+
+    Returns
+    -------
+    bool
+        The original recursive route for an exact container, otherwise false.
+
+    Notes
+    -----
+    Performs no conversion, caching or scalar inspection. Recursive results
+    retain their original single truth observation in the calling loop.
+    """
+    if value_type is dict:
+        return remaining > 0 and _plain_json_object(value, remaining - 1)
+    if value_type is list:
+        if remaining <= 0:
+            return False
+        return _plain_json_array(value, remaining - 1)
+    return False
 
 
 def _legacy_canonical_json(payload: Any) -> str:
@@ -224,3 +322,10 @@ def fingerprint(payload: Any) -> str:
     its producer, license, temporal availability or scientific eligibility.
     """
     return "sha256:" + hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+# Standard-library dispatch is assumed stock at first COLEMAN import.
+_JSON_LIBRARY_DISPATCHES = tuple(_namespace_snapshot(vars(module)) for module in (json, json_encoder, json_decoder))
+
+# Owning-module metadata precedes downstream consumer customization.
+_ORIGINAL_DISPATCH = _namespace_snapshot(globals())

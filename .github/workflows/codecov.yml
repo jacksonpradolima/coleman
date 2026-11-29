@@ -53,6 +53,7 @@ jobs:
           qualify_sqlite()
           PY
       - name: Run tests
+        id: primary_tests
         # Keep installed-package modules together. Collect partial coverage here;
         # the serial completion below enforces the unchanged combined 95% gate.
         run: |
@@ -93,6 +94,25 @@ jobs:
           disable_search: true
           flags: unittests
           name: codecov-coverage-report
+      - name: Observe installed timeouts after a failed primary run
+        id: timeout_diagnostic
+        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
+        timeout-minutes: 20
+        # Separate evidence only. The primary failure, original four workers,
+        # two serial modules, deadlines and complete-coverage gate stay intact.
+        run: .venv/bin/python tests/portfolio_integration/ci_timeout_diagnostic.py
+      - name: Preserve supplemental failure observations
+        if: ${{ always() && steps.timeout_diagnostic.outcome != 'skipped' && steps.timeout_diagnostic.outcome != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installed-timeout-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event_name }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/coleman-timeout-diagnostic/environment.json
+            ${{ runner.temp }}/coleman-timeout-diagnostic/outcome.json
+            ${{ runner.temp }}/coleman-timeout-diagnostic/pytest.log
+            ${{ runner.temp }}/coleman-timeout-diagnostic/tests.xml
+            ${{ runner.temp }}/coleman-timeout-diagnostic/coverage.xml
       - name: Report and upload test results to Codecov
         if: ${{ !cancelled() }}
         continue-on-error: true
