@@ -158,10 +158,12 @@ def test_after_commit_excluded_field_mutation_cannot_escape_in_returned_prepared
     assert actual.component(case.bindings[0].codec).hidden == 5
 
 
-def test_after_commit_selected_reader_alias_mutation_cannot_be_returned_as_admitted(state_example, tmp_path):
+def test_after_commit_selected_reader_alias_mutation_cannot_be_returned_as_admitted(
+    state_example, tmp_path, monkeypatch
+):
     case = _case(state_example, tmp_path / "decoded")
     decoded = []
-    _Probe.read_hook = decoded.append
+    monkeypatch.setattr(_Probe, "read_hook", decoded.append)
 
     def mutate(phase, _component):
         if phase == "after_commit":
@@ -174,7 +176,7 @@ def test_after_commit_selected_reader_alias_mutation_cannot_be_returned_as_admit
     with pytest.raises(ValueError, match="changed|state|signature|admission"):
         case.store.commit_transition_and_load(request, case.bindings, transition, compatibility=case.compatibility)
     case.store.hook = None
-    _Probe.read_hook = None
+    monkeypatch.setattr(_Probe, "read_hook", None)
     assert case.store.read_head().generation == 1
     actual = case.store.load(case.bindings, compatibility=case.compatibility)
     assert all(item.value.hidden == 5 for item in actual.values)
@@ -242,7 +244,7 @@ def _post_ack_frontier_mutation_case(state_example, tmp_path, monkeypatch, *, ch
                 if change_reader:
                     changed.setattr(case.state_type, "from_json", classmethod(changed_reader))
 
-        _Probe.frontier_hook = inspect
+        changed.setattr(_Probe, "frontier_hook", inspect)
         case.store.hook = mark
         with pytest.raises(ValueError, match="changed|state|signature|admission"):
             case.store.commit_transition_and_load(request, case.bindings, transition, compatibility=case.compatibility)
@@ -251,7 +253,6 @@ def _post_ack_frontier_mutation_case(state_example, tmp_path, monkeypatch, *, ch
         assert reader_calls
     assert calls == ["actual-transition"]
     case.store.hook = None
-    _Probe.frontier_hook = None
     assert case.store.read_head().generation == 1
     receipt, prepared = case.store.commit_transition_and_load(
         request, case.bindings, transition, compatibility=case.compatibility
@@ -299,7 +300,7 @@ def test_fallback_inspector_cannot_change_selected_reader_after_its_valid_decode
                 inspected.append(state.key)
                 changed.setattr(case.state_type, "from_json", classmethod(refusing_reader))
 
-        _Probe.frontier_hook = inspect
+        changed.setattr(_Probe, "frontier_hook", inspect)
         case.store.hook = mark
         with pytest.raises(ValueError, match="Selected reader changed during fresh acknowledged acquisition"):
             case.store.commit_transition_and_load(request, case.bindings, transition, compatibility=case.compatibility)
@@ -307,7 +308,6 @@ def test_fallback_inspector_cannot_change_selected_reader_after_its_valid_decode
     assert inspected
     assert calls == ["actual-transition"]
     case.store.hook = None
-    _Probe.frontier_hook = None
     with closing(sqlite3.connect(case.store.root / "acknowledgements.sqlite3")) as database:
         row = database.execute("SELECT head FROM state WHERE singleton=1").fetchone()
     assert row is not None

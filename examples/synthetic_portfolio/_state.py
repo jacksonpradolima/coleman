@@ -43,6 +43,7 @@ PortfolioBinding = (
     ComponentBinding[PortfolioCheckpointV2, PortfolioOwner]
     | ComponentBinding[PortfolioCheckpointV3, CatalogPortfolioOwner]
 )
+_CURRENT_ACK_REQUIRED = "Synthetic Portfolio progress requires the actual current matching ACK"
 
 
 def read_text(path: Path, maximum_bytes: int) -> str:
@@ -638,7 +639,7 @@ class Layout:
         prepared = store.load((self.binding,), compatibility=self.context.preparation.compatibility)
         current = self._checkpoint_from_prepared(prepared)
         if prepared.manifest.fingerprint != receipt.current_head.manifest_fingerprint:
-            raise ValueError("Synthetic Portfolio progress requires the actual current matching ACK")
+            raise ValueError(_CURRENT_ACK_REQUIRED)
         progress = self._progress_from_checkpoint(store, request, receipt, current)
         return _AcknowledgedState(current, prepared.manifest, progress)
 
@@ -672,7 +673,7 @@ class Layout:
         """
         head = store.read_head()
         if head is None or head != receipt.current_head:
-            raise ValueError("Synthetic Portfolio progress requires the actual current matching ACK")
+            raise ValueError(_CURRENT_ACK_REQUIRED)
         frontier = TaskFrontier(
             profile=frontier_definition(),
             coordinate=self.trajectory.reference,
@@ -823,7 +824,6 @@ class Layout:
         a real retained receipt with matching fresh head and manifest. A newer
         head follows the original full completion read/refusal path. No caller
         supplies a snapshot or validation token, and later calls remain fresh.
-
         The transition, callback and retained lookup are not atomic together.
         An error after acceptance leaves its actual ACK and any callback effects
         intact. Reconcile the original command after an uncertain response;
@@ -910,7 +910,7 @@ class Layout:
         )
         current = self._checkpoint_from_prepared(prepared)
         if prepared.manifest.fingerprint != receipt.current_head.manifest_fingerprint:
-            raise ValueError("Synthetic Portfolio progress requires the actual current matching ACK")
+            raise ValueError(_CURRENT_ACK_REQUIRED)
         progress = self._progress_from_checkpoint(store, request, receipt, current)
         return _AcknowledgedState(current, prepared.manifest, progress)
 
