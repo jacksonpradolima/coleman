@@ -129,6 +129,7 @@ flowchart TD
     Causal --> Blobs[Publish immutable component blobs and manifest]
     Blobs --> Commit[SQLite COMMIT acknowledges the whole collection]
     Commit --> Receipt[Return accepted head and current head]
+    Receipt --> Acquisition[Optionally return this operation's complete current state]
     Crash[Process interruption] --> Head
     Blobs -. Without COMMIT .-> Orphan[Unacknowledged orphan bytes]
 ```
@@ -237,6 +238,25 @@ Expected output:
 The identical retry performs no second decision, update or domain charge.
 `load` returns validated immutable values without activating live owners; the
 next transition restores fresh owners from that acknowledged collection.
+
+When the caller needs the accepted state immediately, use
+`receipt, loaded = store.commit_transition_and_load(request, bindings, apply_one,
+compatibility=compatibility)`. This operation runs the same transition and
+durable acknowledgement. It returns the complete current collection after
+checking the actual persisted manifest and component bytes. A new stock
+publication can reuse its own complete codec admission within this operation;
+retained commands and customized admission use a fresh complete read. No
+previously supplied snapshot or validation flag is accepted. A later independent
+`load` always reads again.
+
+The returned receipt distinguishes the command's accepted head from the current
+head. On a retained retry, these may differ: the returned collection describes
+the **current** head, never a rewind to the earlier accepted state. The operation
+performs no second transition or mathematical update. An exception after COMMIT
+can still leave acknowledged effects; reconcile the original command before
+trying new work. Returning a snapshot does not reserve the head against a later
+writer or certify an external effect.
+
 The example explicitly creates its origin snapshots before persistence. Already
 running consumers instead supply their actual complete snapshots, including
 pending work. The store's pre-callback checks apply to callbacks it invokes,

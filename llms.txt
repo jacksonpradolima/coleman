@@ -2351,6 +2351,7 @@ requires an actual concrete generation 2 continuation and known host type.
 | `initialize` | Validate complete supplied states, stage/verify them and acknowledge generation 0 |
 | `load` | Validate/decode the actual acknowledged collection under ownership; return prepared data |
 | `commit_transition` | Validate actual compatibility/intent/predecessor, stage fresh owners, call once and acknowledge one complete successor |
+| `commit_transition_and_load` | Perform that commit and return its receipt with the complete current selected state after fresh persisted-integrity checks; refuse a concurrent head change |
 | `migrate` | Apply one explicit known data mapping and publish a complete compatible target collection |
 | `cleanup` | Retire bounded receipts and remove provably unreachable bytes without advancing child floors |
 
@@ -21732,6 +21733,7 @@ flowchart TD
     Causal --> Blobs[Publish immutable component blobs and manifest]
     Blobs --> Commit[SQLite COMMIT acknowledges the whole collection]
     Commit --> Receipt[Return accepted head and current head]
+    Receipt --> Acquisition[Optionally return this operation's complete current state]
     Crash[Process interruption] --> Head
     Blobs -. Without COMMIT .-> Orphan[Unacknowledged orphan bytes]
 ```
@@ -21840,6 +21842,25 @@ Expected output:
 The identical retry performs no second decision, update or domain charge.
 `load` returns validated immutable values without activating live owners; the
 next transition restores fresh owners from that acknowledged collection.
+
+When the caller needs the accepted state immediately, use
+`receipt, loaded = store.commit_transition_and_load(request, bindings, apply_one,
+compatibility=compatibility)`. This operation runs the same transition and
+durable acknowledgement. It returns the complete current collection after
+checking the actual persisted manifest and component bytes. A new stock
+publication can reuse its own complete codec admission within this operation;
+retained commands and customized admission use a fresh complete read. No
+previously supplied snapshot or validation flag is accepted. A later independent
+`load` always reads again.
+
+The returned receipt distinguishes the command's accepted head from the current
+head. On a retained retry, these may differ: the returned collection describes
+the **current** head, never a rewind to the earlier accepted state. The operation
+performs no second transition or mathematical update. An exception after COMMIT
+can still leave acknowledged effects; reconcile the original command before
+trying new work. Returning a snapshot does not reserve the head against a later
+writer or certify an external effect.
+
 The example explicitly creates its origin snapshots before persistence. Already
 running consumers instead supply their actual complete snapshots, including
 pending work. The store's pre-callback checks apply to callbacks it invokes,
@@ -22828,6 +22849,16 @@ cadence block; an interruption before an ACK cannot advertise that stage as
 committed. Completion requires the exact terminal current ACK. Periods are
 logical work units; publication generations and stochastic observations are
 different quantities. This deterministic example owns no RNG.
+
+For the current catalog checkpoint and stock local store, the adapter uses
+`commit_transition_and_load`: the store returns its own complete selected state
+alongside the real commit receipt after checking persisted artifact integrity.
+This avoids decoding the same just-published state again in a separate load.
+The complete selected readers still run during codec admission; post-publication
+field checks and a fresh matching head are required. Retained retries use fresh
+state, and an advancement between commit and acquisition refuses rather than
+returning an outdated snapshot. The explicit legacy checkpoint profile and
+custom store adapters retain their original separate commit/read sequence.
 
 Callers needing both an opened store and its checked state can use
 `Layout.open_with_checkpoint()`. `Layout.reconcile_with_checkpoint(store)` pairs

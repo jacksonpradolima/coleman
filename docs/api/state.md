@@ -43,6 +43,7 @@ requires an actual concrete generation 2 continuation and known host type.
 | `initialize` | Validate complete supplied states, stage/verify them and acknowledge generation 0 |
 | `load` | Validate/decode the actual acknowledged collection under ownership; return prepared data |
 | `commit_transition` | Validate actual compatibility/intent/predecessor, stage fresh owners, call once and acknowledge one complete successor |
+| `commit_transition_and_load` | Perform that commit and return its receipt with the complete current selected state after fresh persisted-integrity checks; refuse a concurrent head change |
 | `migrate` | Apply one explicit known data mapping and publish a complete compatible target collection |
 | `cleanup` | Retire bounded receipts and remove provably unreachable bytes without advancing child floors |
 

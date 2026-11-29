@@ -450,13 +450,14 @@ class Layout:
         return self._checkpoint_from_prepared(prepared)
 
     def _checkpoint_from_prepared(self, prepared: PreparedCollection) -> PortfolioCheckpoint:
-        """Check every host binding on a complete, same-operation store load.
+        """Check every host binding on a complete same-operation acquisition.
 
         Parameters
         ----------
         prepared : PreparedCollection
-            Complete selected-codec result of the actual local store's load;
-            never metadata alone or an unchecked application assembly.
+            Complete selected-codec result of the actual local store's load or
+            combined commit/acquisition; never metadata alone or unchecked
+            application assembly.
 
         Returns
         -------
@@ -470,10 +471,8 @@ class Layout:
 
         Notes
         -----
-        The caller must obtain this value through the full store reader in the
-        current operation. Nothing is retained between calls or accepted as an
-        acknowledgement here; progress still requires the actual SQL receipt
-        and a fresh matching head observation.
+        Obtain the store's complete selected admission in this operation. Progress
+        still requires the actual SQL receipt and fresh head; a snapshot supplies no ACK.
         """
         if prepared.manifest.definition.to_json() != self.definition.to_json():
             raise ValueError("Synthetic Portfolio store has a different complete collection definition")
@@ -854,7 +853,7 @@ class Layout:
         return accepted, self._completed_evidence(store)[0]
 
     def _advance_acquisition(self, store: LocalStateStore, guard: Callable[[], None]) -> _AcknowledgedState:
-        """Keep the actual post-ACK selected acquisition inside this operation."""
+        """Join one real commit's complete acquisition to its fresh current ACK."""
         selected = self.binding
         head = store.read_head()
         if head is None or head.definition_fingerprint != self.definition.fingerprint:
@@ -895,13 +894,25 @@ class Layout:
                 guard()
                 owner.experiment.step(position)
 
-        receipt = store.commit_transition(
+        if self.checkpoint_profile != "catalog-v3" or type(store) is not LocalStateStore:  # pylint: disable=unidiomatic-typecheck
+            receipt = store.commit_transition(
+                request,
+                (selected,),
+                apply,
+                compatibility=self.context.preparation.compatibility,
+            )
+            return self._progress_evidence(store, request, receipt)
+        receipt, prepared = store.commit_transition_and_load(
             request,
             (selected,),
             apply,
             compatibility=self.context.preparation.compatibility,
         )
-        return self._progress_evidence(store, request, receipt)
+        current = self._checkpoint_from_prepared(prepared)
+        if prepared.manifest.fingerprint != receipt.current_head.manifest_fingerprint:
+            raise ValueError("Synthetic Portfolio progress requires the actual current matching ACK")
+        progress = self._progress_from_checkpoint(store, request, receipt, current)
+        return _AcknowledgedState(current, prepared.manifest, progress)
 
     def _completed_evidence(self, store: LocalStateStore) -> tuple[PortfolioCoordinateResultV2, PortfolioCheckpoint]:
         """Join one terminal retained receipt to complete current selected bytes."""

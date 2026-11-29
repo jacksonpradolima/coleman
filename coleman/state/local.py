@@ -9,6 +9,7 @@ from types import MethodType
 from typing import Self
 
 from coleman.artifacts import ArtifactWriter
+from coleman.core._dispatch import _dispatch_snapshot
 from coleman.state import _disk, _garbage, _prepare
 from coleman.state.components import MigrationBindings, PreparedCollection, StagedCollection
 from coleman.state.storage_contracts import (
@@ -292,37 +293,70 @@ class LocalStateStore:
         if request.intent.kind not in {"transition", "seal"}:
             raise ValueError("State transition requires a transition/seal intent")
         with _disk.ownership(self.root, self.limits.lock_wait_seconds, limits=self.limits) as database:
-            current, manifest = self._current(database)
-            self._compatible(compatibility, manifest)
-            retained = self._request(database, request, current)
-            if retained is not None:
-                return retained
-            if manifest is None or request.intent.kind not in {"transition", "seal"}:
-                raise ValueError("State transition requires an accepted head and transition/seal intent")
-            _garbage.reserve(self.root, database, self.limits, current)
-            old = _prepare.decode(self, manifest, _prepare.bound_codecs(bindings))
-            stage = _prepare.stage(old, bindings)
-            try:
-                transition(stage)
-                values = stage._export()  # pylint: disable=protected-access
-            finally:
-                stage._close()  # pylint: disable=protected-access
-            publication = (
-                _prepare._build_for_publish(  # pylint: disable=protected-access
-                    manifest.definition, compatibility, request, values, bindings, self.limits
-                )
-                if _stock_publication(self)
-                else None
+            return _transition(self, database, request, bindings, transition, compatibility=compatibility)[0]
+
+    def commit_transition_and_load(
+        self,
+        request: CommitRequest,
+        bindings: _prepare.Bindings,
+        transition: Callable[[StagedCollection], None],
+        *,
+        compatibility: ExecutionCompatibility,
+    ) -> tuple[CommitReceipt, PreparedCollection]:
+        """Commit once and acquire its complete current acknowledged state.
+
+        Parameters
+        ----------
+        request : CommitRequest
+            Original predecessor and transition/seal identity, unchanged on retry.
+        bindings : tuple of ComponentBinding
+            Complete finite selected codecs and pure frontier inspectors.
+        transition : callable
+            Bounded local callback on fresh owners, called once for a new
+            command and never for a retained command. External effects remain
+            outside the acknowledgement contract.
+        compatibility : ExecutionCompatibility
+            Actual explicit runtime and owner implementation bindings.
+
+        Returns
+        -------
+        tuple of CommitReceipt and PreparedCollection
+            Actual receipt and complete selected state for its ``current_head``.
+            A retained command's accepted head may be older. The state is an
+            ordinary point-in-time snapshot, not a lock or continuation permit.
+
+        Raises
+        ------
+        ValueError, TypeError, OSError, sqlite3.Error
+            Any original transition/load refusal, changed current head, corrupt
+            acknowledged bytes or post-admission mutation. An acquisition
+            failure after COMMIT does not undo accepted learning: reconcile
+            the identical command before deciding whether to perform work.
+
+        Notes
+        -----
+        SQLite COMMIT releases writer ownership. This call reacquires it for a
+        fresh complete ACK/manifest/blob integrity check and refuses a head
+        changed in that gap. Only this stock operation's actual selected-reader
+        outputs can be reused; original and decoded fields/bindings are checked
+        again after I/O and inspectors. No caller supplies a snapshot, signature
+        or validation flag, and no result is cached on the store. Retained and
+        customized operations use the actual legacy method and full load.
+        The receipt-only API retains its independent publication behavior.
+        """
+        if not _stock_transition_acquisition(self):
+            receipt = self.commit_transition(request, bindings, transition, compatibility=compatibility)
+            return receipt, _load_transition(self, receipt, bindings, compatibility)
+        current = CommitRequest.model_validate(request)
+        if current.intent.kind not in {"transition", "seal"}:
+            raise ValueError("State transition requires a transition/seal intent")
+        with _disk.ownership(self.root, self.limits.lock_wait_seconds, limits=self.limits) as database:
+            receipt, readback = _transition(
+                self, database, current, bindings, transition, compatibility=compatibility, acquire=True
             )
-            new = (
-                _prepare.build(manifest.definition, compatibility, request, values, bindings, self.limits)
-                if publication is None
-                else publication.prepared
-            )
-            self._validate_successor(old, new)
-            if publication is not None and publication.values is not None:
-                return _publish_built(self, database, request, publication)
-            return self._publish(database, request, new)
+        if readback is None:
+            return receipt, _load_transition(self, receipt, bindings, compatibility)
+        return receipt, _acquire_transition(self, receipt, readback, bindings, compatibility)
 
     def migrate(
         self,
@@ -592,11 +626,157 @@ class LocalStateStore:
         """Expose a private no-op process-fault observation point for qualification."""
 
 
+def _transition(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    store: LocalStateStore,
+    database: sqlite3.Connection,
+    request: CommitRequest,
+    bindings: _prepare.Bindings,
+    transition: Callable[[StagedCollection], None],
+    *,
+    compatibility: ExecutionCompatibility,
+    acquire: bool = False,
+) -> tuple[CommitReceipt, _prepare._PublicationReadback | None]:  # pylint: disable=protected-access
+    """Keep the original finite transition sequence under its actual ownership.
+
+    The private operation selector only requests retention of actual second
+    readers; it is not an admission decision or application-supplied witness.
+    Receipt-only callers perform no post-ACK acquisition or extra checks.
+    """
+    current, manifest = store._current(database)  # pylint: disable=protected-access
+    store._compatible(compatibility, manifest)  # pylint: disable=protected-access
+    retained = store._request(database, request, current)  # pylint: disable=protected-access
+    if retained is not None:
+        return retained, None
+    if manifest is None or request.intent.kind not in {"transition", "seal"}:
+        raise ValueError("State transition requires an accepted head and transition/seal intent")
+    _garbage.reserve(store.root, database, store.limits, current)
+    old = _prepare.decode(store, manifest, _prepare.bound_codecs(bindings))
+    stage = _prepare.stage(old, bindings)
+    try:
+        transition(stage)
+        values = stage._export()  # pylint: disable=protected-access
+    finally:
+        stage._close()  # pylint: disable=protected-access
+    publication = (
+        _prepare._build_for_publish(  # pylint: disable=protected-access
+            manifest.definition, compatibility, request, values, bindings, store.limits
+        )
+        if _stock_publication(store)
+        else None
+    )
+    new = (
+        _prepare.build(manifest.definition, compatibility, request, values, bindings, store.limits)
+        if publication is None
+        else publication.prepared
+    )
+    store._validate_successor(old, new)  # pylint: disable=protected-access
+    if publication is not None and publication.values is not None:
+        if acquire:
+            return _publish_and_readback(store, database, request, publication)
+        return _publish_built(store, database, request, publication), None
+    return store._publish(database, request, new), None  # pylint: disable=protected-access
+
+
+def _load_transition(
+    store: LocalStateStore,
+    receipt: CommitReceipt,
+    bindings: _prepare.Bindings,
+    compatibility: ExecutionCompatibility,
+) -> PreparedCollection:
+    """Keep actual custom/retained load dispatch and refuse stale acquisition."""
+    prepared = store.load(bindings, compatibility=compatibility)
+    current = store.read_head()
+    if (
+        current is None
+        or current != receipt.current_head
+        or prepared.manifest.fingerprint != current.manifest_fingerprint
+    ):
+        raise ValueError("Current state head changed before acknowledged acquisition")
+    return prepared
+
+
+def _acquire_transition(
+    store: LocalStateStore,
+    receipt: CommitReceipt,
+    readback: _prepare._PublicationReadback,  # pylint: disable=protected-access
+    bindings: _prepare.Bindings,
+    compatibility: ExecutionCompatibility,
+) -> PreparedCollection:
+    """Reacquire ownership and join actual readback to all durable evidence."""
+    with _disk.ownership(store.root, store.limits.lock_wait_seconds, limits=store.limits) as database:
+        current, manifest = store._current(database)  # pylint: disable=protected-access
+        store._compatible(compatibility, manifest)  # pylint: disable=protected-access
+        if current != receipt.current_head or manifest is None:
+            raise ValueError("Current state head changed before acknowledged acquisition")
+        if not _stock_transition_acquisition(store):
+            raise ValueError("Stock transition dispatch changed before acknowledged acquisition")
+        _prepare._unchanged_publication_readback(readback)  # pylint: disable=protected-access
+        reusable = _prepare._publication_readers_unchanged(readback)  # pylint: disable=protected-access
+        readers = (
+            None
+            if reusable
+            else tuple(
+                _prepare._ReaderDispatch.capture(binding.codec.state_type)  # pylint: disable=protected-access
+                for binding in bindings
+            )
+        )
+        prepared = (
+            _prepare._acquire_publication(readback, manifest)  # pylint: disable=protected-access
+            if reusable
+            else _prepare.decode(store, manifest, _prepare.bound_codecs(bindings))
+        )
+        signatures = (
+            None if reusable else tuple(_prepare._state_signature(item.value) for item in prepared.values)  # pylint: disable=protected-access
+        )
+        _prepare.verify(prepared, bindings)
+        _finish_acquisition(store, database, receipt, readback)
+        if signatures is not None:
+            _prepare._unchanged_restore_values(prepared.values, signatures)  # pylint: disable=protected-access
+        if readers is not None and not all(reader.unchanged() for reader in readers):
+            raise ValueError("Selected reader changed during fresh acknowledged acquisition")
+        if reusable and not _prepare._publication_readers_unchanged(readback):  # pylint: disable=protected-access
+            # A real I/O/inspector hook changed a selected reader. Invoke that
+            # actual reader instead of treating its earlier output as current.
+            readers = tuple(
+                _prepare._ReaderDispatch.capture(binding.codec.state_type)  # pylint: disable=protected-access
+                for binding in bindings
+            )
+            prepared = _prepare.decode(store, manifest, _prepare.bound_codecs(bindings))
+            signatures = tuple(
+                _prepare._state_signature(item.value)  # pylint: disable=protected-access
+                for item in prepared.values
+            )
+            _prepare.verify(prepared, bindings)
+            _finish_acquisition(store, database, receipt, readback)
+            _prepare._unchanged_restore_values(prepared.values, signatures)  # pylint: disable=protected-access
+            if not all(reader.unchanged() for reader in readers):
+                raise ValueError("Selected reader changed during fresh acknowledged acquisition")
+        return prepared
+
+
+def _finish_acquisition(
+    store: LocalStateStore,
+    database: sqlite3.Connection,
+    receipt: CommitReceipt,
+    readback: _prepare._PublicationReadback,  # pylint: disable=protected-access
+) -> None:
+    """Check durable current bytes and every held alias after actual callbacks."""
+    actual, _ = store._current(database)  # pylint: disable=protected-access
+    if actual != receipt.current_head:
+        raise ValueError("Current state head changed during acknowledged acquisition")
+    _prepare._unchanged_publication_readback(readback)  # pylint: disable=protected-access
+    if not _stock_transition_acquisition(store):
+        raise ValueError("Stock transition dispatch changed during acknowledged acquisition")
+
+
 _STOCK_PUBLISH = LocalStateStore._publish  # pylint: disable=protected-access
+_STOCK_PUBLISH_DISPATCH = _dispatch_snapshot((_STOCK_PUBLISH,))
 
 
 def _stock_publication(store: LocalStateStore) -> bool:
     """Preserve custom publish dispatch without excluding actual fault barriers."""
+    if not all(function.unchanged() for function in _STOCK_PUBLISH_DISPATCH):
+        return False
     if type(store).__getattribute__ is not object.__getattribute__:
         return False
     descriptor = next((cls.__dict__["_publish"] for cls in type(store).__mro__ if "_publish" in cls.__dict__), None)
@@ -616,6 +796,20 @@ def _publish_built(
         raise ValueError("Stock publication dispatch changed during callbacks")
     content = _prepare._publication_content(publication, store.limits)  # pylint: disable=protected-access
     return _publish_content(store, database, request, publication.prepared, content)
+
+
+def _publish_and_readback(
+    store: LocalStateStore, database: sqlite3.Connection, request: CommitRequest, publication: _prepare._Publication
+) -> tuple[CommitReceipt, _prepare._PublicationReadback]:  # pylint: disable=protected-access
+    """Publish actual second-reader values without exposing them before ACK."""
+    store._barrier("before_blobs")  # pylint: disable=protected-access
+    if not _stock_transition_acquisition(store):
+        raise ValueError("Stock transition dispatch changed during callbacks")
+    content, readback = _prepare._publication_content_and_readback(  # pylint: disable=protected-access
+        publication, store.limits
+    )
+    receipt = _publish_content(store, database, request, publication.prepared, content)
+    return receipt, readback
 
 
 def _publish_content(
@@ -652,3 +846,39 @@ def _publish_content(
     _disk.commit(database, store.limits.lock_wait_seconds)
     store._barrier("after_commit")  # pylint: disable=protected-access
     return CommitReceipt(schema_version=1, status="new", accepted_head=accepted, current_head=accepted)
+
+
+_ACQUISITION_METHODS = tuple(
+    (name, LocalStateStore.__dict__[name])
+    for name in (
+        "commit_transition",
+        "load",
+        "read_head",
+        "_current",
+        "_compatible",
+        "_request",
+        "_publish",
+        "_validate_successor",
+    )
+)
+_ACQUISITION_FUNCTIONS = _dispatch_snapshot(
+    tuple(member for _name, member in _ACQUISITION_METHODS) + (_publish_content,)
+)
+_ACQUISITION_HELPERS = _prepare._ACQUISITION_HELPERS  # pylint: disable=protected-access
+_PREPARE_ACQUISITION_FUNCTIONS = _prepare._ACQUISITION_FUNCTIONS  # pylint: disable=protected-access
+
+
+def _stock_transition_acquisition(store: LocalStateStore) -> bool:
+    """Reuse only unchanged actual legacy/store/readback dispatch in this call."""
+    if type(store).__getattribute__ is not object.__getattribute__:
+        return False
+    storage = LocalStateStore.__dict__["__dict__"].__get__(store, type(store))  # pylint: disable=unnecessary-dunder-call
+    for name, expected in _ACQUISITION_METHODS:
+        descriptor = next((cls.__dict__[name] for cls in type(store).__mro__ if name in cls.__dict__), None)
+        if descriptor is not expected or name in storage:
+            return False
+    return (
+        all(getattr(_prepare, name) is expected for name, expected in _ACQUISITION_HELPERS)
+        and all(function.unchanged() for function in _ACQUISITION_FUNCTIONS)
+        and all(function.unchanged() for function in _PREPARE_ACQUISITION_FUNCTIONS)
+    )

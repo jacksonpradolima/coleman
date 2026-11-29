@@ -467,6 +467,16 @@ committed. Completion requires the exact terminal current ACK. Periods are
 logical work units; publication generations and stochastic observations are
 different quantities. This deterministic example owns no RNG.
 
+For the current catalog checkpoint and stock local store, the adapter uses
+`commit_transition_and_load`: the store returns its own complete selected state
+alongside the real commit receipt after checking persisted artifact integrity.
+This avoids decoding the same just-published state again in a separate load.
+The complete selected readers still run during codec admission; post-publication
+field checks and a fresh matching head are required. Retained retries use fresh
+state, and an advancement between commit and acquisition refuses rather than
+returning an outdated snapshot. The explicit legacy checkpoint profile and
+custom store adapters retain their original separate commit/read sequence.
+
 Callers needing both an opened store and its checked state can use
 `Layout.open_with_checkpoint()`. `Layout.reconcile_with_checkpoint(store)` pairs
 the real retained receipt/progress with the complete snapshot read in that same
