@@ -35,15 +35,21 @@ def test_copied_scope_cannot_outlive_interruption_or_cross_an_actual_thread():
     unchecked = valid.model_copy(update={"schema_version": 2})
     identity = _NativeIdentity()
     copied: Context | None = None
-    with pytest.raises(Interrupted), _native_identity_scope():
-        assert _live_native_scope()
-        assert identity.of(valid) == valid.fingerprint
-        copied = copy_context()
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            future = executor.submit(copied.run, identity.of, unchecked)
-            with pytest.raises(ValueError, match="schema_version"):
-                future.result(timeout=5)
-        raise Interrupted
+
+    def interrupt_live_scope():
+        nonlocal copied
+        with _native_identity_scope():
+            assert _live_native_scope()
+            assert identity.of(valid) == valid.fingerprint
+            copied = copy_context()
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(copied.run, identity.of, unchecked)
+                with pytest.raises(ValueError, match="schema_version"):
+                    future.result(timeout=5)
+            raise Interrupted
+
+    with pytest.raises(Interrupted):
+        interrupt_live_scope()
     assert copied is not None
     assert not _live_native_scope()
     for context in (copy_context(), copied):
@@ -144,6 +150,7 @@ def test_live_scope_preserves_actual_custom_public_refusal_or_callback_trace(mon
         if seam == "primitive":
             assert _NativeIdentity().of(value) == expected
         else:
+            identity = _NativeIdentity()
             with pytest.raises(RuntimeError, match="declared native callback refusal"):
-                _NativeIdentity().of(value)
+                identity.of(value)
     assert tuple(calls) == ordinary

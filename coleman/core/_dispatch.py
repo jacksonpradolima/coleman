@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from operator import is_
 from types import CellType, CodeType, FunctionType
 from typing import Any, cast
 
@@ -131,8 +132,11 @@ class _ClassState:
     def unchanged(self) -> bool:
         """Check every original class binding and reject added class members."""
         current = type.__getattribute__(self.owner, "__dict__")
+        ancestry = type.__getattribute__(self.owner, "__mro__")
+        # Both MRO objects stay pinned here. Require identity without invoking
+        # tuple equality or an element's class/metaclass comparison callback.
         return (
-            type.__getattribute__(self.owner, "__mro__") is self.ancestry
+            is_(ancestry, self.ancestry)
             and len(current) == len(self.members)
             and all(name in current and current[name] is value for name, value in self.members)
             and self._configuration_unchanged(current.get("model_config"))

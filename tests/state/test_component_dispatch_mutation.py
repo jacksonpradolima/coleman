@@ -326,7 +326,7 @@ def test_changed_inherited_writer_retains_the_full_ordinary_restore_sequence(sta
         pass
 
     expected.events.clear()
-    CompleteState.events = expected.events
+    monkeypatch.setattr(CompleteState, "events", expected.events)
     with monkeypatch.context() as ordinary_patch:
         captured_stages(ordinary_patch, subclass=OrdinaryStage)
         _prepare.stage(expected.prepared, expected.bindings)._close()
@@ -335,7 +335,7 @@ def test_changed_inherited_writer_retains_the_full_ordinary_restore_sequence(sta
     assert ordinary.count("inherited-writer:-3") == 6
 
     actual.events.clear()
-    CompleteState.events = actual.events
-    CompleteState.reads = 0
+    monkeypatch.setattr(CompleteState, "events", actual.events)
+    monkeypatch.setattr(CompleteState, "reads", 0)
     _prepare.stage(actual.prepared, actual.bindings)._close()
     assert tuple(actual.events) == ordinary
