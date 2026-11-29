@@ -7,16 +7,18 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import pytest
 
 from coleman.core.primitives import fingerprint
+from coleman.state.components import PreparedCollection
 from coleman.state.local import LocalStateStore
-from coleman.state.storage_contracts import CommitIntent, CommitRequest
+from coleman.state.storage_contracts import CommitIntent, CommitReceipt, CommitRequest
 from coleman.tasks.protocols import AttemptContext, CommittedProgress, decode_value, encode_value
 from examples.synthetic_portfolio.experiment import Experiment
 from examples.synthetic_portfolio.recipe import PROGRESS_PROOF
+from examples.synthetic_portfolio.task_contracts import PortfolioCheckpointV3
 from tests.portfolio_integration.test_opened_evidence_portfolio import _actual_loads
 from tests.portfolio_integration.test_publication_readback_portfolio import _declared
 
@@ -49,6 +51,70 @@ def _actual_steps():
         sys.monitoring.register_callback(tool, sys.monitoring.events.PY_START, entered)
         sys.monitoring.set_local_events(tool, code, sys.monitoring.events.PY_START)
         yield steps
+    finally:
+        sys.monitoring.free_tool_id(tool)
+
+
+@dataclass(frozen=True)
+class _Acquisition:
+    """Keep an actual successful API return, without another storage read."""
+
+    kind: str
+    prepared: PreparedCollection
+    receipt: CommitReceipt | None
+
+
+@contextmanager
+def _actual_acquisitions(root):
+    """Observe complete public returns, counting nested fallback loads once."""
+    load = LocalStateStore.load.__code__
+    combined = LocalStateStore.commit_transition_and_load.__code__
+    active, calls = {}, []
+    tool = next(index for index in (4, 3, 2, 5, 0, 1) if sys.monitoring.get_tool(index) is None)
+    sys.monitoring.use_tool_id(tool, "portfolio-scoped-acquisition-observer")
+
+    def started(code, _offset):
+        instance = sys._getframe(1).f_locals["self"]
+        if instance.root == root and code is combined:
+            thread = threading.get_ident()
+            active[thread] = active.get(thread, 0) + 1
+
+    def leave():
+        thread = threading.get_ident()
+        remaining = active[thread] - 1
+        if remaining:
+            active[thread] = remaining
+        else:
+            del active[thread]
+        return remaining
+
+    def returned(code, _offset, value):
+        instance = sys._getframe(1).f_locals["self"]
+        if instance.root != root:
+            return
+        if code is combined:
+            if not leave():
+                receipt, prepared = value
+                calls.append(_Acquisition("commit_transition_and_load", prepared, receipt))
+        elif not active.get(threading.get_ident(), 0):
+            calls.append(_Acquisition("load", value, None))
+
+    def unwound(code, _offset, _error):
+        if code is not combined:
+            return
+        instance = sys._getframe(1).f_locals["self"]
+        if instance.root == root:
+            leave()
+
+    try:
+        sys.monitoring.register_callback(tool, sys.monitoring.events.PY_START, started)
+        sys.monitoring.register_callback(tool, sys.monitoring.events.PY_RETURN, returned)
+        sys.monitoring.register_callback(tool, sys.monitoring.events.PY_UNWIND, unwound)
+        sys.monitoring.set_events(tool, sys.monitoring.events.PY_UNWIND)
+        events = sys.monitoring.events.PY_START | sys.monitoring.events.PY_RETURN
+        for code in (load, combined):
+            sys.monitoring.set_local_events(tool, code, events)
+        yield calls
     finally:
         sys.monitoring.free_tool_id(tool)
 
@@ -107,7 +173,7 @@ def test_scoped_real_full_cycle_uses_one_selected_acquisition_per_ack_and_preser
     guards, callbacks = [], []
     with (
         _actual_steps() as steps,
-        _actual_loads(layout.context.artifact_directory / "state") as loads,
+        _actual_acquisitions(layout.context.artifact_directory / "state") as loads,
         prepared.coordinate_operation.open(layout.trajectory, layout.context) as scope,
     ):
         assert scope.read_completed(layout.trajectory, layout.context) is None
@@ -125,8 +191,28 @@ def test_scoped_real_full_cycle_uses_one_selected_acquisition_per_ack_and_preser
     assert callbacks == [8, 16]
     assert len(guards) == 17  # One caller guard before work and each of16 actual periods.
     assert len(loads) == 3  # Initialization, original8periodACK and terminal16periodACK.
+    assert [item.kind for item in loads] == ["load", "commit_transition_and_load", "commit_transition_and_load"]
+    assert loads[0].receipt is None
+    snapshots = [item.prepared.component(layout.binding.codec) for item in loads]
+    assert all(type(item.prepared) is PreparedCollection for item in loads)
+    assert all(type(snapshot) is PortfolioCheckpointV3 for snapshot in snapshots)
+    assert [snapshot.experiment.next_index for snapshot in snapshots] == [0, 8, 16]
+    assert [item.prepared.manifest.intent.generation for item in loads] == [0, 1, 2]
+    for item in loads[1:]:
+        receipt = item.receipt
+        assert type(receipt) is CommitReceipt
+        assert receipt.status == "new"
+        assert receipt.accepted_head == receipt.current_head
+        manifest = item.prepared.manifest
+        assert manifest.fingerprint == receipt.current_head.manifest_fingerprint
+        assert manifest.intent.fingerprint == receipt.current_head.intent_fingerprint
+        assert manifest.intent.generation == receipt.current_head.generation
+        assert manifest.definition.fingerprint == receipt.current_head.definition_fingerprint
+        assert manifest.definition.session == receipt.current_head.session
+        assert manifest.definition.source_epoch == receipt.current_head.source_epoch
     store = LocalStateStore.open(layout.context.artifact_directory / "state")
     full = layout.resolve_result(store, result)
+    assert snapshots[-1].to_json() == full.to_json()
     expected = Experiment()
     for index in range(16):
         expected.step(index)
