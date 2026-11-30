@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
@@ -72,7 +73,7 @@ def source_arguments(description: str | None, presets: tuple[str, ...], argv: li
             fetch=fetch,
         )
 
-    return cast(SimpleNamespace, run_click_command(_parse, argv=argv))
+    return cast(SimpleNamespace, run_click_command(_parse, argv=argv, prog_name=Path(sys.argv[0]).name))
 
 
 def source_summary(

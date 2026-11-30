@@ -13480,8 +13480,10 @@ appear only in the workflow paths that require them.
 
 ### Worked cycle (prior `(1/2, 1/4, 1/4)`)
 
-Each method has its own update law; `AnytimeHedge` and `FixedShare` do not
-inherit constant-rate `Hedge` cancellation:
+Each method has its own update law: `AnytimeHedge` recomputes from cumulative
+losses under a decreasing rate schedule (diverging from constant `Hedge` after
+panel 1), while `FixedShare` redistributes mass after each update so symmetric
+losses do not cancel back to the prior:
 
 | Method & profile | Parameters | Weights after panel 1 `(0, 1, 1)` | Weights after panel 2 `(1, 0, 0)` | Notes |
 | --- | --- | --- | --- | --- |
