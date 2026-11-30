@@ -71,6 +71,17 @@ def _cmd_run(args: Any) -> None:
         print(f"artifacts: {result.artifacts_dir}")  # noqa: T201
 
 
+def _collect_grid_params(grid: Any) -> dict[str, list[Any]]:
+    """Expand CLI ``--grid`` entries into a parameter-value mapping."""
+    params: dict[str, list[Any]] = {}
+    for entry in grid or []:
+        expressions = [entry] if isinstance(entry, str) else list(entry)
+        for expr in expressions:
+            key, vals = _parse_kv(expr)
+            params[key] = vals
+    return params
+
+
 def _cmd_sweep(args: Any) -> None:
     """Handle ``coleman sweep``."""
     from coleman.api import load_spec, run_many, sweep
@@ -80,13 +91,7 @@ def _cmd_sweep(args: Any) -> None:
 
     base = load_spec(args.config, packs_dir=args.packs_dir)
     yaml_sweep = load_sweep_spec(args.config, packs_dir=args.packs_dir)
-
-    params: dict[str, list[Any]] = {}
-    for entry in args.grid or []:
-        expressions = [entry] if isinstance(entry, str) else list(entry)
-        for expr in expressions:
-            key, vals = _parse_kv(expr)
-            params[key] = vals
+    params = _collect_grid_params(args.grid)
 
     yaml_keys = {key for axis in yaml_sweep.axes for key in axis.params} if yaml_sweep is not None else set()
     overlapping_keys = sorted(yaml_keys.intersection(params))

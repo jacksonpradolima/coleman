@@ -43,6 +43,90 @@ def load_lrts_stage_recipe(path: Path | None = None, *, preset: str = "activemq"
     return LRTSStageRecipe.from_json(payload)
 
 
+def _metadata_reader(source, metadata: Path | None, fetch_metadata: bool):
+    """Build the explicit local or bounded-HTTPS metadata reader when requested."""
+    if metadata is not None:
+        selected_metadata = metadata
+
+        def _read_metadata():
+            """Open the explicitly supplied metadata file in binary mode."""
+            return selected_metadata.open("rb")
+
+        return _read_metadata
+    if not fetch_metadata:
+        return None
+    size = source.metadata.source.size_bytes
+    if size is None:
+        raise ValueError("LRTS stage metadata requires a frozen byte count")
+    return partial(public_https_source, source.metadata.source.uri, size, elapsed_budget=300)
+
+
+def _execute_lrts_stage_etl(
+    recipe: Path | None,
+    preset: str | None,
+    archive: Path | None,
+    metadata: Path | None,
+    fetch_metadata: bool,
+    cache: Path,
+    output: Path,
+    run_native: bool,
+) -> int:
+    """Materialize explicit local/HTTPS LRTS stage bytes, export Parquet and optionally run replay."""
+    loaded_recipe = load_lrts_stage_recipe(recipe, preset="activemq" if preset is None else preset)
+    cache_root, resolved_output = cache.resolve(), output.resolve()
+    etl_root = preflight_lrts_stage_etl(loaded_recipe, cache_root, resolved_output)
+    if run_native:
+        native = resolved_output / "native"
+        if native.is_symlink() or not native.resolve().is_relative_to(resolved_output):
+            raise ValueError("Native LRTS stage output escapes its trusted root")
+        validate_source_storage(native)
+        validate_cache_separation(cache_root, native)
+        validate_cache_separation(etl_root, native)
+    source_cache = SourceCache(cache_root)
+    source = loaded_recipe.source
+    materialize_source(
+        source.metadata,
+        source_cache,
+        _metadata_reader(source, metadata, fetch_metadata),
+        refresh_source=metadata is not None,
+    )
+    if archive is not None:
+        materialize_source(
+            source.reports.source,
+            source_cache,
+            lambda current=archive: current.open("rb"),
+            refresh_source=True,
+        )
+    materialize_selected_packages(source.reports, source_cache)
+    path = export_lrts_stage_parquet(loaded_recipe, source_cache, ArtifactWriter(resolved_output))
+    receipt = LRTSStageReceipt.from_json(path.read_bytes())
+    validate_lrts_stage_etl(receipt, source_cache, path.parent)
+    summary = {
+        "completion": str(path),
+        "observations": str(path.parent / "observations.parquet"),
+        "datasets_dir": str(path.parent / "datasets"),
+        "dataset_id": loaded_recipe.dataset_id,
+        "native_stage_id": loaded_recipe.native_stage_id,
+        "observed_cases": receipt.observed_cases,
+        "replay_cases": receipt.replay_cases,
+        "excluded_outside_stage": receipt.excluded_outside_stage,
+        "excluded_not_run": receipt.excluded_not_run,
+        "excluded_unknown_outcome": receipt.excluded_unknown_outcome,
+        "excluded_unavailable_duration": receipt.excluded_unavailable_duration,
+        "modeled_rounds": receipt.native_builds,
+        "source_stages": receipt.source_stages,
+        "temporal": receipt.temporal.model_dump(mode="json"),
+        "evidence": receipt.evidence,
+        "admission": receipt.admission,
+    }
+    if run_native:
+        with redirect_stdout(sys.stderr):
+            result = run_lrts_stage_replay(path, source_cache, resolved_output / "native")
+        summary.update(native_run_id=result.run_id, native_artifacts=str(result.artifacts_dir))
+    print(json.dumps(summary, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Acquire explicitly supplied local bytes and print verified completion/counts; optional native logs use stderr.
 
@@ -83,68 +167,7 @@ def main(argv: list[str] | None = None) -> int:
             raise click.UsageError("--recipe cannot be combined with --preset")
         if metadata is not None and fetch_metadata:
             raise click.UsageError("--metadata cannot be combined with --fetch-metadata")
-        loaded_recipe = load_lrts_stage_recipe(recipe, preset="activemq" if preset is None else preset)
-        cache_root, resolved_output = cache.resolve(), output.resolve()
-        etl_root = preflight_lrts_stage_etl(loaded_recipe, cache_root, resolved_output)
-        if run_native:
-            native = resolved_output / "native"
-            if native.is_symlink() or not native.resolve().is_relative_to(resolved_output):
-                raise ValueError("Native LRTS stage output escapes its trusted root")
-            validate_source_storage(native)
-            validate_cache_separation(cache_root, native)
-            validate_cache_separation(etl_root, native)
-        source_cache = SourceCache(cache_root)
-        source = loaded_recipe.source
-        metadata_reader = None
-        if metadata is not None:
-            selected_metadata = metadata
-
-            def _read_metadata():
-                """Open the explicitly supplied metadata file in binary mode."""
-                return selected_metadata.open("rb")
-
-            metadata_reader = _read_metadata
-        elif fetch_metadata:
-            size = source.metadata.source.size_bytes
-            if size is None:
-                raise ValueError("LRTS stage metadata requires a frozen byte count")
-            metadata_reader = partial(public_https_source, source.metadata.source.uri, size, elapsed_budget=300)
-        materialize_source(source.metadata, source_cache, metadata_reader, refresh_source=metadata is not None)
-        if archive is not None:
-            materialize_source(
-                source.reports.source,
-                source_cache,
-                lambda current=archive: current.open("rb"),
-                refresh_source=True,
-            )
-        materialize_selected_packages(source.reports, source_cache)
-        path = export_lrts_stage_parquet(loaded_recipe, source_cache, ArtifactWriter(resolved_output))
-        receipt = LRTSStageReceipt.from_json(path.read_bytes())
-        validate_lrts_stage_etl(receipt, source_cache, path.parent)
-        summary = {
-            "completion": str(path),
-            "observations": str(path.parent / "observations.parquet"),
-            "datasets_dir": str(path.parent / "datasets"),
-            "dataset_id": loaded_recipe.dataset_id,
-            "native_stage_id": loaded_recipe.native_stage_id,
-            "observed_cases": receipt.observed_cases,
-            "replay_cases": receipt.replay_cases,
-            "excluded_outside_stage": receipt.excluded_outside_stage,
-            "excluded_not_run": receipt.excluded_not_run,
-            "excluded_unknown_outcome": receipt.excluded_unknown_outcome,
-            "excluded_unavailable_duration": receipt.excluded_unavailable_duration,
-            "modeled_rounds": receipt.native_builds,
-            "source_stages": receipt.source_stages,
-            "temporal": receipt.temporal.model_dump(mode="json"),
-            "evidence": receipt.evidence,
-            "admission": receipt.admission,
-        }
-        if run_native:
-            with redirect_stdout(sys.stderr):
-                result = run_lrts_stage_replay(path, source_cache, resolved_output / "native")
-            summary.update(native_run_id=result.run_id, native_artifacts=str(result.artifacts_dir))
-        print(json.dumps(summary, sort_keys=True))
-        return 0
+        return _execute_lrts_stage_etl(recipe, preset, archive, metadata, fetch_metadata, cache, output, run_native)
 
     return cast(int, run_click_command(_command, argv=argv, prog_name="coleman.transports.lrts_stage_etl"))
 

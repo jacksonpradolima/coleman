@@ -36,6 +36,67 @@ def load_hcs_recipe(path: Path | None = None) -> HCSRecipe:
     return HCSRecipe.from_json(payload)
 
 
+def _preflight_native_outputs(
+    strategies: tuple[Literal["wts", "vts"], ...],
+    output: Path,
+    cache_root: Path,
+    etl_root: Path,
+) -> None:
+    """Validate native WTS/VTS output directories before materializing or exporting."""
+    for selected in strategies:
+        native = output / "native" / selected
+        if native.is_symlink() or not native.resolve().is_relative_to(output):
+            raise ValueError("HCS native output escapes its trusted tree")
+        validate_source_storage(native)
+        validate_cache_separation(cache_root, native)
+        validate_cache_separation(etl_root, native)
+
+
+def _execute_hcs_etl(
+    recipe: Path | None,
+    executions: Path | None,
+    jobs: Path | None,
+    cache: Path,
+    output: Path,
+    run_native: bool,
+    strategy: str,
+) -> int:
+    """Run verified HCS Parquet export and optional native WTS/VTS replay."""
+    loaded_recipe = load_hcs_recipe(recipe)
+    cache_root, resolved_output = cache.resolve(), output.resolve()
+    etl_root = preflight_hcs_etl(loaded_recipe, cache_root, resolved_output)
+    strategies: tuple[Literal["wts", "vts"], ...] = (
+        ("wts", "vts") if strategy == "both" else (cast(Literal["wts", "vts"], strategy),)
+    )
+    if run_native:
+        _preflight_native_outputs(strategies, resolved_output, cache_root, etl_root)
+    source_cache = SourceCache(cache_root)
+    for package, local in ((loaded_recipe.executions, executions), (loaded_recipe.jobs, jobs)):
+        reader = None if local is None else (lambda current=local: current.open("rb"))
+        materialize_source(package, source_cache, reader, refresh_source=local is not None)
+    path = export_hcs_parquet(loaded_recipe, source_cache, ArtifactWriter(resolved_output))
+    receipt = HCSReceipt.from_json(path.read_bytes())
+    validate_hcs_etl(receipt, source_cache, path.parent)
+    summary = {
+        "completion": str(path),
+        "recipe": loaded_recipe.fingerprint,
+        "accounting": receipt.accounting.model_dump(mode="json"),
+        "variants": [v.model_dump() for v in receipt.variants],
+        "scope": receipt.scope,
+        "evidence": receipt.evidence.model_dump(mode="json"),
+        "admission": receipt.admission,
+    }
+    runs = []
+    if run_native:
+        with redirect_stdout(sys.stderr):
+            for selected in strategies:
+                result = run_hcs_replay(path, source_cache, resolved_output / "native" / selected, strategy=selected)
+                runs.append({"strategy": selected, "run_id": result.run_id, "artifacts_dir": result.artifacts_dir})
+    summary["native_runs"] = runs
+    print(json.dumps(summary, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Verify explicit original CSV/JSON inputs, export Parquet and optionally execute both native strategies.
 
@@ -70,47 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         strategy: str,
     ) -> int:
         """Run HCS ETL and optional native replay."""
-        loaded_recipe = load_hcs_recipe(recipe)
-        cache_root, resolved_output = cache.resolve(), output.resolve()
-        etl_root = preflight_hcs_etl(loaded_recipe, cache_root, resolved_output)
-        strategies: tuple[Literal["wts", "vts"], ...] = (
-            ("wts", "vts") if strategy == "both" else (cast(Literal["wts", "vts"], strategy),)
-        )
-        if run_native:
-            for selected in strategies:
-                native = resolved_output / "native" / selected
-                if native.is_symlink() or not native.resolve().is_relative_to(resolved_output):
-                    raise ValueError("HCS native output escapes its trusted tree")
-                validate_source_storage(native)
-                validate_cache_separation(cache_root, native)
-                validate_cache_separation(etl_root, native)
-        source_cache = SourceCache(cache_root)
-        for package, local in ((loaded_recipe.executions, executions), (loaded_recipe.jobs, jobs)):
-            reader = None if local is None else (lambda current=local: current.open("rb"))
-            materialize_source(package, source_cache, reader, refresh_source=local is not None)
-        path = export_hcs_parquet(loaded_recipe, source_cache, ArtifactWriter(resolved_output))
-        receipt = HCSReceipt.from_json(path.read_bytes())
-        validate_hcs_etl(receipt, source_cache, path.parent)
-        summary = {
-            "completion": str(path),
-            "recipe": loaded_recipe.fingerprint,
-            "accounting": receipt.accounting.model_dump(mode="json"),
-            "variants": [v.model_dump() for v in receipt.variants],
-            "scope": receipt.scope,
-            "evidence": receipt.evidence.model_dump(mode="json"),
-            "admission": receipt.admission,
-        }
-        runs = []
-        if run_native:
-            with redirect_stdout(sys.stderr):
-                for selected in strategies:
-                    result = run_hcs_replay(
-                        path, source_cache, resolved_output / "native" / selected, strategy=selected
-                    )
-                    runs.append({"strategy": selected, "run_id": result.run_id, "artifacts_dir": result.artifacts_dir})
-        summary["native_runs"] = runs
-        print(json.dumps(summary, sort_keys=True))
-        return 0
+        return _execute_hcs_etl(recipe, executions, jobs, cache, output, run_native, strategy)
 
     return cast(int, run_click_command(_command, argv=argv, prog_name="coleman.transports.hcs_etl"))
 

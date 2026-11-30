@@ -165,8 +165,10 @@ def test_documented_stateless_solver_example_matches_exact_result():
     result = solve_coverage(problem, method="branch_bound_v1", limits=SearchLimits(deadline_seconds=None))
     assert result.status == "optimal"
     assert result.selected_ids == ("A", "C")
-    assert result.cost is not None and result.cost.value == Decimal("3")
-    assert result.objective is not None and result.objective.value == Decimal("1.0")
+    assert result.cost is not None
+    assert result.cost.value == Decimal("3")
+    assert result.objective is not None
+    assert result.objective.value == Decimal("1.0")
 
 
 def test_documented_tcpci_example_executes_with_real_mapping():
@@ -174,7 +176,8 @@ def test_documented_tcpci_example_executes_with_real_mapping():
     import sys
 
     spec = importlib.util.spec_from_file_location("doc_tcpci_example", ROOT / "examples" / "tcpci" / "ci.py")
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     try:

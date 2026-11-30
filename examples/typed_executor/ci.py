@@ -262,7 +262,7 @@ def main(argv: list[str] | None = None) -> None:
 
     @click.group(help=__doc__, context_settings=HELP_OPTIONS)
     def cli() -> None:
-        pass
+        """Root command group for the typed executor example."""
 
     @cli.command(name="approve", context_settings=HELP_OPTIONS)
     @click.argument("recipe", type=path_param)
