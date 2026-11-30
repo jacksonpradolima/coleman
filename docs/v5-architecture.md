@@ -1,10 +1,10 @@
 # Adaptive decision architecture
 
-COLEMAN v5 is designed to let an application reuse adaptive learning, decision
-solvers and experiment infrastructure independently. CI test prioritization and
-selection remain a first-class application. A researcher should also be able to
-use a learner in a notebook, solve a finite allocation problem, or compose an
-experiment without constructing a CI environment.
+COLEMAN v5 lets applications reuse adaptive learning, decision solvers, and
+experiment infrastructure independently. CI test prioritization and selection
+remain a first-class application. Researchers can also use a learner in a
+notebook, solve a finite allocation problem, or compose an experiment without
+constructing a CI environment.
 
 **Status:** this page specifies the v5 architecture. The v5 integration source
 now implements all required v5.0 capabilities in `release/v5` (package version
@@ -26,7 +26,7 @@ remains **4.20.0** until the final v5 release gate publishes a qualified asset):
 [typed durable task execution](typed-execution.md),
 [operational qualification](operational-qualification.md),
 [cross-domain trajectory benchmarks](cross-domain-benchmarks.md) and
-optional lazy Click CLI entrypoints (`[cli]`).
+optional lazy Click CLI entry points (`[cli]`).
 Continuing v5.x literature expansion families (`E01`–`E18`) and historical
 finance tracks (`H01`–`H03`) remain planned and unimplemented; see the
 [use-case gallery](use-case-gallery.md). The original implementation baseline is
@@ -39,7 +39,7 @@ implemented CI workflow.
 
 ## Start with the decision, then choose the components
 
-Describe what may be chosen, what can be observed afterwards, and what resources
+Describe what may be chosen, what can be observed afterward, and what resources
 or state change. These determine whether a method is applicable. Calling a problem
 a bandit, supplying context, or using an algorithm's name does not establish its
 feedback assumptions or a performance guarantee.
@@ -85,7 +85,7 @@ introduced.
 | Learner adapter | Supported decision/update capabilities, algorithm statistics, RNG and state codec | Workspace construction, durable delivery deduplication or external effects |
 | Solver | Declared finite/continuous optimization, limits and result certificates/status | Learning, executing the proposal or manufacturing missing inputs |
 | Execution adapter | Work or effects, proposed-to-executed action mapping, outcome receipts and reconciliation limits | A regret guarantee, universal retry safety or automatically observed counterfactuals |
-| Optional bounded replay | Eligible event selection, revision/decision binding, declared processing order and typed continuation | Durable acknowledgement, implicit continuous processing or changing earlier live decisions |
+| Optional bounded replay | Eligible event selection, revision/decision binding, declared processing order and typed continuation | Durable acknowledgment, implicit continuous processing or changing earlier live decisions |
 | Direct owned state | Complete concrete component snapshots, actual owned RNG buffers and explicit codec binding | SQLite, runtime scanning or automatic update idempotency |
 | Optional local acknowledged state | Complete component manifests, per-child acceptance frontiers, bounded commit receipts and local recovery | A scheduler, arbitrary source-history compaction or exactly-once physical effects |
 | Broader durable execution service, planned | Classified external effects, reconciliation and application lifecycle | Exactly-once physical effects without an executor-specific contract |
@@ -105,13 +105,13 @@ explicit acceptance protocol.
 ```mermaid
 flowchart TD
     Host[User application or notebook] --> DirectLearner[Pure full-information expert learners]
-    Host --> MAB[Other planned learner and MAB capabilities]
+    Host --> MAB[Chosen-feedback UCB1 and Exp3 bandits]
     DirectLearner --> JointOutput[Pure bounded-simplex projection or joint L1 output]
     JointOutput --> Objectives
     MAB --> Contracts
-    Host --> DirectSolver[Existing finite solvers; broader solver boundary planned]
+    Host --> DirectSolver[Finite coverage, scenario and continuous solvers]
     Host --> Problem[Independent typed TCPCI ranking and slate mapping]
-    Host --> OtherProblems[Other planned domain adapters]
+    Host --> OtherProblems[Synthetic portfolio and subset acquisition; v5.x adapters planned]
     OtherProblems --> Contracts
     Host --> Replay[Optional bounded causal replay]
     Replay --> Contracts
@@ -174,20 +174,21 @@ Use these separate action shapes:
 | Continuous feasible vector | Named coordinates, bounds, feasible-set version and unit/meaning per coordinate; signed values only where permitted |
 | Information acquisition | A bounded observation/fidelity request with its resource charge, delay and terminal/cumulative objective |
 
-The following matrix specifies the **architectural support envelope**. “Required”
-means a v5.0 implementation/qualification obligation, not an implemented method.
-“Legacy” means only the documented v4 CI boundary. “Unsupported” means no generic
-learner may accept that pair by coercion. Static solving without subsequent
-feedback is separately supported and does not require a learner.
+The following matrix specifies the **architectural support envelope**.
+“Implemented (unreleased v5 source)” means qualified in `release/v5` (package
+version remains `4.20.0` until release). “Legacy” means only the documented v4
+CI boundary. “Unsupported” means no generic learner may accept that pair by
+coercion. Static solving without subsequent feedback is separately supported
+and does not require a learner.
 
 | Action \ feedback | Complete comparable vector | Observed component feedback | Aggregate chosen-action feedback | Absent feedback |
 | --- | --- | --- | --- | --- |
 | Complete ranking | Legacy offline CI evaluation; generic full-information ranking learner unsupported | Legacy scheduled-test reward semantics only; generic ranking semi-bandit unsupported | Generic ranking learner unsupported | Existing fixed/random ranking execution; no adaptive update |
-| Discrete choice | Generic full-vector discrete learner unsupported; an explicit adapter may expose only the selected outcome to a qualified chosen-only method | Required genuine chosen-action UCB/Exp3; unused full-vector members are not imputed | Required genuine chosen-action UCB/Exp3 with declared bounded scalar outcome | Fixed choice/abstention only; no adaptive update |
-| Subset/slate | Generic online full-information subset learner unsupported; modeled coverage belongs to the static solver route | Required real subset/acquisition baseline within its qualified visibility contract; general combinatorial semi-bandit guarantees unsupported | General slate bandit unsupported | Existing finite coverage solving; no adaptive update |
-| Simplex mixture | Implemented Hedge, cumulative anytime Hedge, excluding-origin Fixed Share and separately controlled variants with complete eligible bounded expert losses; see [qualified support](expert-mixtures.md) | Unsupported for those full-information methods | Unsupported for those full-information methods | Fixed/equal mixture only; no adaptive update |
-| Continuous feasible vector | A loss vector alone is unsupported; required projected first-order updates use a separately typed convex objective/gradient oracle | Unsupported without a separately qualified oracle/estimator | General bandit convex optimization unsupported | Static constrained solve when all required objective inputs are supplied |
-| Information acquisition | Generic online full-vector acquisition learner unsupported; complete modeled scores belong to a separate static problem | Required equal-allocation/successive-halving baseline with purchased observation/fidelity feedback | Unsupported unless that exact aggregate observation is admitted by the implemented baseline | Stop/abstain or a declared nonadaptive purchase plan |
+| Discrete choice | Generic full-vector discrete learner unsupported; an explicit adapter may expose only the selected outcome to a qualified chosen-only method | Implemented (unreleased v5 source): genuine chosen-action UCB1/Exp3; unused full-vector members are not imputed | Implemented (unreleased v5 source): genuine chosen-action UCB1/Exp3 with declared bounded scalar outcome | Fixed choice/abstention only; no adaptive update |
+| Subset/slate | Generic online full-information subset learner unsupported; modeled coverage belongs to the static solver route | Implemented (unreleased v5 source): real subset/acquisition baseline within its qualified visibility contract; general combinatorial semi-bandit guarantees unsupported | General slate bandit unsupported | Existing finite coverage solving; no adaptive update |
+| Simplex mixture | Implemented (unreleased v5 source): Hedge, cumulative anytime Hedge, excluding-origin Fixed Share and separately controlled variants with complete eligible bounded expert losses; see [qualified support](expert-mixtures.md) | Unsupported for those full-information methods | Unsupported for those full-information methods | Fixed/equal mixture only; no adaptive update |
+| Continuous feasible vector | A loss vector alone is unsupported; implemented (unreleased v5 source) projected first-order updates use a separately typed convex objective/gradient oracle | Unsupported without a separately qualified oracle/estimator | General bandit convex optimization unsupported | Static constrained solve when all required objective inputs are supplied |
+| Information acquisition | Generic online full-vector acquisition learner unsupported; complete modeled scores belong to a separate static problem | Implemented (unreleased v5 source): equal-allocation/successive-halving baseline with purchased observation/fidelity feedback | Unsupported unless that exact aggregate observation is admitted by the implemented baseline | Stop/abstain or a declared nonadaptive purchase plan |
 
 Pairwise preference feedback is an additional distinct shape. Generic preference
 learning remains evidence-gated research. No row above may turn an ordering,
@@ -320,10 +321,11 @@ flowchart LR
 ## Dependency direction and staged extraction
 
 Start with one maintained distribution and logical modularity. The implemented
-`coleman.core` namespace contains minimal contracts, temporal/numeric primitives
-and direct-use structural protocols. The separately implemented expert learners
-and TCPCI mapping depend on those leaves; additional learning families remain
-planned. These namespaces may have internal submodules;
+`coleman.core` namespace contains minimal contracts, temporal/numeric primitives,
+and direct-use structural protocols. The implemented expert learners, discrete
+bandits, continuous forecasting/optimization, subset acquisition, TCPCI mapping,
+and synthetic portfolio reference depend on those leaves; continuing v5.x
+expansion families remain planned. These namespaces may have internal submodules;
 there is no requirement to publish one wheel per abstraction. Existing import
 paths remain subject to the explicit compatibility policy.
 
@@ -468,13 +470,14 @@ prospective speedup study. The one-build slice verifies wiring and accounting;
 multi-build learning and interrupted stochastic continuation need their own
 qualification tests.
 
-The v5 extraction must keep this native behavior through the qualified CI adapter
-and add a runtime-free solver path using the same core contracts. The later
-synthetic portfolio reference adds independent virtual books, holdings/cash,
-turnover/fees, state transitions and later feedback. It must also show supplied
-signals → learner → constrained solve → independently checked executed accounting,
-and compare matched component ablations. The finite baseline above does not
-already implement that system.
+The v5 architecture keeps this native behavior through the qualified CI adapter
+and provides a runtime-free solver path using the same core contracts. The
+separate [synthetic portfolio reference](synthetic-portfolio.md) (qualified in
+unreleased v5 source) adds independent virtual books, holdings/cash,
+turnover/fees, state transitions, and later feedback, composing supplied
+signals → learner → constrained solve → independently checked executed
+accounting alongside matched component ablations. The finite coverage baseline
+above remains a separate stateless route.
 
 ## Interaction, interruption and recovery
 
@@ -499,7 +502,7 @@ guarantees do not implement an external-effect outbox or job scheduler.
 
 The following is the proposed broader durable execution interaction. Its
 executor/reconciliation service is separate future work. A caller may omit the
-session/storage participants and perform direct calls with caller-owned delivery
+session/storage participants and make direct calls with caller-owned delivery
 responsibility; the local adapter above admits bounded offline callbacks only.
 
 ```mermaid
@@ -598,7 +601,7 @@ v5.0 implementation scope.
 
 Every qualified capability needs independent arithmetic/reference evidence,
 versioned fixtures, its stated numerical tolerances and action/feedback rejection
-cases. Stateful paths additionally need real interruption/resumption, duplication,
+cases. Stateful paths also need real interruption/resumption, duplication,
 conflict/concurrency and RNG equivalence checks. Independent direct-use examples
 and complete CI/non-CI flows run through a noneditable installed wheel outside
 the repository. New core import checks cover CLI/MCP/CI/storage absence. Agreement
@@ -610,11 +613,8 @@ issue branches targeting it. Stable v4 maintenance remains on `main`. Intermedia
 merges publish neither stable releases nor automatic prereleases. Alpha/beta/RC
 version selection is rehearsed locally in isolated repositories; any later
 prerelease publication needs its own explicit qualification decision. One final
-stable v5 publication is a distinct release gate after integration into `main`.
-Routing must be dry-run before downstream breaking merges. The architecture
-delivery changes release configuration, documentation and
-verification only; it does not extract algorithms or silently bump installed
-package metadata to claim a completed v5.
+stable v5 publication is a distinct release gate after integration into `main`;
+package metadata remains `4.20.0` until that release gate passes.
 
 For existing implementation detail, continue with
 [versioned measurements](domain-results.md),

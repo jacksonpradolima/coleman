@@ -49,7 +49,7 @@ For **old results**, use their matching native schema or the explicit
 dimensionless, higher-is-better scores. APFDc is neither seconds nor money.
 `APFDcMetric` intentionally exposes the same score through `fitness` and `cost`.
 A duration cost or a minimizing loss such as `1 - NAPFD` needs a separately
-named quantity/transform; reading an old column does not perform that conversion.
+named quantity/transform; reading an old column does not convert it.
 
 For **old executable state**, preserve the original trusted wheel, lock,
 configuration, input, runtime and root. A changed producer/runtime needs its
@@ -194,7 +194,7 @@ migrate the old checkpoint.
 `LocalCheckpointStore.load()` is a trusted native pickle loader, not a metadata
 compatibility inspector. The qualified workflow wrapper adds root/frontier checks
 and full PCG64/cache binding, with the outer runtime check before native loading.
-Do not invoke pickle merely to discover whether historical state is compatible.
+Do not invoke pickle only to discover whether historical state is compatible.
 Current isolated native continuation is distinct from adopting arbitrary old
 pickles, moving their root, or running process-global RNG state concurrently.
 
@@ -254,7 +254,7 @@ physical charges from missing instrumentation.
 
 ## Click CLI migration guide
 
-All supported product console entrypoints (`coleman`, `coleman-task`,
+All supported product console entry points (`coleman`, `coleman-task`,
 `coleman-mcp`, `coleman-task-mcp`), `python -m coleman.{benchmarks,corpus}`
 transports, `coleman.transports.*` ETL/capture CLIs and supported SDK example
 CLIs now use **Click (`click==8.1.8`)** via the optional `[cli]` extra.
@@ -262,7 +262,7 @@ CLIs now use **Click (`click==8.1.8`)** via the optional `[cli]` extra.
 1. **Base wheel remains Click-free:** installing only the base wheel (`pydantic`
    and `packaging`) never installs or imports `click`. Direct Python calls into
    learners, bandits, solvers, contracts and problem adapters require no `[cli]`
-   extra. Invoking a CLI entrypoint without `[cli]` raises
+   extra. Invoking a CLI entry point without `[cli]` raises
    `CapabilityUnavailableError` with explicit `[cli]` installation guidance and
    creates no workspace or output files.
 2. **Deliberate `coleman sweep --grid` usage change:** Click accepts one

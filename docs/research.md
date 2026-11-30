@@ -22,8 +22,8 @@ records the preferred citation.
 News Article Recommendation._ WWW, 2010.**
 [Author preprint](https://arxiv.org/abs/1003.0146).
 
-This introduces LinUCB in a recommendation setting. It provides algorithmic
-background for a contextual family, rather than evidence about this CI runner.
+Li et al. introduce LinUCB in a recommendation setting, providing algorithmic
+background for a contextual family rather than evidence about this CI runner.
 Continue with [contextual feature availability](policies.md#contextual-policies)
 and [point-in-time observations](point-in-time-observations.md).
 
@@ -55,7 +55,7 @@ shipped vs planned v5.x research tracks.
 and an application to boosting._ Journal of Computer and System Sciences 55(1),
 119–139, 1997.** [Author paper](https://www.schapire.net/papers/FreundSc95.pdf).
 
-This supplies the decision-theoretic mixture-loss setting: the complete bounded
+Freund and Schapire formalize the decision-theoretic mixture-loss setting: the complete bounded
 expert loss vector is observed, and the mixture is compared with a retrospective
 fixed expert. Follow the [expert-mixture walkthrough](expert-mixtures.md) for
 COLEMAN's exact input contract and constant-rate method. A coefficient vector
@@ -87,7 +87,7 @@ costs.
 Applications._ ICML, PMLR 28(1), 151–159, 2013.**
 [Original proceedings and paper](https://proceedings.mlr.press/v28/chen13a.html).
 
-This provides a foundation for thinking about subset actions, component feedback
+Chen, Wang, and Yuan provide a foundation for thinking about subset actions, component feedback
 and reward structure. Read it alongside [the policy families](policies.md) and
 [finite coverage selection](finite-coverage.md). A native full-ranking adaptation
 or a finite solver is not automatically the paper's online feedback/oracle model;
@@ -99,7 +99,7 @@ check the actual assumptions before applying a guarantee.
 ACM Transactions on Knowledge Discovery from Data 6(4), 2012.**
 [Publisher and DOI](https://doi.org/10.1145/2382577.2382579).
 
-This explains how information unavailable at prediction time can compromise an
+Kaufman et al. explain how information unavailable at prediction time can compromise an
 experiment. In CI, an eventual verdict, corrected duration or late report can be
 present in a later export without being available to an earlier policy.
 [Late results and corrections](decisions/001-point-in-time-observations.md)

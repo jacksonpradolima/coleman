@@ -73,7 +73,7 @@ assumption. See the [research reading path](research.md#evaluation-and-interpret
 Report these separately. State practical-equivalence thresholds, uncertainty,
 heterogeneity, failed/aborted runs and resource observations before promoting a
 candidate. The [current evidence status](roadmap.md) records the unfinished
-historical confirmation; it is not hidden by the administrative issue closure.
+historical confirmation explicitly.
 
 ## Move toward an operational decision
 

@@ -17,7 +17,7 @@ do not install a second overlapping package or start a service.
 
 | You want to use | Select | Direct dependencies added |
 | --- | --- | --- |
-| Core contracts, objectives, shipped learners/bandits, finite/continuous solvers and JSON codecs | Base wheel | Pydantic and packaging |
+| Core contracts, objectives, included learners/bandits, finite/continuous solvers and JSON codecs | Base wheel | Pydantic and packaging |
 | Console commands (`coleman`, `coleman-task`, `coleman-mcp`, `coleman-task-mcp`) and example CLIs | `cli` | Click (`click==8.1.8`, lazily imported by CLIs only) |
 | Native TCPCI execution, source/Parquet workflows and DuckDB results | `ci` (add `cli` for `coleman` CLI) | DuckDB, NumPy, Polars, PyArrow and PyYAML |
 | Analytical Parquet/DuckDB operations and normal-model statistical evaluation | `analytics` | DuckDB, NumPy, Polars, PyArrow, SciPy and scikit-posthocs |
@@ -154,7 +154,8 @@ conversion, loss and feasibility examples.
 
 ## Use a learner, MAB or solver independently
 
-The three standalone examples use the base wheel. Copy them from the same
+Three standalone composition examples (`learning_only.py`, `mab_only.py`, and
+`solver_only.py`) run with the base wheel alone. Copy them from the same
 reviewed checkout into the consumer environment before changing directory:
 
 ```bash
@@ -179,7 +180,7 @@ checkout before the copy commands.
 The learning and MAB classes in these three composition examples belong to the
 copied user application. They exercise the public structural protocols and
 conformance harness, including restored continuation. The separate
-[expert-mixture guide](expert-mixtures.md) uses the actual shipped Hedge, anytime
+[expert-mixture guide](expert-mixtures.md) uses the included Hedge, anytime
 Hedge, Fixed Share and controlled full-information learners from the base wheel;
 it also covers the joint constrained L1 output without a runner or store.
 The MAB composition example does not qualify a built-in chosen-feedback method.
@@ -281,7 +282,7 @@ executable state.
 ## Keep consumer compatibility separate from a research lock
 
 The wheel currently declares exact direct dependency pins. The development and
-research `uv.lock` additionally freezes transitive versions. A normal consumer
+research `uv.lock` also freezes transitive versions. A normal consumer
 installation resolves those transitive requirements in its own environment;
 it does not automatically inherit the contributor lock.
 

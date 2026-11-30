@@ -80,7 +80,7 @@ flowchart TD
 | Query results with your analytical tools | [Parquet, embedded DuckDB or optional ClickHouse](#results-and-live-observability), SQL and Polars analysis, with configuration and provenance retained locally |
 | Stress a difficult CI decision | [32 deterministic interaction-covering cases](docs/ci-stress-laboratory.md), explicit truth and feedback clocks, native Parquet and resumable agents |
 | Replay late CI outcomes | [Typed delayed-feedback replay](docs/causal-replay.md), explicit maturity/receipt, immutable live decisions and pending feedback; requires the unreleased v5 source wheel |
-| Resume independent adaptive recipes | [Owned state and complete checkpoints](docs/state-recovery.md): explicit RNG buffers, pending labels, predictor/cache and applied/virtual paths, with bounded replay retention and local acknowledgements; requires the unreleased v5 source wheel |
+| Resume independent adaptive recipes | [Owned state and complete checkpoints](docs/state-recovery.md): explicit RNG buffers, pending labels, predictor/cache and applied/virtual paths, with bounded replay retention and local acknowledgments; requires the unreleased v5 source wheel |
 | Manage changing CI recipes safely | [Versioned eligibility and explicit ownership](docs/registry-lifecycle.md): prospective lifecycle, original feedback epochs and checked declared roots across complete 32-child checkpoints; requires the unreleased v5 source wheel |
 | Combine declared CI experts | [Full-information expert mixtures](docs/expert-mixtures.md): Hedge, anytime Hedge and Fixed Share, plus separately controlled coefficients with target sharing, hard bounds, release cadence and a joint L1 movement penalty; requires the unreleased v5 source wheel |
 | Learn from the CI recipe you actually run | [Standalone chosen-feedback learners](docs/discrete-feedback.md): sampled Exp3 with its actual finite-grid selection mass, stationary UCB1 and complete owned RNG/state continuation; requires the unreleased v5 source wheel |
@@ -104,7 +104,7 @@ flowchart TD
 | Allocate resources under declared scenarios | [Scenario-payoff allocation](docs/scenario-payoffs.md), signed outcomes, resource constraints and conservative evidence handling |
 | Check a CI decision before adoption | [Independent mathematical benchmarks](docs/decision-benchmarks.md), [protected comparisons](docs/protected-evaluation.md) and [operational accounting](docs/operational-pilot.md) |
 | Extend or integrate the platform | [Library API](#library-api), [application API and optional MCP](docs/application-api.md), [versioned domain results](docs/domain-results.md), hooks and [runner extensions](docs/extensibility.md) |
-| Tune an experiment and return to it later | [Durable experiment workflows](docs/durable-experiments.md): typed Random/UCB plans, bounded grids, native checkpoint recovery and a separate audited evaluation stage; requires this source revision's wheel |
+| Tune an experiment and return to it later | [Durable experiment workflows](docs/durable-experiments.md): typed Random/UCB plans, bounded grids, native checkpoint recovery and a separate audited evaluation stage; requires the unreleased v5 source wheel |
 
 The workflows retain their own assumptions: a source conversion, controlled fault,
 mathematical check and historical policy comparison answer different questions.
@@ -136,7 +136,7 @@ recipes actually consume and emit, their factory/window restrictions, and how to
 retain versioned pre-evaluation rankings without treating scores as probabilities.
 Three legacy factory routes need the documented explicit window-agent construction;
 the audit preserves those limits alongside the 34 successful factory recipes.
-This new audit API requires the reviewed source wheel; the published v4 runner
+This new audit API requires the unreleased v5 source wheel; the published v4 runner
 keeps its existing behavior. The
 [constructor reference](docs/api/policy.md) gives the exact API; configuration packs
 cover a subset of the policies. The [baseline workflow](docs/comparable-baselines.md)

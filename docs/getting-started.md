@@ -18,10 +18,10 @@ mkdir coleman-first-run
 cd coleman-first-run
 python3.14 -m venv .venv
 source .venv/bin/activate
-python -m pip install "https://github.com/jacksonpradolima/coleman/releases/download/v4.19.0/coleman-4.19.0-py3-none-any.whl#sha256=070e21c19fb7e3f2e392bd68706c354ed5ab7f76b86db80f5f1bdc5721b767bd"
+python -m pip install "https://github.com/jacksonpradolima/coleman/releases/download/v4.19.1/coleman-4.19.1-py3-none-any.whl#sha256=ca470ba2be14ca755952f0bb3bc92615d76b90f95ebdd41dc1cdc9847713cc93"
 ```
 
-For the unreleased v5 source, install the reviewed wheel with `[ci]` (or
+For the unreleased v5 source wheel, install with `[ci]` (or
 `[ci,cli]` if you also invoke `coleman` console commands) using the
 [component guide](core-installation.md). The pinned v4 command above retains its
 original dependencies. Native durable workflows have their own Linux/macOS
@@ -78,7 +78,7 @@ Run it:
 python first_run.py
 ```
 
-Each build contains three tests costing one, two and four seconds. The `0.5`
+Each build contains three tests with quoted durations of one, two, and four seconds. The `0.5`
 ratio gives a modeled budget of 3.5 seconds per build. Recorded verdicts feed the
 RNFail learning signal after scheduling. The policies share data, budget and seed.
 The native runner simulates scheduling against those records; it does not launch
@@ -88,7 +88,7 @@ The program prints a deterministic run ID and its directory. The
 [input guide](input-data.md) explains the columns; [concepts](concepts.md)
 explains the feedback loop.
 
-## 3. Inspect the result
+## 3. Inspect the Parquet results
 
 The run directory contains resolved configuration, environment provenance,
 partitioned results and enabled checkpoints:
