@@ -626,6 +626,31 @@ def _family_disposition(
     return "completed", None
 
 
+def _execute_family_cases(
+    protocol: StudyInput,
+    family: Family,
+    output: Path,
+    guard: Callable[[], None],
+) -> tuple[tuple[CaseRun, ...], str | None]:
+    """Run or mark unstarted every (setting, case) cell for one family."""
+    cases = []
+    limited: str | None = None
+    for setting in (s for s in protocol.settings if s.family == family):
+        for case in protocol.cases:
+            if limited is None:
+                value = _run_case(protocol, case, setting, guard)
+                if value.status == "resource_limited":
+                    limited = value.reason
+            else:
+                value = _unstarted_case(case, setting)
+            content = value.to_json()
+            if output_exceeds(64 * 1024**2 - len(content.encode()), root=output.parent, maximum_entries=8192):
+                raise ResourceLimitError("study-retained-output-above64MiB")
+            ArtifactWriter(output).write_immutable(output / f"setting-{setting.slot}-{case.case_id}.json", content)
+            cases.append(value)
+    return tuple(cases), limited
+
+
 def run_family(protocol: StudyInput, family: Family, repetition: int, output: Path) -> FamilyRun:
     """Execute one actual bounded family process and preserve each original case.
 
@@ -671,24 +696,8 @@ def run_family(protocol: StudyInput, family: Family, repetition: int, output: Pa
         if memory is None or memory > 512:
             raise ResourceLimitError("family-peak-rss-unavailable-or-above512MiB")
 
-    cases = []
-    limited = None
-    for setting in (s for s in protocol.settings if s.family == family):
-        for case in protocol.cases:
-            if limited is None:
-                value = _run_case(protocol, case, setting, guard)
-                if value.status == "resource_limited":
-                    limited = value.reason
-            else:
-                value = _unstarted_case(case, setting)
-            content = value.to_json()
-            if output_exceeds(64 * 1024**2 - len(content.encode()), root=output.parent, maximum_entries=8192):
-                raise ResourceLimitError("study-retained-output-above64MiB")
-            ArtifactWriter(output).write_immutable(output / f"setting-{setting.slot}-{case.case_id}.json", content)
-            cases.append(value)
-    return _finish_family(
-        _FamilyContext(protocol, (family, repetition), output, started, runtime), tuple(cases), limited
-    )
+    cases, limited = _execute_family_cases(protocol, family, output, guard)
+    return _finish_family(_FamilyContext(protocol, (family, repetition), output, started, runtime), cases, limited)
 
 
 def _finish_family(context: _FamilyContext, cases: tuple[CaseRun, ...], limited: str | None) -> FamilyRun:

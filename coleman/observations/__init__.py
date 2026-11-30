@@ -29,22 +29,25 @@ if TYPE_CHECKING:
     )
     from coleman.observations.providers import ObservationProvider, OfflineObservationProvider
 
+_CONTRACTS_MOD = "coleman.observations.contracts"
+_MEAN_MOD = "coleman.observations.mean"
+
 _EXPORTS = {
-    "EVENT_AGE_SECONDS": ("coleman.observations.mean", "EVENT_AGE_SECONDS"),
-    "MAXIMUM_REVISIONS": ("coleman.observations.contracts", "MAXIMUM_REVISIONS"),
-    "DecisionSignal": ("coleman.observations.contracts", "DecisionSignal"),
-    "MeanEstimate": ("coleman.observations.mean", "MeanEstimate"),
-    "ObservationHistory": ("coleman.observations.contracts", "ObservationHistory"),
+    "EVENT_AGE_SECONDS": (_MEAN_MOD, "EVENT_AGE_SECONDS"),
+    "MAXIMUM_REVISIONS": (_CONTRACTS_MOD, "MAXIMUM_REVISIONS"),
+    "DecisionSignal": (_CONTRACTS_MOD, "DecisionSignal"),
+    "MeanEstimate": (_MEAN_MOD, "MeanEstimate"),
+    "ObservationHistory": (_CONTRACTS_MOD, "ObservationHistory"),
     "ObservationProvider": ("coleman.observations.providers", "ObservationProvider"),
-    "ObservationRevision": ("coleman.observations.contracts", "ObservationRevision"),
-    "ObservationSnapshot": ("coleman.observations.contracts", "ObservationSnapshot"),
+    "ObservationRevision": (_CONTRACTS_MOD, "ObservationRevision"),
+    "ObservationSnapshot": (_CONTRACTS_MOD, "ObservationSnapshot"),
     "OfflineObservationProvider": ("coleman.observations.providers", "OfflineObservationProvider"),
-    "QuantityMeanModel": ("coleman.observations.mean", "QuantityMeanModel"),
-    "SignalProvenance": ("coleman.observations.contracts", "SignalProvenance"),
-    "SignalRequest": ("coleman.observations.contracts", "SignalRequest"),
-    "TrainingSet": ("coleman.observations.mean", "TrainingSet"),
-    "fit_quantity_mean": ("coleman.observations.mean", "fit_quantity_mean"),
-    "prepare_training": ("coleman.observations.mean", "prepare_training"),
+    "QuantityMeanModel": (_MEAN_MOD, "QuantityMeanModel"),
+    "SignalProvenance": (_CONTRACTS_MOD, "SignalProvenance"),
+    "SignalRequest": (_CONTRACTS_MOD, "SignalRequest"),
+    "TrainingSet": (_MEAN_MOD, "TrainingSet"),
+    "fit_quantity_mean": (_MEAN_MOD, "fit_quantity_mean"),
+    "prepare_training": (_MEAN_MOD, "prepare_training"),
     "publish_model": ("coleman.observations.artifacts", "publish_model"),
     "publish_signal": ("coleman.observations.artifacts", "publish_signal"),
 }

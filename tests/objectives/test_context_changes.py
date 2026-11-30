@@ -136,15 +136,17 @@ def test_context_binds_parameters_not_only_the_same_human_reference():
     with pytest.raises(ValueError, match="Conflicting"):
         deduplicate_semantic_requests((first, second))
     for invalid in [[], (first,) * 4097]:
+        _arg_0 = cast(Any, invalid)
         with pytest.raises(ValueError):
-            deduplicate_semantic_requests(cast(Any, invalid))
+            deduplicate_semantic_requests(_arg_0)
 
 
 def test_context_rejects_missing_conflicting_and_direction_substituted_definitions():
     original = context()
     for changed in [(), (definition(-10.0),), (definition(), definition())]:
+        _arg_0 = original.model_copy(update={"transforms": changed})
         with pytest.raises(ValueError):
-            SemanticContext.model_validate(original.model_copy(update={"transforms": changed}))
+            SemanticContext.model_validate(_arg_0)
     term = original.objective.terms[0].model_copy(update={"direction": "minimize"})
     objective = ObjectiveDefinition.model_validate(original.objective.model_copy(update={"terms": (term,)}))
     with pytest.raises(ValueError, match="direction"):
@@ -156,8 +158,9 @@ def test_context_rejects_missing_conflicting_and_direction_substituted_definitio
     )
     with pytest.raises(ValueError, match="exact input"):
         context(objective=changed)
+    _arg_0 = original.objective.model_copy(update={"terms": (term, term)})
     with pytest.raises(ValueError):
-        ObjectiveDefinition.model_validate(original.objective.model_copy(update={"terms": (term, term)}))
+        ObjectiveDefinition.model_validate(_arg_0)
     invalid = request().request.model_copy(update={"objective": ref("other")})
     with pytest.raises(ValueError, match="objective"):
         SemanticRequest(schema_version=1, request=invalid, context=original)
@@ -238,8 +241,9 @@ def test_future_change_never_rewrites_old_content_or_executes_a_migration():
     with pytest.raises(ValueError, match="binding"):
         validate_change(declared, stream=declared.stream, current=declared.replacement, frontier=1)
     for invalid in [True, -1, "1"]:
+        _kw_0 = cast(Any, invalid)
         with pytest.raises(ValueError):
-            validate_change(declared, stream=declared.stream, current=first.binding, frontier=cast(Any, invalid))
+            validate_change(declared, stream=declared.stream, current=first.binding, frontier=_kw_0)
     for updates in [
         {"replacement": first.binding},
         {"migration": ref("unexpected")},
@@ -257,8 +261,9 @@ def test_timed_change_requires_consistent_supplied_future_instants():
     for instant in [None, now + timedelta(days=1), now + timedelta(days=2), datetime(2026, 1, 1)]:
         with pytest.raises(ValueError):
             validate_change(declared, **common, frontier_at=instant)
+    _arg_0 = change()
     with pytest.raises(ValueError):
-        validate_change(change(), **common, frontier_at=now)
+        validate_change(_arg_0, **common, frontier_at=now)
 
 
 def signed_context(member=None):
@@ -290,15 +295,17 @@ def test_signed_request_freezes_scale_to_producing_request_and_full_definition()
     core, ctx = signed_context()
     value = SemanticRequest(schema_version=1, request=core, context=ctx)
     assert SemanticRequest.from_json(value.to_json()).to_json() == value.to_json()
+    _kw_0 = ctx.model_copy(update={"scale_selections": ()})
     with pytest.raises(ValueError, match="preselected"):
-        SemanticRequest(schema_version=1, request=core, context=ctx.model_copy(update={"scale_selections": ()}))
+        SemanticRequest(schema_version=1, request=core, context=_kw_0)
     selection = ctx.scale_selections[0]
     mismatched = ScaleSelection.model_validate(
         selection.model_copy(update={"decision_fingerprint": "sha256:" + "0" * 64})
     )
     for changes in [{"scale_selections": (mismatched,)}, {"scale_selections": (selection, selection)}]:
+        _kw_0 = ctx.model_copy(update=changes)
         with pytest.raises(ValueError):
-            SemanticRequest(schema_version=1, request=core, context=ctx.model_copy(update=changes))
+            SemanticRequest(schema_version=1, request=core, context=_kw_0)
     with pytest.raises(ValueError, match="supplied loss"):
         context(scale_selections=(selection,))
     changed_core = DecisionRequest.model_validate(core.model_copy(update={"decision_id": "different"}))
@@ -318,24 +325,19 @@ def test_scale_member_coverage_rejects_foreign_partial_duplicate_and_mixed_choic
     complete = SemanticContext.model_validate(ctx.model_copy(update={"scale_selections": (second, first)}))
     assert SemanticRequest(schema_version=1, request=core, context=complete).context.scale_selections
     alternate = ScaleSelection.model_validate(first.model_copy(update={"outcome": ref("another-outcome")}))
+    _kw_0 = ctx.model_copy(update={"scale_selections": (first, alternate, second)})
     with pytest.raises(ValueError, match="cover"):
-        SemanticRequest(
-            schema_version=1,
-            request=core,
-            context=ctx.model_copy(update={"scale_selections": (first, alternate, second)}),
-        )
+        SemanticRequest(schema_version=1, request=core, context=_kw_0)
     global_choice = ScaleSelection.model_validate(first.model_copy(update={"member": None}))
+    _kw_0 = ctx.model_copy(update={"scale_selections": (first, global_choice)})
     with pytest.raises(ValueError, match="global"):
-        SemanticRequest(
-            schema_version=1, request=core, context=ctx.model_copy(update={"scale_selections": (first, global_choice)})
-        )
+        SemanticRequest(schema_version=1, request=core, context=_kw_0)
     history = second.scale.snapshot.model_copy(update={"source": ref("another-shared-history")})
     different_scale = fit_rolling_scale(second.scale.definition, history, frozen_at=second.scale.frozen_at)
     second = ScaleSelection.model_validate(second.model_copy(update={"scale": different_scale}))
+    _kw_0 = ctx.model_copy(update={"scale_selections": (first, second)})
     with pytest.raises(ValueError, match="same frozen scale"):
-        SemanticRequest(
-            schema_version=1, request=core, context=ctx.model_copy(update={"scale_selections": (first, second)})
-        )
+        SemanticRequest(schema_version=1, request=core, context=_kw_0)
 
 
 @pytest.mark.parametrize("owner", ["context", "objective", "transform", "constraint"])
@@ -375,10 +377,9 @@ def test_controls_bind_exact_members_and_reject_future_origin_declarations():
     controls = MixtureControls.from_json((FIXTURES / "mixture-controls-l1-v1.json").read_bytes())
     core, _ = signed_context()
     ctx = context(controls=controls, initial_prior=controls.initial_prior)
+    _kw_0 = core.model_copy(update={"objective": ctx.objective.reference})
     with pytest.raises(ValueError, match="mixture action"):
-        SemanticRequest(
-            schema_version=1, request=core.model_copy(update={"objective": ctx.objective.reference}), context=ctx
-        )
+        SemanticRequest(schema_version=1, request=_kw_0, context=ctx)
     space = MixtureSpace(
         feasible_set=ref("experts"),
         members=tuple(weight.member for weight in controls.initial_prior.weights),
@@ -395,15 +396,16 @@ def test_controls_bind_exact_members_and_reject_future_origin_declarations():
     origin = controls.output.origin.model_copy(update={"lineage": future})
     output = controls.output.model_copy(update={"origin": origin})
     conflicting = controls.model_copy(update={"output": output})
+    _kw_0 = context(controls=conflicting)
     with pytest.raises(ValueError, match="declaration"):
-        SemanticRequest(schema_version=1, request=core, context=context(controls=conflicting))
+        SemanticRequest(schema_version=1, request=core, context=_kw_0)
+    _kw_0 = controls.initial_prior.model_copy(update={"reference": ref("other-prior")})
     with pytest.raises(ValueError, match="conflicting initial"):
-        context(
-            controls=controls, initial_prior=controls.initial_prior.model_copy(update={"reference": ref("other-prior")})
-        )
+        context(controls=controls, initial_prior=_kw_0)
     foreign_space = MixtureSpace(feasible_set=ref("experts"), members=(ref("alien"),), profile="binary64-simplex-v1")
+    _kw_0 = core.model_copy(update={"space": foreign_space})
     with pytest.raises(ValueError, match="Initial prior"):
-        SemanticRequest(schema_version=1, request=core.model_copy(update={"space": foreign_space}), context=ctx)
+        SemanticRequest(schema_version=1, request=_kw_0, context=ctx)
 
 
 def test_known_change_declaration_cannot_follow_its_own_effective_instant():

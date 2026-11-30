@@ -290,8 +290,9 @@ def test_future_or_unknown_visibility_cannot_enter_fit(field):
         fields["received_at"] = NOW + timedelta(days=2)
     timing = FeedbackTiming(**fields)
     altered = sample.model_copy(update={"timing": timing})
+    _arg_0 = history.model_copy(update={"samples": (altered, *history.samples[1:])})
     with pytest.raises(ValueError, match="not received"):
-        FitSnapshot.model_validate(history.model_copy(update={"samples": (altered, *history.samples[1:])}))
+        FitSnapshot.model_validate(_arg_0)
 
 
 def test_cutoff_ties_are_eligible_and_wrong_revision_duplicates_reject():
@@ -301,8 +302,9 @@ def test_cutoff_ties_are_eligible_and_wrong_revision_duplicates_reject():
     rows = (history.samples[0].model_copy(update={"timing": timing}), *history.samples[1:])
     assert FitSnapshot.model_validate(history.model_copy(update={"samples": rows})).samples
     duplicate = history.samples[0].model_copy(update={"observation": ref(history.samples[0].observation.id, "v2")})
+    _arg_0 = history.model_copy(update={"samples": (*history.samples, duplicate)})
     with pytest.raises(ValueError, match="one revision"):
-        FitSnapshot.model_validate(history.model_copy(update={"samples": (*history.samples, duplicate)}))
+        FitSnapshot.model_validate(_arg_0)
 
 
 def test_frozen_scale_reader_recomputes_all_facts_and_rejects_backdated_freeze():
@@ -317,8 +319,9 @@ def test_frozen_scale_reader_recomputes_all_facts_and_rejects_backdated_freeze()
         {"definition": result.definition.model_copy(update={"lineage": lineage(declared_at=NOW)})},
     ]
     for changes in mutations:
+        _arg_0 = result.model_copy(update=changes)
         with pytest.raises(ValueError):
-            FrozenScale.model_validate(result.model_copy(update=changes))
+            FrozenScale.model_validate(_arg_0)
 
 
 def test_delayed_outcome_uses_original_selection_and_cannot_use_later_fit():
@@ -341,8 +344,9 @@ def test_delayed_outcome_uses_original_selection_and_cannot_use_later_fit():
 
 def test_ongoing_targets_do_not_allow_the_producing_outcome_into_its_own_fit():
     timing = decision_timing(mode="ongoing", target_start=NOW - timedelta(days=30))
+    _kw_0 = ref("observation-2", "corrected-v2")
     with pytest.raises(ValueError, match="Producing outcome"):
-        selected(timing=timing, outcome=ref("observation-2", "corrected-v2"))
+        selected(timing=timing, outcome=_kw_0)
     assert selected(timing=timing).timing.mode == "ongoing"
 
 
@@ -351,8 +355,9 @@ def test_per_member_scope_and_exact_versions_are_required():
     member = ref("expert-a")
     good = selected(definition=definition, member=member)
     assert good.member == member
+    _arg_0 = good.model_copy(update={"member": ref("expert-a", "v2")})
     with pytest.raises(ValueError, match="another expert"):
-        ScaleSelection.model_validate(good.model_copy(update={"member": ref("expert-a", "v2")}))
+        ScaleSelection.model_validate(_arg_0)
     with pytest.raises(ValueError, match="scope"):
         frozen(definition=definition)
 
@@ -389,20 +394,25 @@ def test_incompatible_physical_units_meaning_horizon_and_bindings_reject():
         {"quantity": definition.quantity.model_copy(update={"interpretation": "priority_score"})},
     ]
     for changes in cases:
+        _arg_0 = definition.model_copy(update=changes)
         with pytest.raises(ValueError):
-            RollingScaleSpec.model_validate(definition.model_copy(update=changes))
+            RollingScaleSpec.model_validate(_arg_0)
     selection = selected()
+    _arg_0 = selection.model_copy(update={"definition": loss_spec(scale_spec(window=2))})
     with pytest.raises(ValueError, match="binding differs"):
-        ScaleSelection.model_validate(selection.model_copy(update={"definition": loss_spec(scale_spec(window=2))}))
+        ScaleSelection.model_validate(_arg_0)
     wrong_quantity = meaning(unit="another_credit")
+    _arg_0 = selection.model_copy(update={"definition": loss_spec(input=wrong_quantity)})
     with pytest.raises(ValueError, match="quantity/units/horizon"):
-        ScaleSelection.model_validate(selection.model_copy(update={"definition": loss_spec(input=wrong_quantity)}))
+        ScaleSelection.model_validate(_arg_0)
+    _kw_0 = selection.definition.output.model_copy(update={"horizon": ref("other-horizon")})
     with pytest.raises(ValueError, match="same horizon"):
-        loss_spec(output=selection.definition.output.model_copy(update={"horizon": ref("other-horizon")}))
+        loss_spec(output=_kw_0)
+    _arg_0 = selection.model_copy(
+        update={"definition": loss_spec(lineage=lineage(declared_at=NOW + timedelta(days=1)))}
+    )
     with pytest.raises(ValueError, match="declared after"):
-        ScaleSelection.model_validate(
-            selection.model_copy(update={"definition": loss_spec(lineage=lineage(declared_at=NOW + timedelta(days=1)))})
-        )
+        ScaleSelection.model_validate(_arg_0)
 
 
 def test_valid_score_or_loss_schema_cannot_substitute_for_raw_outcome_interpretation():
@@ -414,8 +424,9 @@ def test_valid_score_or_loss_schema_cannot_substitute_for_raw_outcome_interpreta
     )
     with pytest.raises(ValueError, match="raw or monetary"):
         scale_spec(quantity=score)
+    _kw_0 = loss_spec().output
     with pytest.raises(ValueError, match="raw or monetary"):
-        loss_spec(input=loss_spec().output)
+        loss_spec(input=_kw_0)
 
 
 def test_fitter_rejects_a_different_horizon_even_when_numeric_history_is_identical():
@@ -435,8 +446,9 @@ def test_receipt_facts_cannot_be_rewritten_including_signed_zero():
         {"reason": "zero_scale"},
         {"output": result.output.model_copy(update={"value": 0.4})},
     ]:
+        _arg_0 = result.model_copy(update=changes)
         with pytest.raises(ValueError, match="differs"):
-            VolatilityApplication.model_validate(result.model_copy(update=changes))
+            VolatilityApplication.model_validate(_arg_0)
 
 
 def test_small_standard_deviation_survives_internal_variance_below_binary64():
@@ -448,19 +460,24 @@ def test_small_standard_deviation_survives_internal_variance_below_binary64():
 
 
 def test_extreme_standard_deviation_and_operation_boundaries_reject():
+    _kw_0 = scale_spec(window=2)
     with pytest.raises(ValueError, match="overflows"):
-        frozen((-sys.float_info.max, sys.float_info.max), definition=scale_spec(window=2))
+        frozen((-sys.float_info.max, sys.float_info.max), definition=_kw_0)
     smallest = math.ulp(0.0)
+    _kw_0 = scale_spec(window=9)
     with pytest.raises(ValueError, match="underflows"):
-        frozen((0.0,) * 8 + (smallest,), definition=scale_spec(window=9))
+        frozen((0.0,) * 8 + (smallest,), definition=_kw_0)
+    _kw_0 = selected(values=(-2.0, 0.0, 2.0))
     with pytest.raises(ValueError, match="underflows"):
-        application(smallest, selection=selected(values=(-2.0, 0.0, 2.0)))
+        application(smallest, selection=_kw_0)
+    _kw_0 = selected(values=(-1e-200, 0.0, 1e-200))
     with pytest.raises(ValueError, match="overflow"):
-        application(sys.float_info.max, selection=selected(values=(-1e-200, 0.0, 1e-200)))
+        application(sys.float_info.max, selection=_kw_0)
     selection = selected()
     tiny_c = loss_spec(c=smallest)
+    _kw_0 = selection.model_copy(update={"definition": tiny_c})
     with pytest.raises(ValueError, match="overflow"):
-        application(sys.float_info.max, selection=selection.model_copy(update={"definition": tiny_c}))
+        application(sys.float_info.max, selection=_kw_0)
 
 
 @pytest.mark.parametrize("base", [0.0, math.ulp(0.0), 1.0, math.nextafter(1.0, math.inf), 2.0])
@@ -535,17 +552,21 @@ def test_no_computed_loss_has_null_rates_rather_than_zero_over_zero():
 
 def test_summary_conflicts_mixed_groups_empty_and_unbounded_inputs_reject():
     original = application(0.0)
+    _arg_0 = (original, application(-0.0))
+    _kw_1 = ref("development")
     with pytest.raises(ValueError, match="Conflicting"):
-        clipping_statistics((original, application(-0.0)), split=ref("development"))
+        clipping_statistics(_arg_0, split=_kw_1)
+    _arg_0 = (original, application(0.0, name="other", selection=selected(member=ref("expert"))))
+    _kw_1 = ref("development")
     with pytest.raises(ValueError, match="one exact transform"):
-        clipping_statistics(
-            (original, application(0.0, name="other", selection=selected(member=ref("expert")))),
-            split=ref("development"),
-        )
+        clipping_statistics(_arg_0, split=_kw_1)
+    _kw_0 = ref("development")
     with pytest.raises(ValueError, match="at least one"):
-        clipping_statistics((), split=ref("development"))
+        clipping_statistics((), split=_kw_0)
+    _arg_0 = (original for _ in range(4097))
+    _kw_1 = ref("development")
     with pytest.raises(ValueError, match="4096"):
-        clipping_statistics((original for _ in range(4097)), split=ref("development"))
+        clipping_statistics(_arg_0, split=_kw_1)
 
 
 @pytest.mark.parametrize(
@@ -554,8 +575,9 @@ def test_summary_conflicts_mixed_groups_empty_and_unbounded_inputs_reject():
 )
 def test_summary_rejects_inconsistent_serialized_counts(changes):
     stats = clipping_statistics((application(0.0),), split=ref("development"))
+    _arg_0 = stats.model_copy(update=changes)
     with pytest.raises(ValueError):
-        ClippingStats.model_validate(stats.model_copy(update=changes))
+        ClippingStats.model_validate(_arg_0)
 
 
 def test_versioned_readers_reject_future_unknown_duplicate_keys_and_relaxed_strictness():
@@ -565,13 +587,18 @@ def test_versioned_readers_reject_future_unknown_duplicate_keys_and_relaxed_stri
     for record in objects:
         payload = json.loads(record.to_json())
         for changed in [payload | {"schema_version": 2}, payload | {"unexpected": True}]:
+            _target_0 = type(record)
+            _arg_1 = json.dumps(changed)
             with pytest.raises(ValueError):
-                type(record).from_json(json.dumps(changed))
+                _target_0.from_json(_arg_1)
+        _target_0 = type(record)
+        _arg_1 = record.to_json()
         with pytest.raises(ValueError):
-            type(record).model_validate_json(record.to_json(), strict=False)
+            _target_0.model_validate_json(_arg_1, strict=False)
         duplicated = record.to_json().replace('"schema_version":1', '"schema_version":1,"schema_version":1', 1)
+        _target_0 = type(record)
         with pytest.raises(ValueError):
-            type(record).from_json(duplicated)
+            _target_0.from_json(duplicated)
 
 
 def test_immutable_continuation_is_new_snapshot_and_preserves_old_output():

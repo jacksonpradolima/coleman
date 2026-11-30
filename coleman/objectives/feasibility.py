@@ -112,7 +112,7 @@ class FiniteFeasibilityRequest(CoreContract):
         """Canonicalize sets and validate exact versioned quantity boundaries."""
         universe = ordered_references(self.universe)
         members = ordered_references(tuple(alternative.member for alternative in self.alternatives))
-        if not set((member.id, member.version) for member in members).issubset(
+        if not {(member.id, member.version) for member in members}.issubset(
             (member.id, member.version) for member in universe
         ):
             raise ValueError("Alternatives require exact members of the declared universe")

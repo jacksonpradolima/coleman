@@ -75,8 +75,9 @@ def raw(quantity, value=0.0, status="observed"):
 def test_new_versions_reject_without_changing_old_core(version):
     payload = affine().model_dump(mode="json")
     payload["schema_version"] = version
+    _arg_0 = json.dumps(payload)
     with pytest.raises(ValueError):
-        AffineLoss.from_json(json.dumps(payload))
+        AffineLoss.from_json(_arg_0)
 
 
 def test_unknown_and_duplicate_fields_and_nonzero_json_underflow_reject():
@@ -87,8 +88,9 @@ def test_unknown_and_duplicate_fields_and_nonzero_json_underflow_reject():
         AffineLoss.model_validate_json(encoded[:-1] + ',"schema_version":1}')
     payload = affine().model_dump(mode="json")
     payload["lower"] = "TOKEN"
+    _arg_0 = json.dumps(payload).replace('"TOKEN"', "-1e-9999")
     with pytest.raises(ValueError):
-        AffineLoss.model_validate_json(json.dumps(payload).replace('"TOKEN"', "-1e-9999"))
+        AffineLoss.model_validate_json(_arg_0)
 
 
 @pytest.mark.parametrize("value", [True, "0", Decimal("1e-9999"), float("inf"), float("nan")])
@@ -102,8 +104,10 @@ def test_interpretations_do_not_follow_dimensionless_unit_symbols():
     probability = QuantityMeaning(
         spec=loss.spec.model_copy(update={"role": "prediction"}), interpretation="probability_estimate", horizon=None
     )
+    _kw_0 = ref("identity")
+    _kw_1 = lineage()
     with pytest.raises(ValueError, match="normalized loss"):
-        IdentityLoss(schema_version=1, reference=ref("identity"), lineage=lineage(), quantity=probability)
+        IdentityLoss(schema_version=1, reference=_kw_0, lineage=_kw_1, quantity=probability)
     with pytest.raises(ValueError):
         QuantityMeaning(spec=loss.spec, interpretation="priority_score", horizon=None)
     with pytest.raises(ValueError, match="risk"):
@@ -112,17 +116,18 @@ def test_interpretations_do_not_follow_dimensionless_unit_symbols():
         meaning(interpretation="probability_estimate", role="prediction")
     risk = QuantityMeaning(spec=meaning().spec, interpretation="risk_measure", horizon=None, risk_definition=ref("var"))
     assert risk.risk_definition == ref("var")
+    _target_0 = risk.model_copy(update={"interpretation": "raw_outcome"})
+    _arg_1 = risk.model_copy(update={"interpretation": "raw_outcome"})
     with pytest.raises(ValueError):
-        risk.model_copy(update={"interpretation": "raw_outcome"}).model_validate(
-            risk.model_copy(update={"interpretation": "raw_outcome"})
-        )
+        _target_0.model_validate(_arg_1)
 
 
 def test_exact_quantity_schema_includes_signed_zero_bounds():
     quantity = meaning(minimum=-0.0)
     changed = quantity.spec.model_copy(update={"minimum": 0.0})
+    _arg_0 = Scalar(spec=changed, value=0.0, status="observed")
     with pytest.raises(ValueError, match="exact"):
-        require_quantity(Scalar(spec=changed, value=0.0, status="observed"), quantity)
+        require_quantity(_arg_0, quantity)
 
 
 @pytest.mark.parametrize("value,expected", [(-7.0, 1.0), (-5.0, 1.0), (-2.5, 0.75), (0.0, 0.5), (5.0, 0.0), (7.0, 0.0)])
@@ -160,19 +165,22 @@ def test_reject_and_forged_receipts_do_not_claim_a_completed_loss():
     assert result.output is None
     assert result.raw.value == -7.0
     assert result.preclip_loss == 1.2
+    _arg_0 = result.model_copy(update={"status": "applied"})
     with pytest.raises(ValueError):
-        LossApplication.model_validate(result.model_copy(update={"status": "applied"}))
+        LossApplication.model_validate(_arg_0)
     applied = apply_loss(affine(), raw(meaning(), -2.5))
+    _arg_0 = applied.model_copy(update={"preclip_loss": 0.5})
     with pytest.raises(ValueError):
-        LossApplication.model_validate(applied.model_copy(update={"preclip_loss": 0.5}))
+        LossApplication.model_validate(_arg_0)
 
 
 def test_identity_preserves_signed_zero_and_outcome_origin():
     definition = IdentityLoss(schema_version=1, reference=ref("identity"), lineage=lineage(), quantity=normalized())
     result = apply_loss(definition, raw(definition.quantity, -0.0))
     assert math.copysign(1, observed_loss(result)) == -1
+    _arg_0 = result.model_copy(update={"preclip_loss": 0.0})
     with pytest.raises(ValueError):
-        LossApplication.model_validate(result.model_copy(update={"preclip_loss": 0.0}))
+        LossApplication.model_validate(_arg_0)
     origins: tuple[Origin, ...] = ("realized", "modeled_counterfactual", "synthetic")
     for origin in origins:
         original = OutcomeValue(**result.raw.model_dump(), origin=origin, transform=ref("raw-identity"))
@@ -192,10 +200,12 @@ def test_affine_definitions_reject_bad_directions_horizons_and_source_claims():
             affine(**changes)
     with pytest.raises(ValueError, match="source"):
         affine(bound_basis="external_bound")
+    _kw_0 = normalized().model_copy(update={"horizon": ref("next-build")})
     with pytest.raises(ValueError, match="horizon"):
-        affine(output=normalized().model_copy(update={"horizon": ref("next-build")}))
+        affine(output=_kw_0)
+    _kw_0 = meaning("loss", "1", "loss", "normalized_loss", minimum=0.1, maximum=0.9)
     with pytest.raises(ValueError, match="full normalized"):
-        affine(output=meaning("loss", "1", "loss", "normalized_loss", minimum=0.1, maximum=0.9))
+        affine(output=_kw_0)
 
 
 def test_affine_scale_metamorphism_and_loss_values_have_independent_arithmetic():
@@ -225,30 +235,27 @@ def test_conversion_catalog_and_receipts_preserve_units_and_raw_bytes():
     negative_zero = convert_quantity(definition, raw(first, -0.0))
     assert negative_zero.converted.value is not None
     assert float(negative_zero.converted.value).hex() == "-0x0.0p+0"
+    _arg_0 = result.model_copy(update={"converted": raw(last, 0.5)})
     with pytest.raises(ValueError):
-        ConversionReceipt.model_validate(result.model_copy(update={"converted": raw(last, 0.5)}))
+        ConversionReceipt.model_validate(_arg_0)
     for source, target in [("USD", "EUR"), ("s", "byte"), ("days", "s")]:
         with pytest.raises(ValueError):
             conversion_factor(source, target)
     for source, target in [("", ""), (True, True), ("s", " ")]:
+        _arg_0 = cast(Any, source)
+        _arg_1 = cast(Any, target)
         with pytest.raises(ValueError):
-            conversion_factor(cast(Any, source), cast(Any, target))
+            conversion_factor(_arg_0, _arg_1)
+    _kw_0 = ref("bad")
+    _kw_1 = lineage()
+    _kw_2 = last.model_copy(update={"spec": last.spec.model_copy(update={"minimum": None})})
     with pytest.raises(ValueError, match="bounds"):
-        ConversionSpec(
-            schema_version=1,
-            reference=ref("bad"),
-            lineage=lineage(),
-            input=first,
-            output=last.model_copy(update={"spec": last.spec.model_copy(update={"minimum": None})}),
-        )
+        ConversionSpec(schema_version=1, reference=_kw_0, lineage=_kw_1, input=first, output=_kw_2)
+    _kw_0 = ref("bad")
+    _kw_1 = lineage()
+    _kw_2 = meaning("different", "s", "resource", "resource")
     with pytest.raises(ValueError, match="meaning"):
-        ConversionSpec(
-            schema_version=1,
-            reference=ref("bad"),
-            lineage=lineage(),
-            input=first,
-            output=meaning("different", "s", "resource", "resource"),
-        )
+        ConversionSpec(schema_version=1, reference=_kw_0, lineage=_kw_1, input=first, output=_kw_2)
 
 
 def test_extreme_arithmetic_rejects_unrepresentable_outputs_and_keeps_valid_spans():
@@ -256,16 +263,20 @@ def test_extreme_arithmetic_rejects_unrepresentable_outputs_and_keeps_valid_span
         with pytest.raises(ValueError):
             checked_fraction(rational)
     for value in [True, 0.0, "1"]:
+        _arg_0 = cast(Any, value)
         with pytest.raises(TypeError):
-            checked_fraction(cast(Any, value))
+            checked_fraction(_arg_0)
     assert checked_fraction(Fraction()) == 0
     definition = affine(lower=-sys.float_info.max, upper=sys.float_info.max)
     assert observed_loss(apply_loss(definition, raw(definition.input, 0.0))) == 0.5
     tiny = affine(lower=0.0, upper=math.ulp(0.0), direction="minimize")
+    _arg_0 = raw(tiny.input, sys.float_info.max)
     with pytest.raises(ValueError, match="overflow"):
-        apply_loss(tiny, raw(tiny.input, sys.float_info.max))
+        apply_loss(tiny, _arg_0)
+    _arg_0 = cast(Any, "affine")
+    _arg_1 = raw(meaning())
     with pytest.raises(TypeError):
-        apply_loss(cast(Any, "affine"), raw(meaning()))
+        apply_loss(_arg_0, _arg_1)
 
 
 def test_definition_content_digest_changes_with_parameters_not_bare_reference():
@@ -273,5 +284,6 @@ def test_definition_content_digest_changes_with_parameters_not_bare_reference():
     assert first.reference == second.reference
     assert first.binding != second.binding
     assert AffineLoss.from_json(first.to_json()).binding == first.binding
+    _target_0 = first.model_copy(update={"lower": float("nan")})
     with pytest.raises(ValueError):
-        first.model_copy(update={"lower": float("nan")}).to_json()
+        _target_0.to_json()

@@ -111,8 +111,9 @@ def test_target_strength_is_a_share_fraction_separate_from_penalty(alpha):
 
 @pytest.mark.parametrize("alpha", [-0.1, 1.01, True, float("inf"), float("nan"), "0.1"])
 def test_invalid_share_strength_rejects(alpha):
+    _kw_0 = _coefficient_fields()
     with pytest.raises(ValueError):
-        DeclaredTargetShare(**_coefficient_fields(), alpha=alpha)
+        DeclaredTargetShare(**_kw_0, alpha=alpha)
 
 
 @pytest.mark.parametrize("values", [(0.0, 0.0), (-0.1, 1.1), (0.2, 0.2)])
@@ -141,15 +142,16 @@ def test_coefficient_semantics_and_duplicate_expert_versions_are_explicit():
     fields["semantics"] = UnitSemantics(unit="1", meaning="probability-v1")
     with pytest.raises(ValueError, match="coefficient-fraction"):
         InitialPrior(**fields)
+    _arg_0 = (Weight(member=_ref("same"), value=0.5), Weight(member=_ref("same", "v2"), value=0.5))
     with pytest.raises(ValueError, match="Duplicate"):
-        coefficient_weights(
-            (Weight(member=_ref("same"), value=0.5), Weight(member=_ref("same", "v2"), value=0.5)),
-            "binary64-simplex-v1",
-        )
+        coefficient_weights(_arg_0, "binary64-simplex-v1")
+    _arg_0 = _weights()
+    _arg_1 = cast(Any, "future-profile")
     with pytest.raises(ValueError):
-        coefficient_weights(_weights(), cast(Any, "future-profile"))
+        coefficient_weights(_arg_0, _arg_1)
+    _arg_0 = cast(Any, list(_weights()))
     with pytest.raises(ValueError):
-        coefficient_weights(cast(Any, list(_weights())), "binary64-simplex-v1")
+        coefficient_weights(_arg_0, "binary64-simplex-v1")
 
 
 def test_subjective_arithmetic_and_canonical_permutations_have_one_identity():
@@ -183,28 +185,38 @@ def test_missing_subjective_input_never_becomes_zero_even_at_zero_weight(status)
 
 @pytest.mark.parametrize("bad", [(), (_values()[0],), (_values()[0], _values()[0])])
 def test_missing_extra_or_duplicate_objective_dimensions_reject(bad):
+    _arg_0 = _objective()
     with pytest.raises(ValueError):
-        weight_objectives(_objective(), bad)
+        weight_objectives(_arg_0, bad)
 
 
 def test_objective_schema_horizon_and_interpretation_cannot_be_substituted():
     wrong = Scalar(spec=_spec("different", "loss"), value=0.2, status="observed")
+    _arg_0 = _objective()
+    _arg_1 = (wrong, _values()[1])
     with pytest.raises(ValueError):
-        weight_objectives(_objective(), (wrong, _values()[1]))
+        weight_objectives(_arg_0, _arg_1)
     wrong_meaning = Scalar(spec=_spec("loss-a", "loss", unit="percent"), value=0.2, status="observed")
+    _arg_0 = _objective()
+    _arg_1 = (wrong_meaning, _values()[1])
     with pytest.raises(ValueError, match="schema"):
-        weight_objectives(_objective(), (wrong_meaning, _values()[1]))
+        weight_objectives(_arg_0, _arg_1)
     terms = (
         ObjectiveWeight(quantity=_meaning(), weight=0.5),
         ObjectiveWeight(quantity=_meaning("b", _ref("day")), weight=0.5),
     )
+    _kw_0 = _metadata()
+    _kw_1 = _spec()
     with pytest.raises(ValueError, match="horizons"):
-        ObjectiveWeights(**_metadata(), terms=terms, output=_spec())
+        ObjectiveWeights(**_kw_0, terms=terms, output=_kw_1)
     rank = QuantityMeaning(spec=_spec("rank", "feature"), interpretation="priority_score", horizon=None)
     with pytest.raises(ValueError, match="normalized losses"):
         ObjectiveWeight(quantity=rank, weight=1.0)
+    _kw_0 = _metadata()
+    _kw_1 = _objective().terms
+    _kw_2 = _spec(role="loss")
     with pytest.raises(ValueError):
-        ObjectiveWeights(**_metadata(), terms=_objective().terms, output=_spec(role="loss"))
+        ObjectiveWeights(**_kw_0, terms=_kw_1, output=_kw_2)
 
 
 def test_static_anchor_is_repeated_subjective_penalty_not_an_initial_prior():
@@ -224,8 +236,10 @@ def test_static_anchor_is_repeated_subjective_penalty_not_an_initial_prior():
 
 @pytest.mark.parametrize("strength", [-1.0, True, "1", float("nan"), float("inf")])
 def test_invalid_static_penalty_strength_rejects(strength):
+    _kw_0 = _coefficient_fields()
+    _kw_1 = _spec()
     with pytest.raises(ValueError):
-        StaticQuadraticAnchor(**_coefficient_fields(), strength=strength, output=_spec())
+        StaticQuadraticAnchor(**_kw_0, strength=strength, output=_kw_1)
 
 
 def test_static_anchor_rejects_versions_bad_output_and_nonzero_operation_underflow():
@@ -236,8 +250,10 @@ def test_static_anchor_rejects_versions_bad_output_and_nonzero_operation_underfl
     tiny = _weights((0.75 + 2**-51, 0.25 - 2**-51))
     with pytest.raises(ValueError, match="underflows"):
         evaluate_static_anchor(definition, tiny)
+    _kw_0 = _coefficient_fields()
+    _kw_1 = _spec(role="loss")
     with pytest.raises(ValueError, match="objective"):
-        StaticQuadraticAnchor(**_coefficient_fields(), strength=0.4, output=_spec(role="loss"))
+        StaticQuadraticAnchor(**_kw_0, strength=0.4, output=_kw_1)
 
 
 def test_reference_points_and_judgments_retain_units_without_generating_feedback():
@@ -251,10 +267,14 @@ def test_reference_points_and_judgments_retain_units_without_generating_feedback
     assert HumanJudgment.from_json(judgment.to_json()) == judgment
     assert "reward" not in judgment.model_dump()
     assert "feedback" not in judgment.model_dump()
+    _kw_0 = _metadata()
+    _kw_1 = _ref("unit")
+    _kw_2 = _ref("unit", "v2")
     with pytest.raises(ValueError):
-        HumanJudgment(**_metadata(), left=_ref("unit"), right=_ref("unit", "v2"), relation="tie")
+        HumanJudgment(**_kw_0, left=_kw_1, right=_kw_2, relation="tie")
+    _kw_0 = Scalar(spec=meaning.spec, value=None, status="unknown")
     with pytest.raises(ValueError):
-        ReferencePoint(quantity=meaning, value=Scalar(spec=meaning.spec, value=None, status="unknown"))
+        ReferencePoint(quantity=meaning, value=_kw_0)
 
 
 @pytest.mark.parametrize("version", [0, 2, 99, True, "1"])
@@ -271,8 +291,9 @@ def test_exact_rational_anchor_oracle_and_numerical_overflow():
     expected = Fraction(2) * (Fraction(3, 4) ** 2 + Fraction(3, 4) ** 2)
     assert result.output.value == float(expected)
     huge = StaticQuadraticAnchor(**_coefficient_fields((1.0, 0.0)), strength=1e308, output=_spec(bounds=(0.0, None)))
+    _arg_0 = _weights((0.0, 1.0))
     with pytest.raises(ValueError, match="overflow"):
-        evaluate_static_anchor(huge, _weights((0.0, 1.0)))
+        evaluate_static_anchor(huge, _arg_0)
 
 
 def test_versioned_golden_judgment_does_not_acquire_outcome_semantics():
@@ -293,15 +314,18 @@ def test_versioned_golden_judgment_does_not_acquire_outcome_semantics():
 def test_unchecked_preference_receipts_cannot_claim_completed_or_empirical_output():
     result = weight_objectives(_objective(), _values())
     assert result.output is not None
+    _target_0 = result.model_copy(update={"status": "insufficient_evidence", "output": None})
     with pytest.raises(ValueError, match="observed support"):
-        result.model_copy(update={"status": "insufficient_evidence", "output": None}).to_json()
+        _target_0.to_json()
     empirical = Scalar(spec=_spec(role="loss"), value=0.3, status="observed")
+    _target_0 = result.model_copy(update={"output": empirical})
     with pytest.raises(ValueError, match="specification"):
-        result.model_copy(update={"output": empirical}).to_json()
+        _target_0.to_json()
     anchor = StaticQuadraticAnchor(**_coefficient_fields(), strength=0.4, output=_spec())
     receipt = evaluate_static_anchor(anchor, _weights())
+    _target_0 = receipt.model_copy(update={"output": empirical})
     with pytest.raises(ValueError, match="observed objective"):
-        receipt.model_copy(update={"output": empirical}).to_json()
+        _target_0.to_json()
 
 
 @pytest.mark.parametrize("route", ["python", "json", "reader"])
@@ -321,8 +345,9 @@ def test_receipt_reader_recomputes_actual_math_from_full_specification(kind, rou
         "json": type(result).model_validate_json,
         "reader": type(result).from_json,
     }[route]
+    _arg_0 = payload if route == "python" else json.dumps(payload)
     with pytest.raises(ValueError, match="specification"):
-        read(payload if route == "python" else json.dumps(payload))
+        read(_arg_0)
     forged = result.model_copy(update={"output": Scalar(spec=result.output.spec, value=0.9, status="observed")})
     with pytest.raises(ValueError):
         forged.to_json()

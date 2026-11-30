@@ -90,16 +90,18 @@ def test_space_duplicates_do_not_collapse_even_when_the_versions_match(space_typ
     if space_type is MixtureSpace:
         extras = {"profile": "binary64-simplex-v1"}
     for duplicate in ((ref("a"), ref("a")), (ref("a"), ref("a", "v2"))):
+        _kw_0 = ref("feasible")
         with pytest.raises(ValueError):
-            space_type(members=duplicate, feasible_set=ref("feasible"), **extras)
+            space_type(members=duplicate, feasible_set=_kw_0, **extras)
 
 
 def test_vector_coordinate_schema_preserves_signed_zero_in_its_bounds():
     declared = scalar_spec(minimum=0.0, maximum=1.0)
     changed = scalar_spec(minimum=-0.0, maximum=1.0)
     space = VectorSpace(coordinates=(declared,), signed=False, feasible_set=ref("bounded-vector"))
+    _kw_0 = (Scalar(spec=changed, value=0.5, status="observed"),)
     with pytest.raises(ValueError, match="spec|schema"):
-        VectorAction(schema_version=1, space=space, values=(Scalar(spec=changed, value=0.5, status="observed"),))
+        VectorAction(schema_version=1, space=space, values=_kw_0)
 
 
 def test_subsets_have_set_identity_while_slate_order_remains_a_decision():
@@ -129,13 +131,10 @@ def test_subsets_have_set_identity_while_slate_order_remains_a_decision():
 @pytest.mark.parametrize("space_type", [SubsetSpace, SlateSpace])
 @pytest.mark.parametrize("minimum,maximum", [(-1, 1), (1, 0), (0, 3), (True, 1), (0, 1.0)])
 def test_cardinality_limits_are_explicit_inclusive_integers(space_type, minimum, maximum):
+    _kw_0 = (ref("a"), ref("b"))
+    _kw_1 = ref("bounded")
     with pytest.raises(ValueError):
-        space_type(
-            members=(ref("a"), ref("b")),
-            feasible_set=ref("bounded"),
-            minimum_selected=minimum,
-            maximum_selected=maximum,
-        )
+        space_type(members=_kw_0, feasible_set=_kw_1, minimum_selected=minimum, maximum_selected=maximum)
 
 
 def test_mixture_retains_complete_weights_and_never_repairs_or_imputes_them():
@@ -165,23 +164,22 @@ def test_signed_vectors_distinguish_zero_valid_negative_and_missing_values():
         )
         assert action.values[0].value == value
     unsigned = VectorSpace(coordinates=(coordinate,), signed=False, feasible_set=ref("unsigned-interval"))
+    _kw_0 = (Scalar(spec=coordinate, value=-0.25, status="observed"),)
     with pytest.raises(ValueError):
-        VectorAction(
-            schema_version=1, space=unsigned, values=(Scalar(spec=coordinate, value=-0.25, status="observed"),)
-        )
+        VectorAction(schema_version=1, space=unsigned, values=_kw_0)
     for status in ("unknown", "unavailable", "not_applicable"):
+        _kw_0 = (Scalar(spec=coordinate, value=None, status=status),)
         with pytest.raises(ValueError):
-            VectorAction(schema_version=1, space=signed, values=(Scalar(spec=coordinate, value=None, status=status),))
+            VectorAction(schema_version=1, space=signed, values=_kw_0)
     for incompatible in (
         scalar_spec(unit="s"),
         scalar_spec(meaning="unrelated-ratio"),
         scalar_spec(role="resource"),
         scalar_spec(name="different-coordinate"),
     ):
+        _kw_0 = (Scalar(spec=incompatible, value=0.0, status="observed"),)
         with pytest.raises(ValueError):
-            VectorAction(
-                schema_version=1, space=signed, values=(Scalar(spec=incompatible, value=0.0, status="observed"),)
-            )
+            VectorAction(schema_version=1, space=signed, values=_kw_0)
     with pytest.raises(ValueError):
         VectorAction(schema_version=1, space=signed, values=())
 
@@ -198,8 +196,9 @@ def test_fidelity_is_a_versioned_choice_and_abstention_is_explicit():
     empty = ChoiceSpace(members=(), feasible_set=ref("no-feasible-alternatives"))
     abstained = AbstainAction(schema_version=1, space=empty, reason="no-feasible-alternatives")
     assert space_members(abstained.space) == ()
+    _kw_0 = ref("invented")
     with pytest.raises(ValueError):
-        ChoiceAction(schema_version=1, space=empty, chosen=ref("invented"))
+        ChoiceAction(schema_version=1, space=empty, chosen=_kw_0)
 
 
 def test_public_action_dispatch_rejects_wrong_shapes_and_unknown_kind():
@@ -208,14 +207,14 @@ def test_public_action_dispatch_rejects_wrong_shapes_and_unknown_kind():
     action = ChoiceAction(schema_version=1, space=space, chosen=ref("a"))
     assert adapter.validate_python(action.model_dump(mode="python")) == action
     for patch in ({"kind": "ranking"}, {"kind": "new-action-v99"}, {"order": (ref("a"),)}):
+        _arg_0 = {**action.model_dump(mode="python"), **patch}
         with pytest.raises(ValueError):
-            adapter.validate_python({**action.model_dump(mode="python"), **patch})
+            adapter.validate_python(_arg_0)
+    _arg_0 = RankingAction(
+        schema_version=1, space=RankingSpace(members=(ref("a"),), feasible_set=ref("rank")), order=(ref("a"),)
+    )
     with pytest.raises(ValueError):
-        selected_members(
-            RankingAction(
-                schema_version=1, space=RankingSpace(members=(ref("a"),), feasible_set=ref("rank")), order=(ref("a"),)
-            )
-        )
+        selected_members(_arg_0)
     assert space_members(space) == (ref("a"),)
 
 
@@ -232,8 +231,9 @@ def test_unsafe_model_copies_are_revalidated_before_serialization():
 
 @pytest.mark.parametrize("value", [True, float("inf"), float("-inf"), float("nan"), "0.25"])
 def test_allocation_values_do_not_coerce_booleans_strings_or_nonfinite_values(value):
+    _kw_0 = ref("a")
     with pytest.raises(ValueError):
-        Weight(member=ref("a"), value=value)
+        Weight(member=_kw_0, value=value)
 
 
 def test_empty_rank_and_vector_are_explicit_actions_but_empty_mixture_is_not():
@@ -241,14 +241,12 @@ def test_empty_rank_and_vector_are_explicit_actions_but_empty_mixture_is_not():
     vector = VectorAction(
         schema_version=1, space=VectorSpace(coordinates=(), signed=True, feasible_set=ref("empty-vector")), values=()
     )
-    assert rank.kind == "ranking" and vector.kind == "vector"
+    assert rank.kind == "ranking"
+    assert vector.kind == "vector"
     assert space_members(vector.space) == ()
+    _kw_0 = MixtureSpace(members=(), feasible_set=ref("empty-simplex"), profile="binary64-simplex-v1")
     with pytest.raises(ValueError):
-        MixtureAction(
-            schema_version=1,
-            space=MixtureSpace(members=(), feasible_set=ref("empty-simplex"), profile="binary64-simplex-v1"),
-            weights=(),
-        )
+        MixtureAction(schema_version=1, space=_kw_0, weights=())
 
 
 @pytest.mark.parametrize(
@@ -273,5 +271,6 @@ def test_version_one_golden_bytes_and_independent_sha256(filename, model):
         invalid = {**payload, "schema_version": version}
         if version is None:
             invalid.pop("schema_version")
+        _arg_0 = json.dumps(invalid)
         with pytest.raises(ValueError):
-            model.from_json(json.dumps(invalid))
+            model.from_json(_arg_0)

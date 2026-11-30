@@ -233,8 +233,9 @@ def test_coupled_byte_budget_uses_actual_grid_and_retains_required_unused_margin
     with pytest.raises(ValueError, match="unused margin"):
         broad.reserve(8192, 4096)
     assert broad.reserve(7987, 4096) + broad.admission_margin_bytes <= broad.max_envelope_bytes
+    _arg_0 = DesignCounts(candidates=3, protected_members=30, seeds=20, units=30)
     with pytest.raises(ValueError, match="capacity"):
-        defaults.require_counts(DesignCounts(candidates=3, protected_members=30, seeds=20, units=30))
+        defaults.require_counts(_arg_0)
 
 
 def test_raised_directory_receipt_count_cannot_create_an_unreadable_full_prefix_profile():
@@ -309,7 +310,8 @@ def test_original_wire_enclosure_preserves_raw_statuses_and_omitted_optional_dig
     restored = Envelope.from_json(envelope.to_json())
     assert restored.evidence.record.to_json() == before
     assert restored.evidence.record_digest == source.digest
-    assert '"learning_reward"' not in before and '"minimum"' not in before
+    assert '"learning_reward"' not in before
+    assert '"minimum"' not in before
     assert restored.evidence.record.measurement("quality").status == status
 
 
@@ -417,7 +419,8 @@ def test_physical_attempt_has_many_cell_outputs_without_inventing_independent_jo
         ),
     )
     ledger = AttemptLedger(schema_version=1, stage="protected", attempts=(attempt,))
-    assert len(ledger.attempts) == 1 and ledger.output_references == 2
+    assert len(ledger.attempts) == 1
+    assert ledger.output_references == 2
     assert ledger.attempts[0].costs == ()
 
 
@@ -547,8 +550,9 @@ def test_selection_cannot_include_future_physical_cost_or_start_and_duplicate_co
         costs=(OriginalRecordEvidence.from_record(cost),),
     )
     ledger = AttemptLedger(schema_version=1, stage="development", trials=(trial,), attempts=(attempt,))
+    _arg_0 = selection.model_copy(update={"ledger": ledger})
     with pytest.raises(ValueError, match="actual development"):
-        SelectionManifest.model_validate(selection.model_copy(update={"ledger": ledger}))
+        SelectionManifest.model_validate(_arg_0)
     other = attempt.model_copy(update={"attempt_id": "different-physical-retry"})
     with pytest.raises(ValueError, match="several attempts"):
         AttemptLedger(schema_version=1, stage="development", trials=(trial,), attempts=(attempt, other))

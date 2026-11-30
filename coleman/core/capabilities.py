@@ -443,22 +443,23 @@ def validate_decision(decision: Decision, capability: Capability) -> None:
 
 def _feedback_rows(executed: ExecutedDecision, feedback: Feedback) -> tuple[FeedbackRow, ...]:
     """Validate actual selected member coverage before reading row outcomes."""
+    rows: list[FeedbackRow] = []
     if isinstance(feedback, FullPanel):
         expected = space_members(executed.action.space)
         if tuple(row.member for row in feedback.rows) != expected:
             raise ValueError("Full panel must match exact active members and versions")
-        return feedback.rows
-    if isinstance(feedback, ChosenFeedback):
+        rows.extend(feedback.rows)
+    elif isinstance(feedback, ChosenFeedback):
         if not isinstance(executed.action, ChoiceAction) or feedback.row.member != executed.action.chosen:
             raise ValueError("Chosen feedback must match the actual selected choice and version")
-        return (feedback.row,)
-    if isinstance(feedback, ComponentFeedback):
+        rows.append(feedback.row)
+    elif isinstance(feedback, ComponentFeedback):
         selected = {(member.id, member.version) for member in selected_members(executed.action)}
         observed = {(row.member.id, row.member.version) for row in feedback.rows}
         if not observed <= selected or (feedback.completeness == "complete" and observed != selected):
             raise ValueError("Component feedback must cover declared actual selected members and completeness")
-        return feedback.rows
-    return ()
+        rows.extend(feedback.rows)
+    return tuple(rows)
 
 
 def _outcomes(values: tuple[OutcomeValue, ...], capability: Capability) -> None:
