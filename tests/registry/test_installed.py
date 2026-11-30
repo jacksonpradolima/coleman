@@ -124,6 +124,7 @@ print('declared roots/bindings checked')
     assert invoke(installed_registry, ["-c", script]).strip() == "declared roots/bindings checked"
 
 
+@pytest.mark.integration
 def test_actual32_isolated_interleaved_reordered_and_restored_child_traces(installed_registry):
     outside = installed_registry[1]
     direct = outside / "direct"

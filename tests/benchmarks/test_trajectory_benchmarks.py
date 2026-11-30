@@ -105,8 +105,9 @@ def test_exact_bandit_comparators_separate_expected_and_hindsight():
     )
     assert exp_stat == Fraction(24)
     assert hind_stat >= exp_stat
+    half_pair = (Fraction(1, 2), Fraction(1, 2))
     with pytest.raises(ValueError, match="even positive integer"):
-        exact_bandit_comparators((Fraction(1, 2), Fraction(1, 2)), (Fraction(1, 2), Fraction(1, 2)), rounds=3)
+        exact_bandit_comparators(half_pair, half_pair, rounds=3)
 
 
 def test_independent_l1_kkt_oracle_and_shortcut_rejection():
@@ -124,45 +125,42 @@ def test_independent_l1_kkt_oracle_and_shortcut_rejection():
     assert shortcut != sol.weights
 
     # Infeasible box
-    inf = solve_l1_simplex_box_kkt(proposal, origin, (Fraction(3, 4), Fraction(1, 2), Fraction(0)), upper, lam)
+    bad_lower = (Fraction(3, 4), Fraction(1, 2), Fraction(0))
+    neg_lam = Fraction(-1)
+    inf = solve_l1_simplex_box_kkt(proposal, origin, bad_lower, upper, lam)
     assert not inf.feasible
     assert inf.weights is None
     with pytest.raises(ValueError, match="nonnegative"):
-        solve_l1_simplex_box_kkt(proposal, origin, lower, upper, Fraction(-1))
+        solve_l1_simplex_box_kkt(proposal, origin, lower, upper, neg_lam)
     with pytest.raises(ValueError, match="infeasible"):
-        sequential_prox_then_project(proposal, origin, (Fraction(3, 4), Fraction(1, 2), Fraction(0)), upper, lam)
+        sequential_prox_then_project(proposal, origin, bad_lower, upper, lam)
 
 
 def test_independent_volatility_ridge_and_book_oracles_metamorphic():
     # Volatility oracle edge cases
-    var, loss_lo, clip_lo = reference_past_only_volatility_loss(
-        (Fraction(1, 2), Fraction(-1, 2), Fraction(3, 2), Fraction(-3, 2)),
-        Fraction(10),
-        clip_limit=Fraction(2),
-    )
+    past = (Fraction(1, 2), Fraction(-1, 2), Fraction(3, 2), Fraction(-3, 2))
+    clip_two = Fraction(2)
+    var, loss_lo, clip_lo = reference_past_only_volatility_loss(past, Fraction(10), clip_limit=clip_two)
     assert var == Fraction(5, 3)
     assert loss_lo == Fraction(0)
     assert clip_lo == "lower"
-    _, loss_hi, clip_hi = reference_past_only_volatility_loss(
-        (Fraction(1, 2), Fraction(-1, 2), Fraction(3, 2), Fraction(-3, 2)),
-        Fraction(-10),
-        clip_limit=Fraction(2),
-    )
+    _, loss_hi, clip_hi = reference_past_only_volatility_loss(past, Fraction(-10), clip_limit=clip_two)
     assert loss_hi == Fraction(1)
     assert clip_hi == "upper"
-    _, loss_mid, clip_mid = reference_past_only_volatility_loss(
-        (Fraction(1, 2), Fraction(-1, 2), Fraction(3, 2), Fraction(-3, 2)),
-        Fraction(0),
-        clip_limit=Fraction(2),
-    )
+    _, loss_mid, clip_mid = reference_past_only_volatility_loss(past, Fraction(0), clip_limit=clip_two)
     assert loss_mid == Fraction(1, 2)
     assert clip_mid == "none"
+
+    f_zero, f_one, f_two = Fraction(0), Fraction(1), Fraction(2)
+    single_past = (f_one,)
+    const_past = (f_one, f_one)
+    pair_past = (f_one, f_two)
     with pytest.raises(ValueError, match="At least two"):
-        reference_past_only_volatility_loss((Fraction(1),), Fraction(1), clip_limit=Fraction(2))
+        reference_past_only_volatility_loss(single_past, f_one, clip_limit=f_two)
     with pytest.raises(ValueError, match="Zero sample variance"):
-        reference_past_only_volatility_loss((Fraction(1), Fraction(1)), Fraction(1), clip_limit=Fraction(2))
+        reference_past_only_volatility_loss(const_past, f_one, clip_limit=f_two)
     with pytest.raises(ValueError, match="positive"):
-        reference_past_only_volatility_loss((Fraction(1), Fraction(2)), Fraction(1), clip_limit=Fraction(0))
+        reference_past_only_volatility_loss(pair_past, f_one, clip_limit=f_zero)
 
     # Batch ridge order invariance
     rows = (((1.0, 0.5), 0.75), ((1.0, -1.0), -0.5), ((1.0, 2.0), 2.25))
@@ -173,14 +171,18 @@ def test_independent_volatility_ridge_and_book_oracles_metamorphic():
         reference_batch_ridge(((1.0,),), (1.0,), 0.0)
 
     # Funded book oracle error on excessive recurring fee
+    zero_units = (f_zero,)
+    ten_prices = (Fraction(10),)
+    one_weights = (f_one,)
+    five_fee = Fraction(5)
     with pytest.raises(ValueError, match="cannot fund recurring fee"):
         reference_funded_book_step(
-            cash=Fraction(1),
-            units=(Fraction(0),),
-            prices=(Fraction(10),),
-            target_weights=(Fraction(1),),
-            fee_rate=Fraction(0),
-            recurring_fee=Fraction(5),
+            cash=f_one,
+            units=zero_units,
+            prices=ten_prices,
+            target_weights=one_weights,
+            fee_rate=f_zero,
+            recurring_fee=five_fee,
         )
 
 
@@ -305,38 +307,42 @@ def test_contract_validation_unknown_version_duplicate_keys_and_budget():
     manifest = default_trajectory_manifest()
     raw = json.loads(manifest.to_json())
     raw["schema_version"] = 2
+    bad_version_json = json.dumps(raw)
     with pytest.raises(ValueError):
-        TrajectoryManifest.from_json(json.dumps(raw))
+        TrajectoryManifest.from_json(bad_version_json)
     with pytest.raises(ValueError):
         TrajectoryManifest.from_json('{"schema_version": 1, "schema_version": 1}')
 
     # Pre-flight budget overflow rejected at manifest construction
+    tiny_outcomes_budget = WorkBudget(max_chosen_outcomes=100)
     with pytest.raises(ValueError, match="exceed declared work_budget.max_chosen_outcomes"):
         TrajectoryManifest(
             schema_version=1,
             stationary_ucb1=manifest.stationary_ucb1,
             reversal_exp3=manifest.reversal_exp3,
             fair_draw=manifest.fair_draw,
-            work_budget=WorkBudget(max_chosen_outcomes=100),
+            work_budget=tiny_outcomes_budget,
             expansion_ledger=manifest.expansion_ledger,
         )
 
     # Bandit spec validation
+    half_pair = (Fraction(1, 2), Fraction(1, 2))
+    gamma_fifth = Fraction(1, 5)
     with pytest.raises(ValueError, match="even"):
         BanditCaseSpec(
             case_id="odd-horizon",
             family="stationary_ucb1",
             rounds=3,
-            first_half_means=(Fraction(1, 2), Fraction(1, 2)),
-            second_half_means=(Fraction(1, 2), Fraction(1, 2)),
+            first_half_means=half_pair,
+            second_half_means=half_pair,
         )
     with pytest.raises(ValueError, match="exp3_gamma=None"):
         BanditCaseSpec(
             case_id="bad-ucb",
             family="stationary_ucb1",
-            first_half_means=(Fraction(1, 2), Fraction(1, 2)),
-            second_half_means=(Fraction(1, 2), Fraction(1, 2)),
-            exp3_gamma=Fraction(1, 5),
+            first_half_means=half_pair,
+            second_half_means=half_pair,
+            exp3_gamma=gamma_fifth,
         )
     with pytest.raises(ValueError, match="capped at 4096"):
         FairDrawCaseSpec(symbols=8, rounds=5)
@@ -356,54 +362,59 @@ def test_18_family_continuing_ledger_snapshot_and_validators():
     assert all(f.implementation_status == "planned" for f in ledger.families)
     assert all(f.empirical_efficacy_status == "not_qualified" for f in ledger.families)
 
+    short_families = ledger.families[:17]
     with pytest.raises(ValueError, match="exactly 18"):
-        ExpansionLedger(schema_version=1, families=ledger.families[:17])
+        ExpansionLedger(schema_version=1, families=short_families)
+    wrong_pilots = tuple(
+        ExpansionFamilyRecord.model_validate(f.model_dump() | {"batch": "4_systems"}) if idx == 0 else f
+        for idx, f in enumerate(ledger.families)
+    )
     with pytest.raises(ValueError, match="exactly 4 initial pilot"):
-        wrong_pilots = tuple(
-            ExpansionFamilyRecord.model_validate(f.model_dump() | {"batch": "4_systems"}) if idx == 0 else f
-            for idx, f in enumerate(ledger.families)
-        )
         ExpansionLedger(schema_version=1, families=wrong_pilots)
 
 
 def test_additional_validation_and_error_branches(tmp_path):
     manifest = default_trajectory_manifest()
+    half_pair = (Fraction(1, 2), Fraction(1, 2))
+    bad_prob_pair = (Fraction(3, 2), Fraction(1, 2))
+    neg_ticket = Fraction(-1, 4)
+
     # BanditCaseSpec error branches
     with pytest.raises(ValueError, match="unique"):
         BanditCaseSpec(
             case_id="dup-arms",
             family="stationary_ucb1",
             arm_ids=("a", "a"),
-            first_half_means=(Fraction(1, 2), Fraction(1, 2)),
-            second_half_means=(Fraction(1, 2), Fraction(1, 2)),
+            first_half_means=half_pair,
+            second_half_means=half_pair,
         )
     with pytest.raises(ValueError, match="match the declared arm count"):
         BanditCaseSpec(
             case_id="mismatch-arms",
             family="stationary_ucb1",
             arm_ids=("a", "b", "c"),
-            first_half_means=(Fraction(1, 2), Fraction(1, 2)),
-            second_half_means=(Fraction(1, 2), Fraction(1, 2)),
+            first_half_means=half_pair,
+            second_half_means=half_pair,
         )
     with pytest.raises(ValueError, match="must lie in"):
         BanditCaseSpec(
             case_id="bad-prob",
             family="stationary_ucb1",
-            first_half_means=(Fraction(3, 2), Fraction(1, 2)),
-            second_half_means=(Fraction(1, 2), Fraction(1, 2)),
+            first_half_means=bad_prob_pair,
+            second_half_means=half_pair,
         )
     with pytest.raises(ValueError, match="exp3_gamma"):
         BanditCaseSpec(
             case_id="missing-gamma",
             family="reversal_exp3",
-            first_half_means=(Fraction(1, 2), Fraction(1, 2)),
-            second_half_means=(Fraction(1, 2), Fraction(1, 2)),
+            first_half_means=half_pair,
+            second_half_means=half_pair,
             exp3_gamma=None,
         )
 
     # FairDrawCaseSpec error branches
     with pytest.raises(ValueError, match="nonnegative"):
-        FairDrawCaseSpec(ticket_price=Fraction(-1, 4))
+        FairDrawCaseSpec(ticket_price=neg_ticket)
     with pytest.raises(ValueError, match="unique"):
         FairDrawCaseSpec(matched_ticket_budgets=(1, 1))
     with pytest.raises(ValueError, match="exceed the number of symbols"):
@@ -429,18 +440,21 @@ def test_additional_validation_and_error_branches(tmp_path):
         ExpansionLedger(schema_version=1, families=dup_issue)
 
     # TrajectoryManifest error branches
+    base_dump = manifest.model_dump()
+    dup_fam_payload = base_dump | {"families": ("tcpci", "tcpci")}
+    bad_ucb_payload = base_dump | {"stationary_ucb1": manifest.reversal_exp3.model_dump()}
+    bad_exp3_payload = base_dump | {"reversal_exp3": manifest.stationary_ucb1.model_dump()}
+    same_id = manifest.reversal_exp3.model_copy(update={"case_id": manifest.stationary_ucb1.case_id})
+    tiny_updates_budget = WorkBudget(max_learner_updates=10)
+    tiny_draws_budget = WorkBudget(max_source_draws=10)
+
     with pytest.raises(ValueError, match="unique"):
-        TrajectoryManifest.model_validate(manifest.model_dump() | {"families": ("tcpci", "tcpci")})
+        TrajectoryManifest.model_validate(dup_fam_payload)
     with pytest.raises(ValueError, match="stationary_ucb1"):
-        TrajectoryManifest.model_validate(
-            manifest.model_dump() | {"stationary_ucb1": manifest.reversal_exp3.model_dump()}
-        )
+        TrajectoryManifest.model_validate(bad_ucb_payload)
     with pytest.raises(ValueError, match="reversal_exp3"):
-        TrajectoryManifest.model_validate(
-            manifest.model_dump() | {"reversal_exp3": manifest.stationary_ucb1.model_dump()}
-        )
+        TrajectoryManifest.model_validate(bad_exp3_payload)
     with pytest.raises(ValueError, match="distinct"):
-        same_id = manifest.reversal_exp3.model_copy(update={"case_id": manifest.stationary_ucb1.case_id})
         TrajectoryManifest(
             schema_version=1,
             stationary_ucb1=manifest.stationary_ucb1,
@@ -454,7 +468,7 @@ def test_additional_validation_and_error_branches(tmp_path):
             stationary_ucb1=manifest.stationary_ucb1,
             reversal_exp3=manifest.reversal_exp3,
             fair_draw=manifest.fair_draw,
-            work_budget=WorkBudget(max_learner_updates=10),
+            work_budget=tiny_updates_budget,
             expansion_ledger=manifest.expansion_ledger,
         )
     with pytest.raises(ValueError, match="max_source_draws"):
@@ -463,7 +477,7 @@ def test_additional_validation_and_error_branches(tmp_path):
             stationary_ucb1=manifest.stationary_ucb1,
             reversal_exp3=manifest.reversal_exp3,
             fair_draw=manifest.fair_draw,
-            work_budget=WorkBudget(max_source_draws=10),
+            work_budget=tiny_draws_budget,
             expansion_ledger=manifest.expansion_ledger,
         )
 
@@ -485,17 +499,18 @@ def test_additional_validation_and_error_branches(tmp_path):
 
 def test_review_regressions_nonfinite_naive_dt_budget_work_and_truncation(monkeypatch):
     manifest = default_trajectory_manifest()
+    ok_statuses = QualificationStatuses(
+        mechanics="passed", compatibility="passed", operational="passed", empirical_efficacy="not_qualified"
+    )
+    empty_work = WorkAccounting()
+    nan_val = float("nan")
+    inf_val = float("inf")
+    naive_dt = datetime(2026, 1, 1, 12, 0, 0)
+    tiny_outcomes_budget = WorkBudget(max_chosen_outcomes=10)
+
     # 1. FamilyOutcome requires explicit non-empty notes
     with pytest.raises(ValueError):
-        FamilyOutcome(
-            family="tcpci",
-            case_id="x",
-            statuses=QualificationStatuses(
-                mechanics="passed", compatibility="passed", operational="passed", empirical_efficacy="not_qualified"
-            ),
-            work=WorkAccounting(),
-            notes="",
-        )
+        FamilyOutcome(family="tcpci", case_id="x", statuses=ok_statuses, work=empty_work, notes="")
     # 2. Nonfinite floats rejected on BanditMethodSummary and BanditPairComparison
     with pytest.raises(ValueError):
         BanditMethodSummary(
@@ -503,7 +518,7 @@ def test_review_regressions_nonfinite_naive_dt_budget_work_and_truncation(monkey
             method="ucb1",
             worlds=1,
             rounds=2,
-            mean_total_reward=float("nan"),
+            mean_total_reward=nan_val,
             min_total_reward=0.0,
             max_total_reward=1.0,
             mean_pseudo_regret_vs_expected_best=0.0,
@@ -516,7 +531,7 @@ def test_review_regressions_nonfinite_naive_dt_budget_work_and_truncation(monkey
             adaptive_candidate_id="c::ucb1",
             baseline_candidate_id="c::uniform",
             paired_worlds=1,
-            mean_difference=float("inf"),
+            mean_difference=inf_val,
             adaptive_wins=1,
             ties=0,
             baseline_wins=0,
@@ -527,8 +542,8 @@ def test_review_regressions_nonfinite_naive_dt_budget_work_and_truncation(monkey
             attempt_index=0,
             family="tcpci",
             reason="boom",
-            recorded_at=datetime(2026, 1, 1, 12, 0, 0),
-            work=WorkAccounting(),
+            recorded_at=naive_dt,
+            work=empty_work,
         )
     # 4. Pre-flight WorkBudget includes fair_iid_negative_control outcomes/draws
     with pytest.raises(ValueError, match="max_chosen_outcomes"):
@@ -538,7 +553,7 @@ def test_review_regressions_nonfinite_naive_dt_budget_work_and_truncation(monkey
             stationary_ucb1=manifest.stationary_ucb1,
             reversal_exp3=manifest.reversal_exp3,
             fair_draw=manifest.fair_draw,
-            work_budget=WorkBudget(max_chosen_outcomes=10),
+            work_budget=tiny_outcomes_budget,
             expansion_ledger=manifest.expansion_ledger,
         )
     # 5. TrajectoryReport rejects mismatched total_work vs summed family work
@@ -546,8 +561,9 @@ def test_review_regressions_nonfinite_naive_dt_budget_work_and_truncation(monkey
     report = run_trajectory_benchmarks(small_manifest)
     tampered = json.loads(report.to_json())
     tampered["total_work"]["oracle_checks"] = 0
+    tampered_json = json.dumps(tampered)
     with pytest.raises(ValueError, match="does not match summed family and failure work"):
-        TrajectoryReport.from_json(json.dumps(tampered))
+        TrajectoryReport.from_json(tampered_json)
 
     # 6. Truncating exception reason at 240 chars strips trailing space cleanly
     def _trailing_space_boom(_family, _manifest):

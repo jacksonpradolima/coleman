@@ -123,6 +123,7 @@ def test_callback_failure_keeps_actual_ack_and_effect_without_replaying_body(aft
     assert not (layout.context.artifact_directory / "coordinate-result.json").exists()
 
 
+@pytest.mark.integration
 def test_real_callback_head_advance_requires_complete_current_reload(after_eight, tmp_path):
     layout, store = _continuation(after_eight, tmp_path)
     observed = _Observed(store)

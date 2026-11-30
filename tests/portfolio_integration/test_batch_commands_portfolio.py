@@ -91,6 +91,7 @@ def test_competing_accepted_head_is_not_silently_substituted_before_our_batch(re
     assert reconciled.proof.request.intent.content_fingerprint != original.manifest_fingerprint
 
 
+@pytest.mark.integration
 def test_terminal_staged_batch_refuses_without_another_ack_or_guard(real_layout):
     layout, store = real_layout
     assert layout.advance(store, lambda: None).frontier.position == 8

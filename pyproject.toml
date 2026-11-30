@@ -129,6 +129,7 @@ addopts = [
 ]
 markers = [
     "performance: Mark a test as a performance benchmark.",
+    "integration: Mark a slow integration test (>2 min) run on release/v5 to main.",
 ]
 
 [tool.coverage.run]

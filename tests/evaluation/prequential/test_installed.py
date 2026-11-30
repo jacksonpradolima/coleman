@@ -87,6 +87,7 @@ def installed_prequential(tmp_path_factory):
     return installed
 
 
+@pytest.mark.integration
 def test_installed_actual_nine_mode_comparison_has_explicit_five_components_and_conservative_result(
     installed_prequential,
 ):

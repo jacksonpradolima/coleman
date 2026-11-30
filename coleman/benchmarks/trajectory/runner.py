@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
+from typing import Literal
 
 from coleman.artifacts import ArtifactWriter
 from coleman.benchmarks.report import BenchmarkEnvironment, collect_environment
@@ -112,6 +113,15 @@ def default_trajectory_manifest() -> TrajectoryManifest:
     )
 
 
+def _dimension_status(failed: bool, status: ReportStatus) -> Literal["passed", "failed", "unverified"]:
+    """Resolve one qualification dimension without nested conditional expressions."""
+    if failed:
+        return "failed"
+    if status == "complete":
+        return "passed"
+    return "unverified"
+
+
 def _aggregate_statuses(outcomes: tuple[FamilyOutcome, ...], status: ReportStatus) -> QualificationStatuses:
     """Aggregate per-family statuses without collapsing dimensions or upgrading efficacy."""
     if not outcomes:
@@ -121,21 +131,9 @@ def _aggregate_statuses(outcomes: tuple[FamilyOutcome, ...], status: ReportStatu
             operational="failed" if status == "failed" else "unverified",
             empirical_efficacy="not_qualified",
         )
-    mech = (
-        "failed"
-        if any(o.statuses.mechanics == "failed" for o in outcomes)
-        else ("passed" if status == "complete" else "unverified")
-    )
-    compat = (
-        "failed"
-        if any(o.statuses.compatibility == "failed" for o in outcomes)
-        else ("passed" if status == "complete" else "unverified")
-    )
-    oper = (
-        "failed"
-        if (status == "failed" or any(o.statuses.operational == "failed" for o in outcomes))
-        else ("passed" if status == "complete" else "unverified")
-    )
+    mech = _dimension_status(any(o.statuses.mechanics == "failed" for o in outcomes), status)
+    compat = _dimension_status(any(o.statuses.compatibility == "failed" for o in outcomes), status)
+    oper = _dimension_status(status == "failed" or any(o.statuses.operational == "failed" for o in outcomes), status)
     return QualificationStatuses(
         mechanics=mech,
         compatibility=compat,
@@ -159,6 +157,64 @@ def _execute_family(family: FamilyKind, manifest: TrajectoryManifest) -> FamilyO
     if family == "fair_iid_negative_control":
         return run_fair_iid_family(manifest.fair_draw)
     raise ValueError(f"Unsupported trajectory benchmark family: {family}")
+
+
+def _restore_checkpoint(
+    checkpoint: TrajectoryCheckpoint | None,
+    manifest: TrajectoryManifest,
+    environment: BenchmarkEnvironment,
+) -> tuple[list[FamilyOutcome], list[TrajectoryAttemptFailure], WorkAccounting]:
+    """Validate and unpack an optional resumable checkpoint prefix."""
+    outcomes: list[FamilyOutcome] = []
+    failures: list[TrajectoryAttemptFailure] = []
+    total_work = WorkAccounting()
+    if checkpoint is None:
+        return outcomes, failures, total_work
+    checked_cp = TrajectoryCheckpoint.model_validate(checkpoint)
+    if checked_cp.manifest.fingerprint != manifest.fingerprint:
+        raise ValueError("Checkpoint manifest does not match requested trajectory manifest")
+    if checked_cp.environment != environment:
+        raise ValueError("Checkpoint environment does not match current execution environment")
+    outcomes.extend(checked_cp.completed_families)
+    failures.extend(checked_cp.prior_failures)
+    for item in (*outcomes, *failures):
+        total_work = total_work.add(item.work)
+    return outcomes, failures, total_work
+
+
+def _build_failed_report(
+    manifest: TrajectoryManifest,
+    environment: BenchmarkEnvironment,
+    outcomes: list[FamilyOutcome],
+    failures: list[TrajectoryAttemptFailure],
+    total_work: WorkAccounting,
+    family: FamilyKind,
+    exc: Exception,
+) -> TrajectoryReport:
+    """Build an immutable failed TrajectoryReport retaining verified prefix and attempt history."""
+    reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:240].rstrip()
+    updated_failures = (
+        *failures,
+        TrajectoryAttemptFailure(
+            attempt_index=len(failures),
+            family=family,
+            reason=reason,
+            recorded_at=datetime.now(UTC),
+            work=WorkAccounting(),
+        ),
+    )
+    failed_outcomes = tuple(outcomes)
+    return TrajectoryReport(
+        schema_version=1,
+        status="failed",
+        manifest=manifest,
+        environment=environment,
+        overall_statuses=_aggregate_statuses(failed_outcomes, "failed"),
+        total_work=total_work,
+        family_outcomes=failed_outcomes,
+        prior_failures=updated_failures,
+        mathematical_identity=compute_mathematical_identity(manifest, failed_outcomes),
+    )
 
 
 def run_trajectory_benchmarks(
@@ -203,26 +259,11 @@ def run_trajectory_benchmarks(
     if max_new_families is not None and (isinstance(max_new_families, bool) or max_new_families < 0):
         raise ValueError("max_new_families must be a nonnegative integer or None")
 
-    outcomes: list[FamilyOutcome] = []
-    failures: list[TrajectoryAttemptFailure] = []
-    total_work = WorkAccounting()
-
-    if checkpoint is not None:
-        checked_cp = TrajectoryCheckpoint.model_validate(checkpoint)
-        if checked_cp.manifest.fingerprint != checked_manifest.fingerprint:
-            raise ValueError("Checkpoint manifest does not match requested trajectory manifest")
-        if checked_cp.environment != checked_env:
-            raise ValueError("Checkpoint environment does not match current execution environment")
-        outcomes.extend(checked_cp.completed_families)
-        failures.extend(checked_cp.prior_failures)
-        for prior in outcomes:
-            total_work = total_work.add(prior.work)
-        for fail in failures:
-            total_work = total_work.add(fail.work)
-
+    outcomes, failures, total_work = _restore_checkpoint(checkpoint, checked_manifest, checked_env)
     remaining = checked_manifest.families[len(outcomes) :]
     if max_new_families is not None:
         remaining = remaining[:max_new_families]
+
     for family in remaining:
         try:
             outcome = _execute_family(family, checked_manifest)
@@ -230,26 +271,8 @@ def run_trajectory_benchmarks(
             if not candidate_work.within(checked_manifest.work_budget):
                 raise ValueError(f"Family {family} exceeded declared manifest work_budget")
         except Exception as exc:
-            reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:240].rstrip()
-            failure = TrajectoryAttemptFailure(
-                attempt_index=len(failures),
-                family=family,
-                reason=reason,
-                recorded_at=datetime.now(UTC),
-                work=WorkAccounting(),
-            )
-            failures.append(failure)
-            failed_outcomes = tuple(outcomes)
-            failed_report = TrajectoryReport(
-                schema_version=1,
-                status="failed",
-                manifest=checked_manifest,
-                environment=checked_env,
-                overall_statuses=_aggregate_statuses(failed_outcomes, "failed"),
-                total_work=total_work,
-                family_outcomes=failed_outcomes,
-                prior_failures=tuple(failures),
-                mathematical_identity=compute_mathematical_identity(checked_manifest, failed_outcomes),
+            failed_report = _build_failed_report(
+                checked_manifest, checked_env, outcomes, failures, total_work, family, exc
             )
             raise TrajectoryRunError(f"Trajectory benchmark family {family} failed: {exc}", failed_report) from exc
         outcomes.append(outcome)

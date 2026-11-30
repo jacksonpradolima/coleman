@@ -110,7 +110,7 @@ def enumerate_fair_draw_joint_null(
     if symbols < 2 or rounds < 1 or symbols**rounds > 4096:
         raise ValueError("Fair-draw enumeration requires symbols >= 2, rounds >= 1 and symbols**rounds <= 4096")
     total_paths = symbols**rounds
-    counts: dict[int, int] = {delta: 0 for delta in range(-rounds, rounds + 1)}
+    counts = dict.fromkeys(range(-rounds, rounds + 1), 0)
     for path in itertools.product(range(symbols), repeat=rounds):
         hits_a = sum(1 for draw in path if draw == 0)
         hits_b = 0
@@ -423,6 +423,40 @@ def reference_past_only_volatility_loss(
     return sample_var, loss, clip_state
 
 
+def _normal_equations(
+    features: tuple[tuple[float, ...], ...],
+    targets: tuple[float, ...],
+    regularization: float,
+) -> list[list[float]]:
+    """Build the augmented normal-equations matrix ``[X^T X + lambda*I | X^T y]``."""
+    dim = len(features[0])
+    matrix = [[regularization if i == j else 0.0 for j in range(dim)] for i in range(dim)]
+    rhs = [0.0] * dim
+    for row, y in zip(features, targets, strict=True):
+        for i in range(dim):
+            rhs[i] += row[i] * y
+            for j in range(dim):
+                matrix[i][j] += row[i] * row[j]
+    return [matrix[i] + [rhs[i]] for i in range(dim)]
+
+
+def _eliminate_column(aug: list[list[float]], col: int, dim: int) -> None:
+    """Eliminate one pivot column in-place using partial pivoting."""
+    pivot_row = max(range(col, dim), key=lambda r, col_idx=col: abs(aug[r][col_idx]))
+    aug[col], aug[pivot_row] = aug[pivot_row], aug[col]
+    pivot = aug[col][col]
+    if math.isclose(pivot, 0.0, abs_tol=1e-15):
+        raise ValueError("Singular normal equations matrix")
+    for j in range(col, dim + 1):
+        aug[col][j] /= pivot
+    for row_idx in range(dim):
+        if row_idx == col:
+            continue
+        factor = aug[row_idx][col]
+        for j in range(col, dim + 1):
+            aug[row_idx][j] -= factor * aug[col][j]
+
+
 def reference_batch_ridge(
     features: tuple[tuple[float, ...], ...],
     targets: tuple[float, ...],
@@ -447,29 +481,9 @@ def reference_batch_ridge(
     if regularization <= 0 or not features:
         raise ValueError("Batch ridge requires positive regularization and nonempty features")
     dim = len(features[0])
-    matrix = [[regularization if i == j else 0.0 for j in range(dim)] for i in range(dim)]
-    rhs = [0.0] * dim
-    for row, y in zip(features, targets, strict=True):
-        for i in range(dim):
-            rhs[i] += row[i] * y
-            for j in range(dim):
-                matrix[i][j] += row[i] * row[j]
-    # Partial-pivoting Gaussian elimination in pure Python
-    aug = [matrix[i] + [rhs[i]] for i in range(dim)]
+    aug = _normal_equations(features, targets, regularization)
     for col in range(dim):
-        pivot_row = max(range(col, dim), key=lambda r, col_idx=col: abs(aug[r][col_idx]))
-        aug[col], aug[pivot_row] = aug[pivot_row], aug[col]
-        pivot = aug[col][col]
-        if pivot == 0.0:
-            raise ValueError("Singular normal equations matrix")
-        for j in range(col, dim + 1):
-            aug[col][j] /= pivot
-        for row_idx in range(dim):
-            if row_idx == col:
-                continue
-            factor = aug[row_idx][col]
-            for j in range(col, dim + 1):
-                aug[row_idx][j] -= factor * aug[col][j]
+        _eliminate_column(aug, col, dim)
     return tuple(aug[i][dim] for i in range(dim))
 
 
