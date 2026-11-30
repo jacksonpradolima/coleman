@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -22,7 +21,7 @@ from typing import Any, NamedTuple
 DEFAULT_API_BASE = "https://sonarcloud.io/api"
 DEFAULT_PROJECT_KEY = "jacksonpradolima_coleman4hcs"
 _HEX_40 = re.compile(r"^[0-9a-f]{40}$")
-_DIGITS = re.compile(r"^[0-9]+$")
+_DIGITS = re.compile(r"^\d+$", re.ASCII)
 
 Fetcher = Callable[[str, Mapping[str, str]], dict[str, Any]]
 
@@ -266,7 +265,7 @@ def main(env: Mapping[str, str] | None = None) -> int:
     active_env = os.environ if env is None else env
     try:
         code, receipt = evaluate_sonar_zero(active_env)
-    except (ValueError, KeyError, OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+    except (ValueError, KeyError, OSError) as exc:
         error_receipt = {"schema_version": 1, "passed": False, "errors": [str(exc)]}
         print(json.dumps(error_receipt, sort_keys=True))
         return 2
