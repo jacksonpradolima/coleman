@@ -165,11 +165,17 @@ When all required v5.0 deliveries are qualified, the final release task must:
 5. Commit reviewed en-US `docs/releases/5.0.0.md`, migrations and the final
    delivered-feature inventory. Describe completed work, not the continuing
    application roadmap or rejected research.
-6. Merge only with required checks and review findings resolved. Let the stable
-   workflow update metadata and lock together, tag, build, sign and publish.
-7. Verify the rendered notes, wheel/source versions, lock, SBOM and attestations;
-   update the planned draft without leaving a duplicate public release. Then
-   synchronize local `main` and remove integrated branches according to policy.
+6. Merge only with required checks and review findings resolved. The release
+   workflow updates metadata and `uv.lock` together, tags the release, builds
+   wheel and source distributions with `uv build --no-build-isolation`, validates
+   them with `twine check`, generates `sbom.json`, signs with Sigstore, creates a
+   non-prerelease **draft** GitHub Release containing wheel, sdist, Sigstore
+   bundles, `sbom.json` and `uv.lock`, verifies every non-empty asset, and
+   publishes atomically (`--draft=false`).
+7. Verify the published notes, wheel/source versions, `uv.lock`, SBOM and
+   Sigstore attestations, and run installed-wheel smoke tests outside the
+   checkout. Then synchronize local `main` and remove integrated branches
+   according to policy.
 
 Do not force a major increment in the general workflow or bump only
 `pyproject.toml` now. The future release gate owns the final publication rehearsal

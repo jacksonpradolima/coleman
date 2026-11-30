@@ -7,7 +7,7 @@ name = "coleman-synthetic-portfolio-reference"
 version = "1.0.0"
 requires-python = ">=3.14"
 description = "Public authored synthetic funded-book reference for COLEMAN"
-dependencies = ["coleman==4.20.0"]
+dependencies = ["coleman>=4.20.0,<6.0.0"]
 
 [project.entry-points."coleman.executors.v1"]
 portfolio-reference = "coleman_synthetic_portfolio:bootstrap"

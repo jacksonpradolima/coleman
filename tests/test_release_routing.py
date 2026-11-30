@@ -235,3 +235,30 @@ def test_release_groups_reject_unrecognized_branches(branch):
     branches = RawConfig.model_validate(config).branches
     with pytest.raises(NotAReleaseBranch):
         RuntimeContext.select_branch_options(branches, branch)
+
+
+def test_release_workflow_verifies_draft_with_uv_lock_before_publication():
+    workflow = _workflow("release.yml")
+    steps = workflow["jobs"]["release"]["steps"]
+    by_name = {step.get("name"): (idx, step) for idx, step in enumerate(steps)}
+    twine_idx, twine_step = by_name["Verify built distributions"]
+    draft_idx, draft_step = by_name["Create draft GitHub Release"]
+    verify_idx, verify_step = by_name["Verify draft release assets"]
+    publish_idx, publish_step = by_name["Publish verified GitHub Release"]
+
+    assert twine_idx < draft_idx < verify_idx < publish_idx
+    assert "twine check" in twine_step["run"]
+    assert draft_step["with"]["draft"] is True
+    assert draft_step["with"]["prerelease"] is False
+    files_spec = draft_step["with"]["files"]
+    for expected in (
+        "dist/*.whl",
+        "dist/*.tar.gz",
+        "attestations/*.sigstore.json",
+        "attestations/sbom.json",
+        "uv.lock",
+    ):
+        assert expected in files_spec
+    assert "isDraft" in verify_step["run"]
+    assert "uv.lock" in verify_step["run"]
+    assert "--draft=false" in publish_step["run"]

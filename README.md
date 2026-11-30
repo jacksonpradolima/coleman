@@ -16,7 +16,7 @@
 [![Complexity and maintainability](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml/badge.svg?event=pull_request)](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml?query=event%3Apull_request)
 [![Documentation build](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml/badge.svg?branch=main&event=push)](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml?query=branch%3Amain)
 
-> **Status note:** Status badges above track the published `main` branch and PR checks; unreleased v5 integration work lives on `release/v5` (package version remains `4.20.0` until final v5 release qualification).
+> **Status note:** Status badges above track the canonical `main` branch and pull-request checks. See [release notes](docs/releases/5.0.0.md) for the v5.0.0 migration and capability summary.
 
 COLEMAN connects **eligible inputs → proposed & executed decisions → causal feedback → inspectable evidence**. Start with a single base-wheel component (full-information expert mixtures, chosen-feedback bandits, stateless finite/continuous solvers or online ridge forecasting) or run complete CI/TCPCI experiments across [37 native policies](#mab-policies-available), RNFail/TimeRank rewards, WTS/VTS configurable systems, [parameter sweeps](#sweep-engine), resumable checkpoints and [protected comparisons](docs/protected-evaluation.md).
 

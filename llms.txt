@@ -134,6 +134,7 @@ causal replay, durable workflows, optional lazy Click CLIs and protected evaluat
 - docs/releases/4.7.0.md
 - docs/releases/4.8.0.md
 - docs/releases/4.9.0.md
+- docs/releases/5.0.0.md
 - docs/releases.md
 - docs/research.md
 - docs/resource-replay.md
@@ -179,7 +180,7 @@ causal replay, durable workflows, optional lazy Click CLIs and protected evaluat
 [![Complexity and maintainability](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml/badge.svg?event=pull_request)](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml?query=event%3Apull_request)
 [![Documentation build](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml/badge.svg?branch=main&event=push)](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml?query=branch%3Amain)
 
-> **Status note:** Status badges above track the published `main` branch and PR checks; unreleased v5 integration work lives on `release/v5` (package version remains `4.20.0` until final v5 release qualification).
+> **Status note:** Status badges above track the canonical `main` branch and pull-request checks. See [release notes](docs/releases/5.0.0.md) for the v5.0.0 migration and capability summary.
 
 COLEMAN connects **eligible inputs → proposed & executed decisions → causal feedback → inspectable evidence**. Start with a single base-wheel component (full-information expert mixtures, chosen-feedback bandits, stateless finite/continuous solvers or online ridge forecasting) or run complete CI/TCPCI experiments across [37 native policies](#mab-policies-available), RNFail/TimeRank rewards, WTS/VTS configurable systems, [parameter sweeps](#sweep-engine), resumable checkpoints and [protected comparisons](docs/protected-evaluation.md).
 
@@ -20588,6 +20589,83 @@ reproducible pipeline, not an algorithm effectiveness or production-savings clai
 
 
 
+### FILE: docs/releases/5.0.0.md
+
+# COLEMAN 5.0.0 — Modular decision lifecycle, inspectable evidence, flagship TCPCI
+
+COLEMAN 5.0.0 generalizes the library into a modular, typed decision-lifecycle
+platform while preserving **Test Case Prioritization in Continuous Integration
+(TCPCI)** as its first-class flagship application. Install only the base wheel
+(`pydantic` and `packaging`) for standalone learners, solvers, and online ridge
+forecasting, or add optional extras for Click CLI commands, native TCPCI
+workflows, statistical analytics, MCP tools, and telemetry.
+
+## Breaking changes and migration from 4.20.0
+
+- **Minimal base wheel:** Installing `coleman` now pulls only `pydantic` and
+  `packaging`. Workflows that previously relied on transitive dependencies must
+  select explicit extras:
+  - `coleman[cli]` for Click console entry points (`coleman ...`).
+  - `coleman[ci]` for native TCPCI replay, Parquet/DuckDB storage, and datasets.
+  - `coleman[analytics]` for SciPy statistical comparisons.
+  - `coleman[mcp]` for stdio Model Context Protocol tools.
+  - `coleman[telemetry]` and `coleman[clickhouse]` for live observability.
+- **Standardized CLI entry points:** All 21 supported CLI commands run through
+  lazy Click dispatch under `coleman[cli]`. Parameter sweeps use explicit
+  `--grid` options rather than legacy positional grids.
+- **Python 3.14+ requirement:** COLEMAN 5.0.0 requires Python 3.14 or newer.
+- **Strict contract validation:** Versioned v5 contracts reject unknown future
+  `schema_version` values, nonfinite numbers, unit mismatches, duplicate JSON
+  keys, and silent coercion between zero, null, unknown, unavailable, and
+  not-applicable states.
+- **Native TCPCI compatibility:** Existing native TCPCI policies (37 policies),
+  RNFail and TimeRank reward definitions, WTS/VTS configurable-system
+  workflows, and legacy native artifact schemas retain their documented
+  meanings.
+
+## What ships in 5.0.0
+
+| Area | Shipped capability | Qualification boundary |
+| --- | --- | --- |
+| Typed contracts (`coleman.core`) | Explicit units, missingness, permitted negatives, deterministic SHA-256 content fingerprints, and separation of proposed vs. executed actions | Deterministic content identity only; no cryptographic source authentication |
+| Reference learners (`coleman.learning`) | Constant `Hedge`, `AnytimeHedge`, and `FixedShare` plus chosen-feedback bandit wrappers | Direct updates are non-idempotent; hosts own delivery deduplication and external effects |
+| Causal volatility & controls (`coleman.objectives`, `coleman.optimization`) | Past-only rolling-SD signed-volatility loss transform and simplex/box L1-penalized projection | Mechanical coefficient movement is separate from executed holdings, turnover, or paid fees |
+| Online forecasting (`coleman.prediction`) | `AppendOnlyRidge` with fixed ordered features, binary64 Cholesky solves, and atomic numerical refusals | Zero implicit intercept; no forgetting; forecasts are linear scores, not calibrated probabilities |
+| Finite solvers (`coleman.selection`) | Bounded greedy-density and branch-and-bound coverage/knapsack solvers | Limited or infeasible outcomes return explicitly without claiming optimality |
+| Isolated interchange (`coleman.interchange`) | Closed JSON request/reply codecs for running learners or solvers in an isolated local process | Fail-closed digest and version checks; no remote RPC or multi-tenant isolation |
+| Durable execution & recovery (`coleman.state`, `coleman.tasks`) | Atomic checkpoint continuation, 37-component composed recovery, and protected train/validation/test splits | Local POSIX storage and trusted host registration; no silent cross-version state migration |
+| Native TCPCI flagship | 37 policies, durable experiments, parameter sweeps, and optional CLI/MCP interfaces | Preserves TSE (2020), SPLC (2019), and EMSE (2021) empirical foundations |
+
+## Honest capability boundaries and deferred tracks
+
+- **No transferred regret guarantees:** Reference regret bounds for idealized
+  full-information learners do not automatically hold under delayed feedback,
+  movement penalties, or costly actions.
+- **Negative and inconclusive results stay valid:** Protected comparisons report
+  insufficient evidence and conservative baselines honestly without requiring an
+  adaptive win.
+- **Deferred v5.x expansions:** Post-5.0 expansion families (`E01`–`E18`) and
+  exploratory research tracks remain tracked separately on the public roadmap
+  and are not part of 5.0.0.
+
+## Security, packaging, and release verification
+
+- **Whole-lock advisory audit:** Every locked runtime, optional, and
+  development dependency in `uv.lock` is audited with `pip-audit` (zero skipped
+  packages, zero known unpatched advisories at qualification time, including
+  pinned Soup Sieve 4.0, OpenTelemetry 1.45.2, and Tornado 6.6.1).
+- **Verified-draft publication:** The release workflow builds wheel and source
+  distributions with `uv build --no-build-isolation`, checks metadata with
+  `twine check`, generates a CycloneDX SBOM (`sbom.json`), signs distributions
+  with Sigstore (`.sigstore.json`), uploads all artifacts alongside `uv.lock`
+  to a non-prerelease draft release, verifies every non-empty asset, and
+  publishes atomically.
+- **Inspectable documentation:** Human guides follow the
+  [generic decision lifecycle](https://jacksonpradolima.github.io/coleman/nutshell/)
+  and pair with deterministic `llms.txt` generation.
+
+
+
 ### FILE: docs/releases.md
 
 # Release preparation
@@ -25340,11 +25418,17 @@ When all required v5.0 deliveries are qualified, the final release task must:
 5. Commit reviewed en-US `docs/releases/5.0.0.md`, migrations and the final
    delivered-feature inventory. Describe completed work, not the continuing
    application roadmap or rejected research.
-6. Merge only with required checks and review findings resolved. Let the stable
-   workflow update metadata and lock together, tag, build, sign and publish.
-7. Verify the rendered notes, wheel/source versions, lock, SBOM and attestations;
-   update the planned draft without leaving a duplicate public release. Then
-   synchronize local `main` and remove integrated branches according to policy.
+6. Merge only with required checks and review findings resolved. The release
+   workflow updates metadata and `uv.lock` together, tags the release, builds
+   wheel and source distributions with `uv build --no-build-isolation`, validates
+   them with `twine check`, generates `sbom.json`, signs with Sigstore, creates a
+   non-prerelease **draft** GitHub Release containing wheel, sdist, Sigstore
+   bundles, `sbom.json` and `uv.lock`, verifies every non-empty asset, and
+   publishes atomically (`--draft=false`).
+7. Verify the published notes, wheel/source versions, `uv.lock`, SBOM and
+   Sigstore attestations, and run installed-wheel smoke tests outside the
+   checkout. Then synchronize local `main` and remove integrated branches
+   according to policy.
 
 Do not force a major increment in the general workflow or bump only
 `pyproject.toml` now. The future release gate owns the final publication rehearsal
