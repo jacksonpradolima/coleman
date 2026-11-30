@@ -23,13 +23,6 @@ uv sync --frozen --extra ci --extra analytics --extra cli --extra dev --extra do
 uv run --frozen --no-sync pre-commit install --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
 ```
 
-Before merging a pull request, verify **zero unresolved current/new SonarCloud
-findings** on the completed matching-head analysis (`jacksonpradolima_coleman4hcs`,
-Automatic Analysis mode) — a green quality-gate rating alone is insufficient.
-See [Inspect COLEMAN's quality and security](docs/quality-and-security.md#read-the-badges)
-for exact coverage (`fail_under = 95`, `precision = 8`, raw unrounded check),
-Sonar Automatic Analysis boundaries and local review requirements.
-
 This selects native CI, analytical evaluation and the locked development/documentation
 tools used by integration tests. A base installation intentionally omits those
 optional runtime capabilities; see [component installation](docs/core-installation.md). Notebook, ClickHouse and controlled-capture work may need
@@ -140,6 +133,13 @@ checkout against a built package, and regenerate `llms.txt`. Do not edit that
 generated file by hand.
 
 ## Validate a change
+
+Before merging a pull request, verify **zero unresolved current/new SonarCloud
+findings** on the completed matching-head analysis (`jacksonpradolima_coleman4hcs`,
+Automatic Analysis mode) — a green quality-gate rating alone is insufficient.
+See [Inspect COLEMAN's quality and security](docs/quality-and-security.md#read-the-badges)
+for exact coverage (`fail_under = 95`, `precision = 8`, raw unrounded check),
+Sonar Automatic Analysis boundaries and local review requirements.
 
 ```bash
 make lint

@@ -9,9 +9,9 @@ expert mixtures, chosen-feedback bandits, stateless solvers, resource acquisitio
 and synthetic portfolio allocation (see [COLEMAN in a nutshell](nutshell.md),
 [Describe a decision](decision-contracts.md) and [Eight journeys](journeys.md)).
 
-## A small example
+## A budgeted test-prioritization example
 
-Suppose three tests cost one, two and four seconds. With a three-second budget,
+Suppose three tests have quoted durations of one, two, and four seconds. With a three-second budget,
 putting the four-second test first has different consequences from starting
 with the two smaller tests. A policy chooses a ranking from the information it
 has. The environment applies the budget, observes permitted feedback and computes
