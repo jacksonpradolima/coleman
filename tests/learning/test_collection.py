@@ -187,6 +187,7 @@ def direct_qualification(installed_collection):
     return result, all_phases
 
 
+@pytest.mark.integration
 def test_installed_actual32_forward_reverse_and_repeated_live_restores_are_complete(direct_qualification):
     result, phases = direct_qualification
     assert result["completed_bounded_processes"] == 7
@@ -207,6 +208,7 @@ def test_installed_actual32_forward_reverse_and_repeated_live_restores_are_compl
         assert after["moving_exact_usage_positive"] is after["optimal_holds_spend_zero"] is True
 
 
+@pytest.mark.integration
 def test_installed_actual33_owner_failure_then_retry_matches_uninterrupted_full_state(
     installed_collection, installed_pending_store, direct_qualification
 ):
@@ -269,6 +271,7 @@ def wait_for(path, process):
 
 
 @pytest.mark.parametrize("divergent", [False, True])
+@pytest.mark.integration
 def test_installed_actual_two_writers_have_one_callback_winner_and_zero_callback_loser(
     installed_collection, installed_pending_store, direct_qualification, divergent
 ):

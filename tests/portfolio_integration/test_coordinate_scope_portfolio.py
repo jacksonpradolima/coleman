@@ -168,6 +168,7 @@ def test_scope_lifetime_disposes_proxy_verifier_and_properties_without_implicit_
     assert not root.exists()
 
 
+@pytest.mark.integration
 def test_scoped_real_full_cycle_uses_one_selected_acquisition_per_ack_and_preserves_every_field(tmp_path):
     prepared, layout = _declared(tmp_path)
     guards, callbacks = [], []

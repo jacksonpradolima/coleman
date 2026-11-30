@@ -78,6 +78,7 @@ def test_unchecked_complete_history_still_gets_full_public_restore_and_atomic_re
         assert restored.export_state().to_json() == before
 
 
+@pytest.mark.integration
 def test_complete_byte_budget_refuses_before_acceptance_within_the_numeric_and_count_limits():
     import json
     from datetime import UTC, datetime, timedelta

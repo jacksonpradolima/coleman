@@ -13,6 +13,8 @@ import pytest
 
 from tests.installed_support import build_install_offline_wheel
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).parents[2]
 PROCESS_OBSERVATION_SECONDS = 600
 

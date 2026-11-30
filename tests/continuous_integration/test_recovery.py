@@ -15,6 +15,8 @@ from coleman.state.components import ComponentValue
 from coleman.state.local import LocalStateStore
 from tests.continuous_integration.recovery_driver import collection, command, compatibility_for, hedge_inputs
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).parents[2]
 DRIVER = Path(__file__).with_name("recovery_driver.py")
 PROCESS_SECONDS = 60

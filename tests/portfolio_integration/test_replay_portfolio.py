@@ -30,6 +30,7 @@ def _all_validated_fields(experiment):
     )
 
 
+@pytest.mark.integration
 def test_real_causal_replay_matches_direct_at_original_feedback_ready_checkpoint():
     host, replay = start()
     direct = Experiment()

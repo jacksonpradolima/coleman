@@ -157,6 +157,7 @@ def test_complete_result_and_full_resolver_each_use_one_actual_selected_load_wit
     assert observed.loads == 2
 
 
+@pytest.mark.integration
 def test_real_head_advance_during_retained_lookup_cannot_publish_an_older_terminal_receipt(complete_evidence, tmp_path):
     _, _, _, checkpoint = complete_evidence
     layout, store = make_layout(tmp_path / "independent-actual-store")

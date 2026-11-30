@@ -56,8 +56,14 @@ jobs:
         id: primary_tests
         # Keep installed-package modules together. Collect partial coverage here;
         # the serial completion below enforces the unchanged combined 95% gate.
+        # Slow >2m integration tests run on release/v5 -> main PRs and pushes to main.
         run: |
+          MARKER_ARGS=()
+          if [[ "${{ github.base_ref }}" != "main" && "${{ github.ref }}" != "refs/heads/main" ]]; then
+            MARKER_ARGS=(-m "not integration")
+          fi
           uv run --frozen --no-sync --no-build python -m pytest -n 4 --dist=loadfile \
+            "${MARKER_ARGS[@]}" \
             --ignore=tests/corpus/test_installed_public_ci.py \
             --ignore=tests/corpus/test_installed_westermo.py \
             --cov --cov-branch --cov-fail-under=0 \

@@ -63,6 +63,7 @@ def test_nonterminal_batch_delivers_one_actual_callback_without_terminal_project
     assert layout.reconcile(store).frontier.position == 8
 
 
+@pytest.mark.integration
 def test_terminal_result_joins_real_callback_retained_sql_and_all_fourteen_books(after_eight, tmp_path):
     layout, store = _continuation(after_eight, tmp_path)
     observed = _Observed(store)
@@ -123,6 +124,7 @@ def test_callback_failure_keeps_actual_ack_and_effect_without_replaying_body(aft
     assert not (layout.context.artifact_directory / "coordinate-result.json").exists()
 
 
+@pytest.mark.integration
 def test_real_callback_head_advance_requires_complete_current_reload(after_eight, tmp_path):
     layout, store = _continuation(after_eight, tmp_path)
     observed = _Observed(store)

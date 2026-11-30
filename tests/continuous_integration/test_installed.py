@@ -15,6 +15,8 @@ import pytest
 from tests.installed_support import build_install_offline_wheel, seed_locked_dependencies
 from tests.learning.test_imports import BLOCKED, COLD_SCRIPT
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).parents[2]
 
 

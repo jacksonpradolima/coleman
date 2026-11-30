@@ -76,6 +76,7 @@ nav = [
     { "Bounded paired means" = "bounded-paired-evaluation.md" },
     { "Point-in-time observations" = "point-in-time-observations.md" },
     { "Independent correctness benchmarks" = "decision-benchmarks.md" },
+    { "Cross-domain trajectory benchmarks" = "cross-domain-benchmarks.md" },
     { "Finite coverage selection" = "finite-coverage.md" },
     { "Scenario payoff allocation" = "scenario-payoffs.md" }
   ] },
