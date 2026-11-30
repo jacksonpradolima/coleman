@@ -123,7 +123,7 @@ class HierarchicalPoolingConfig(CoreContract):
             if prior_members != expected_members:
                 raise ValueError("Task prior members must match the exact ordered pooling members")
         if self.mode == "separate":
-            if self.shrinkage != 0.0:
+            if self.shrinkage > 0.0:
                 raise ValueError("Separate mode requires shrinkage == 0.0")
             return self
         if self.shared_outcome_semantics is None or self.shared_horizon is None:

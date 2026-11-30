@@ -212,30 +212,33 @@ def test_incompatible_scales_horizons_and_task_preferences_are_rejected():
     )
 
     # Incompatible scale rejected for pooled/partially_pooled, allowed in separate
+    bad_scale_ref = _ref("bad-scale")
+    shared_h = _ref("h-1d")
     with pytest.raises(ValueError, match="Incompatible task outcome semantics or horizon"):
         HierarchicalPoolingConfig(
             schema_version=1,
-            reference=_ref("bad-scale"),
+            reference=bad_scale_ref,
             lineage=_EMPTY_LINEAGE,
             mode="partially_pooled",
             members=members,
             learning_rate=1.0,
             shrinkage=1.0,
             shared_outcome_semantics=_LOSS_UNIT,
-            shared_horizon=_ref("h-1d"),
+            shared_horizon=shared_h,
             tasks=(t1, t2_bad_scale),
         )
+    bad_horizon_ref = _ref("bad-horizon")
     with pytest.raises(ValueError, match="Incompatible task outcome semantics or horizon"):
         HierarchicalPoolingConfig(
             schema_version=1,
-            reference=_ref("bad-horizon"),
+            reference=bad_horizon_ref,
             lineage=_EMPTY_LINEAGE,
             mode="pooled",
             members=members,
             learning_rate=1.0,
             shrinkage=0.0,
             shared_outcome_semantics=_LOSS_UNIT,
-            shared_horizon=_ref("h-1d"),
+            shared_horizon=shared_h,
             tasks=(t1, t2_bad_horizon),
         )
 

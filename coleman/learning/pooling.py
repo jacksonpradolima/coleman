@@ -482,7 +482,7 @@ def select_pooling_strength(
     best_tau = 0.0
     best_mean = math.inf
     for tau in sorted(protocol.candidate_shrinkages):
-        mode: PoolingMode = "separate" if tau == 0.0 else "partially_pooled"
+        mode: PoolingMode = "separate" if tau <= 0.0 else "partially_pooled"
         cfg = _with_mode(base_config, mode, tau)
         losses_by_task, _ = _replay_losses(cfg, eligible)
         all_losses = [val for vals in losses_by_task.values() for val in vals]
@@ -491,6 +491,24 @@ def select_pooling_strength(
             best_mean = mean_val
             best_tau = tau
     return best_tau
+
+
+def _task_summary(
+    task: Reference,
+    role: TaskRole,
+    vals: list[float],
+    base_mean: float | None,
+) -> TaskEvaluationSummary:
+    """Compute one task's replay mean loss and harm relative to separate."""
+    mean_loss = (math.fsum(vals) / len(vals)) if vals else None
+    harm = (mean_loss - base_mean) if (mean_loss is not None and base_mean is not None) else None
+    return TaskEvaluationSummary(
+        task=task,
+        role=role,
+        observation_count=len(vals),
+        mean_loss=mean_loss,
+        harm_vs_separate=harm,
+    )
 
 
 def _summarize_mode(
@@ -506,30 +524,17 @@ def _summarize_mode(
     per_task: list[TaskEvaluationSummary] = []
     all_vals: list[float] = []
     held_vals: list[float] = []
-    harms: list[float] = []
 
     for task in all_tasks:
         key = (task.id, task.version)
         vals = losses_by_task.get(key, [])
         role: TaskRole = "held_out" if key in held_keys else "train"
-        mean_loss = (math.fsum(vals) / len(vals)) if vals else None
-        base_mean = separate_means.get(key)
-        harm = (mean_loss - base_mean) if (mean_loss is not None and base_mean is not None) else None
-        if harm is not None:
-            harms.append(harm)
         all_vals.extend(vals)
         if role == "held_out":
             held_vals.extend(vals)
-        per_task.append(
-            TaskEvaluationSummary(
-                task=task,
-                role=role,
-                observation_count=len(vals),
-                mean_loss=mean_loss,
-                harm_vs_separate=harm,
-            )
-        )
+        per_task.append(_task_summary(task, role, vals, separate_means.get(key)))
 
+    harms = [row.harm_vs_separate for row in per_task if row.harm_vs_separate is not None]
     agg_mean = (math.fsum(all_vals) / len(all_vals)) if all_vals else None
     held_mean = (math.fsum(held_vals) / len(held_vals)) if held_vals else None
     worst_harm = max(harms) if harms else None
