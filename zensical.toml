@@ -158,6 +158,7 @@ nav = [
     ] },
     { "Compatibility archive" = [
       { "Read release history" = "release-history.md" },
+      { "5.0.0" = "releases/5.0.0.md" },
       { "4.20.0" = "releases/4.20.0.md" },
       { "4.18.0" = "releases/4.18.0.md" },
       { "4.17.0" = "releases/4.17.0.md" },
