@@ -59,8 +59,8 @@ def test_installed_ci_and_optional_tools_outside_checkout_offline(tmp_path):
         )
         assert setup.returncode == 0, setup.stderr
 
-    dependency_setup("--extra", "ci")
-    command([uv, "pip", "install", "--no-deps", "--python", str(python), str(wheel) + "[ci]"])
+    dependency_setup("--extra", "ci", "--extra", "cli")
+    command([uv, "pip", "install", "--no-deps", "--python", str(python), str(wheel) + "[ci,cli]"])
     assert not tmp_path.is_relative_to(ROOT)
     base = tmp_path / "base.py"
     base.write_text("""

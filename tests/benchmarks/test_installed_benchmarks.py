@@ -28,7 +28,7 @@ def test_installed_base_wheel_repeats_mathematics_and_native_ci_without_componen
     command([uv, "venv", str(virtual), "--python", sys.executable], tmp_path, env)
     python = virtual / "bin/python"
     wheel = next(distributions.glob("*.whl"))
-    command([uv, "pip", "install", "--python", str(python), str(wheel)], tmp_path, env)
+    command([uv, "pip", "install", "--python", str(python), str(wheel) + "[cli]"], tmp_path, env)
     outside = tmp_path / "outside"
     outside.mkdir()
     identity = command(

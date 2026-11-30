@@ -17,7 +17,7 @@ def test_installed_westermo_offline_recovery_and_import_boundary(tmp_path):
     env.update(UV_LINK_MODE="copy", UV_NO_PROGRESS="1", UV_OFFLINE="1")
     dist = tmp_path / "dist"
     virtual = tmp_path / "installed"
-    build_install_offline_wheel(uv, dist, virtual, env, extras=("ci",))
+    build_install_offline_wheel(uv, dist, virtual, env, extras=("ci", "cli"))
     python = virtual / "bin/python"
     outside = tmp_path / "outside"
     outside.mkdir()

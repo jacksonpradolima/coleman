@@ -17,7 +17,7 @@ def test_installed_stage_sources_parquet_native_checkpoints_and_legacy_compatibi
     env.update(UV_LINK_MODE="copy", UV_NO_PROGRESS="1")
     dist = tmp_path / "dist"
     virtual = tmp_path / "installed"
-    build_install_offline_wheel(uv, dist, virtual, env, extras=("ci",))
+    build_install_offline_wheel(uv, dist, virtual, env, extras=("ci", "cli"))
     python = virtual / "bin/python"
     outside = tmp_path / "outside"
     outside.mkdir()

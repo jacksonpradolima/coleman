@@ -14,7 +14,7 @@ def test_installed_comparable_matrix_outside_checkout(tmp_path):
     """Build/install offline, execute every candidate through real workers, then verify exact idempotent retry."""
     wheels = tmp_path / "wheels"
     environment = tmp_path / "installed"
-    build_install_offline_wheel("uv", wheels, environment, os.environ, extras=("ci",))
+    build_install_offline_wheel("uv", wheels, environment, os.environ, extras=("ci", "cli"))
     python = environment / "bin/python"
     outside = tmp_path / "outside"
     outside.mkdir()

@@ -24,7 +24,7 @@ def test_installed_registry_correctness_fixtures_and_real_native_ci(tmp_path):
     env.update({"UV_LINK_MODE": "copy", "UV_NO_PROGRESS": "1"})
     distributions = tmp_path / "dist"
     virtual = tmp_path / "installed"
-    build_install_offline_wheel(uv, distributions, virtual, env, extras=("ci",))
+    build_install_offline_wheel(uv, distributions, virtual, env, extras=("ci", "cli"))
     python = virtual / "bin/python"
     outside = tmp_path / "outside"
     outside.mkdir()
