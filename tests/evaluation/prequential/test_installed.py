@@ -18,6 +18,8 @@ import pytest
 
 from tests.installed_support import build_install_offline_wheel
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).parents[3]
 # This NEW composed fixture performs 36 initialize + 216 transition ACKs.
 # Its upfront bound includes slower CI durable writes; original tests retain
@@ -87,7 +89,6 @@ def installed_prequential(tmp_path_factory):
     return installed
 
 
-@pytest.mark.integration
 def test_installed_actual_nine_mode_comparison_has_explicit_five_components_and_conservative_result(
     installed_prequential,
 ):

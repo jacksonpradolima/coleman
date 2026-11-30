@@ -14,6 +14,8 @@ import pytest
 
 from tests.installed_support import build_install_offline_wheel
 
+pytestmark = pytest.mark.integration
+
 ROOT = Path(__file__).parents[2]
 # Bound process observation on slower CI hosts separately from SQLite's 30s wait.
 PROCESS_OBSERVATION_SECONDS = 600
@@ -262,7 +264,6 @@ def test_actual_two_writer_processes_have_one_callback_winner_and_zero_callback_
                 process.wait(timeout=10)
 
 
-@pytest.mark.integration
 def test_one_actual_installed_consumer_crosses4096_with_bounded_state_and_explicit_later_store_handoff(installed_state):
     outside = installed_state[1]
     root = outside / "long-one-child" / "store"
