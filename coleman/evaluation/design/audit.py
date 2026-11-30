@@ -277,21 +277,23 @@ class ProtocolAudit:
             item.partition == "test" and item.purpose == "development" for item in view.history(design.scope.holdout_id)
         ):
             view.access(frozen, partition="test", purpose="development", actor=actor)
-        panel: RawPanel | None = None
+        loaded: list[RawPanel] = []
 
         def load() -> tuple[PairedObservation, ...]:
             """Load once after both reservations and validate exact pre-load bindings."""
-            nonlocal panel
             supplied = loader()
             self._guard(supplied)
-            panel = RawPanel.model_validate(supplied)
-            if panel.design != design or panel.selection != selection or panel.mode != mode:
+            validated = RawPanel.model_validate(supplied)
+            if validated.design != design or validated.selection != selection or validated.mode != mode:
                 raise ValueError("Loaded panel differs from its pre-load declarations")
-            return panel.paired_observations()
+            loaded.clear()
+            loaded.append(validated)
+            return validated.paired_observations()
 
         family = evaluate(frozen, view, load, actor=actor)
-        if panel is None:
+        if not loaded:
             raise RuntimeError("Protected evaluation completed without its required panel")
+        panel = loaded[0]
         report = ProtocolReport(
             schema_version=1,
             panel=panel,

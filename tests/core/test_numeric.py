@@ -65,8 +65,9 @@ def test_binary64_declared_projection_preserves_represented_value(value):
     ],
 )
 def test_binary64_rejects_lossy_integer_underflow_and_unsupported_kinds(value):
+    _target_0 = TypeAdapter(Binary64)
     with pytest.raises(ValueError):
-        TypeAdapter(Binary64).validate_python(value)
+        _target_0.validate_python(value)
 
 
 def test_custom_callbacks_and_numeric_subclasses_cannot_execute_implicitly():
@@ -81,8 +82,9 @@ def test_custom_callbacks_and_numeric_subclasses_cannot_execute_implicitly():
         pass
 
     for value in (Foreign(), FloatSubclass(0.5)):
+        _target_0 = TypeAdapter(Binary64)
         with pytest.raises(ValueError):
-            TypeAdapter(Binary64).validate_python(value)
+            _target_0.validate_python(value)
     assert calls == []
 
 
@@ -140,15 +142,18 @@ def test_new_readers_cannot_relax_version_count_or_boolean_contracts(sample, fie
     for payload in (valid, corrupted):
         with pytest.raises(ValueError, match="strict fields"):
             contract.model_validate(payload, strict=False)
+        _arg_0 = canonical_json(payload)
         with pytest.raises(ValueError, match="strict fields"):
-            contract.model_validate_json(canonical_json(payload), strict=False)
+            contract.model_validate_json(_arg_0, strict=False)
     with pytest.raises(ValueError):
         contract.model_validate(corrupted)
+    _arg_0 = canonical_json(corrupted)
     with pytest.raises(ValueError):
-        contract.model_validate_json(canonical_json(corrupted))
+        contract.model_validate_json(_arg_0)
     if isinstance(sample, CoreContract):
+        _arg_0 = canonical_json(corrupted)
         with pytest.raises(ValueError):
-            contract.from_json(canonical_json(corrupted))
+            contract.from_json(_arg_0)
     assert contract.model_validate_json(canonical_json(valid)) == sample
 
 
@@ -156,8 +161,10 @@ def test_additional_strict_python_mode_does_not_promise_json_array_to_tuple_coer
     assert NumericContract.model_validate_json('{"schema_version":1,"value":0.5}', strict=True).value == 0.5
     choice = guarded_field_cases()[0][0]
     assert type(choice).model_validate(choice.model_dump(), strict=True) == choice
+    _target_0 = type(choice)
+    _arg_1 = choice.model_dump_json()
     with pytest.raises(ValueError):
-        type(choice).model_validate_json(choice.model_dump_json(), strict=True)
+        _target_0.model_validate_json(_arg_1, strict=True)
 
 
 def test_legacy_pydantic_strictness_options_keep_their_original_behavior():
@@ -179,19 +186,23 @@ def test_observed_zero_signed_negative_and_null_states_remain_distinct():
     spec = scalar_spec(minimum=-2.0, maximum=1.0)
     zero = Scalar(spec=spec, value=0.0, status="observed")
     negative = Scalar(spec=spec, value=-2.0, status="observed")
-    assert zero.value == 0.0 and negative.value == -2.0
+    assert zero.value == 0.0
+    assert negative.value == -2.0
     for status in ("unknown", "unavailable", "not_applicable"):
         missing = Scalar(spec=spec, value=None, status=status)
-        assert missing.spec == zero.spec and missing.status != zero.status
+        assert missing.spec == zero.spec
+        assert missing.status != zero.status
         with pytest.raises(ValueError):
             Scalar(spec=spec, value=0.0, status=status)
     for payload in ({"spec": spec, "status": "unknown"}, {"spec": spec, "value": None, "status": "observed"}):
         with pytest.raises(ValueError):
             Scalar.model_validate(payload)
+    _kw_0 = math.nextafter(-2.0, -math.inf)
     with pytest.raises(ValueError):
-        Scalar(spec=spec, value=math.nextafter(-2.0, -math.inf), status="observed")
+        Scalar(spec=spec, value=_kw_0, status="observed")
+    _kw_0 = math.nextafter(1.0, math.inf)
     with pytest.raises(ValueError):
-        Scalar(spec=spec, value=math.nextafter(1.0, math.inf), status="observed")
+        Scalar(spec=spec, value=_kw_0, status="observed")
     with pytest.raises(ValueError):
         scalar_spec(minimum=2.0, maximum=1.0)
 
@@ -208,7 +219,8 @@ def test_scalar_roles_meanings_and_zero_representation_are_not_conflated():
     assert fingerprint(positive.model_dump(mode="json")) != fingerprint(negative.model_dump(mode="json"))
     for model in (positive, negative):
         restored = Scalar.model_validate_json(model.model_dump_json())
-        assert isinstance(restored.value, float) and isinstance(model.value, float)
+        assert isinstance(restored.value, float)
+        assert isinstance(model.value, float)
         assert restored.value.hex() == model.value.hex()
 
 
@@ -260,15 +272,17 @@ def test_simplex_limits_and_decimal_context_do_not_change_validation():
     boundary = vector[:-1] + (boundary_component,)
     validate_simplex(boundary)
     validate_simplex(vector[:-1] + (math.nextafter(boundary_component, 0.0),))
+    _arg_0 = vector[:-1] + (math.nextafter(boundary_component, math.inf),)
     with pytest.raises(ValueError):
-        validate_simplex(vector[:-1] + (math.nextafter(boundary_component, math.inf),))
+        validate_simplex(_arg_0)
     with localcontext() as context:
         context.prec = 2
         validate_simplex((0.1, 0.2, 0.7))
     with pytest.raises(ValueError):
         validate_simplex(vector + (0.0,))
+    _arg_0 = cast(tuple[float, ...], [1.0])
     with pytest.raises(ValueError):
-        validate_simplex(cast(tuple[float, ...], [1.0]))
+        validate_simplex(_arg_0)
     assert MAX_DIMENSIONS == 64
 
 
@@ -279,8 +293,10 @@ def test_references_canonicalize_sets_and_reject_duplicates_or_corrupt_instances
     for values in ((a, a), (a, Reference(id="a", version="2")), (a,) * (MAX_MEMBERS + 1)):
         with pytest.raises(ValueError):
             ordered_references(values)
+    _arg_0 = (a.model_copy(update={"id": ""}),)
     with pytest.raises(ValueError):
-        ordered_references((a.model_copy(update={"id": ""}),))
+        ordered_references(_arg_0)
+    _arg_0 = cast(tuple[Reference, ...], [a])
     with pytest.raises(ValueError):
-        ordered_references(cast(tuple[Reference, ...], [a]))
+        ordered_references(_arg_0)
     assert UnitSemantics(unit="s", meaning="duration-v1") != UnitSemantics(unit="ms", meaning="duration-v1")

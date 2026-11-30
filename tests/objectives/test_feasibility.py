@@ -160,10 +160,12 @@ def test_schema_units_horizon_and_member_versions_are_never_inferred():
     with pytest.raises(ValueError, match="exact members"):
         _request((wrong_version,))
     conflicting = ScalarConstraint(**_metadata("other-limit"), quantity=_meaning(version="v2"), lower=None, upper=3.0)
+    _kw_0 = (_constraint(), conflicting)
     with pytest.raises(ValueError, match="quantity schema"):
-        _request(constraints=(_constraint(), conflicting))
+        _request(constraints=_kw_0)
+    _arg_0 = (_row(), _row())
     with pytest.raises(ValueError, match="Duplicate"):
-        _request((_row(), _row()))
+        _request(_arg_0)
 
 
 def test_equality_bound_and_unconstrained_values_are_explicit():
@@ -206,26 +208,30 @@ def test_nonfinite_or_coerced_constraint_limits_reject(value):
 
 def test_receipt_status_cannot_claim_a_completed_comparison_without_observation():
     missing = Scalar(spec=_meaning().spec, value=None, status="unknown")
+    _kw_0 = _constraint().binding
     with pytest.raises(ValueError):
-        ConstraintEvidence(constraint=_constraint().binding, value=missing, status="pass", reason="satisfied")
+        ConstraintEvidence(constraint=_kw_0, value=missing, status="pass", reason="satisfied")
+    _kw_0 = _constraint().binding
     with pytest.raises(ValueError):
-        ConstraintEvidence(
-            constraint=_constraint().binding, value=missing, status="unknown", reason="missing_dimension"
-        )
+        ConstraintEvidence(constraint=_kw_0, value=missing, status="unknown", reason="missing_dimension")
+    _kw_0 = _constraint().binding
     with pytest.raises(ValueError):
-        ConstraintEvidence(constraint=_constraint().binding, value=None, status="fail", reason="satisfied")
+        ConstraintEvidence(constraint=_kw_0, value=None, status="fail", reason="satisfied")
+    _kw_0 = _ref("unit")
     with pytest.raises(ValueError):
-        AlternativeFeasibility(member=_ref("unit"), present=False, evidence=(), status="feasible")
+        AlternativeFeasibility(member=_kw_0, present=False, evidence=(), status="feasible")
     result = check_finite_feasibility(_request((_row(value=None, status="unknown"),)))
+    _target_0 = result.model_copy(update={"status": "feasible"})
     with pytest.raises(ValueError):
-        result.model_copy(update={"status": "feasible"}).to_json()
+        _target_0.to_json()
 
 
 def test_fallback_cannot_claim_an_unqualified_execution():
     result = check_finite_feasibility(_request())
     fallback = select_fallback(result)
+    _target_0 = fallback.model_copy(update={"member": _ref("unit")})
     with pytest.raises(ValueError):
-        fallback.model_copy(update={"member": _ref("unit")}).to_json()
+        _target_0.to_json()
 
 
 def test_declared_schema_maximum_and_receipt_conflicts_are_checked():
@@ -243,12 +249,12 @@ def test_declared_schema_maximum_and_receipt_conflicts_are_checked():
     assert check_finite_feasibility(_request((), constraints=(constraint,))).status == "infeasible"
     result = check_finite_feasibility(_request())
     evidence = next(row for row in result.alternatives if row.status == "feasible").evidence
+    _kw_0 = _ref("unit")
     with pytest.raises(ValueError, match="absent alternative"):
-        AlternativeFeasibility(member=_ref("unit"), present=False, evidence=evidence, status="feasible")
+        AlternativeFeasibility(member=_kw_0, present=False, evidence=evidence, status="feasible")
+    _target_0 = result.model_copy(update={"conflicting_constraints": (_constraint().binding,), "status": "infeasible"})
     with pytest.raises(ValueError, match="complete request"):
-        result.model_copy(
-            update={"conflicting_constraints": (_constraint().binding,), "status": "infeasible"}
-        ).to_json()
+        _target_0.to_json()
 
 
 @pytest.mark.parametrize("route", ["python", "json", "reader", "fallback"])
@@ -268,16 +274,18 @@ def test_finite_receipt_cannot_admit_four_seconds_under_three_second_limit(route
                 "alternatives": tuple(AlternativeFeasibility.model_validate(row) for row in payload["alternatives"])
             }
         )
+        _arg_0 = _ref("integration")
         with pytest.raises(ValueError, match="complete request"):
-            select_fallback(forged, _ref("integration"))
+            select_fallback(forged, _arg_0)
     else:
         read = {
             "python": FiniteFeasibilityResult.model_validate,
             "json": FiniteFeasibilityResult.model_validate_json,
             "reader": FiniteFeasibilityResult.from_json,
         }[route]
+        _arg_0 = payload if route == "python" else json.dumps(payload)
         with pytest.raises(ValueError, match="complete request"):
-            read(payload if route == "python" else json.dumps(payload))
+            read(_arg_0)
 
 
 @pytest.mark.parametrize("rows", [(), None])

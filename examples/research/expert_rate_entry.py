@@ -33,6 +33,7 @@ from examples.research.expert_rate_process_records import (
 from examples.research.expert_rate_records import Artifact, Family, StudyInput, load_protocol, read_artifact
 
 ORDER: tuple[Family, ...] = ("constant", "anytime", "fixed-share", "periodic", "fixed-uniform")
+_ORACLE_ARTIFACT = "oracle.json"
 
 
 class Assessment(NamedTuple):
@@ -226,13 +227,13 @@ def _assess_finished(root, protocol, attempts, choice, wall_limited: bool = Fals
     )
     if not ok:
         return Assessment(None, wall, None, "resource_limited", "original-independent-oracle-process-cap")
-    content = read_artifact(root / "oracle.json")
+    content = read_artifact(root / _ORACLE_ARTIFACT)
     checked = OracleResult.from_json(content)
     if checked.protocol_content != protocol.protocol_content or checked.checked_steps != 77112:
         raise ValueError("Independent oracle did not check the full original workload")
     if (checked.gate.selected_family, checked.gate.selected_slots) != (choice.selected_family, choice.selected_slots):
         raise ValueError("Assessed decision differs from the original frozen development-only choice")
-    artifact = Artifact(path="oracle.json", sha256=hashlib.sha256(content).hexdigest(), size_bytes=len(content))
+    artifact = Artifact(path=_ORACLE_ARTIFACT, sha256=hashlib.sha256(content).hexdigest(), size_bytes=len(content))
     return Assessment(artifact, wall, checked.gate, "completed", None)
 
 
@@ -377,7 +378,7 @@ def main() -> None:
             if independent:
                 if family is not None:
                     raise click.UsageError("--oracle and --family are separate declared process roles")
-                publish(output, "oracle.json", oracle(output, protocol).to_json())
+                publish(output, _ORACLE_ARTIFACT, oracle(output, protocol).to_json())
             elif family is not None:
                 _child(protocol, family, repetition, output)
             else:

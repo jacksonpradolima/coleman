@@ -24,24 +24,27 @@ if TYPE_CHECKING:
     from coleman.evaluation.protected.observations import ObservationReference, PairedObservation
     from coleman.evaluation.protected.temporal import SplitDecision, TemporalObservation, TemporalPlan
 
+_CONTRACTS_MOD = "coleman.evaluation.protected.contracts"
+_TEMPORAL_MOD = "coleman.evaluation.protected.temporal"
+
 _EXPORTS = {
     "AccessReceipt": ("coleman.evaluation.protected.audit", "AccessReceipt"),
     "BoundedMeanProtocol": ("coleman.evaluation.protected.bounded_inference", "BoundedMeanProtocol"),
-    "ComparisonHypothesis": ("coleman.evaluation.protected.contracts", "ComparisonHypothesis"),
+    "ComparisonHypothesis": (_CONTRACTS_MOD, "ComparisonHypothesis"),
     "EvaluationAudit": ("coleman.evaluation.protected.audit", "EvaluationAudit"),
-    "EvaluationProtocol": ("coleman.evaluation.protected.contracts", "EvaluationProtocol"),
+    "EvaluationProtocol": (_CONTRACTS_MOD, "EvaluationProtocol"),
     "FamilyReport": ("coleman.evaluation.protected.comparison", "FamilyReport"),
-    "FrozenCandidate": ("coleman.evaluation.protected.contracts", "FrozenCandidate"),
-    "FrozenEvaluation": ("coleman.evaluation.protected.contracts", "FrozenEvaluation"),
+    "FrozenCandidate": (_CONTRACTS_MOD, "FrozenCandidate"),
+    "FrozenEvaluation": (_CONTRACTS_MOD, "FrozenEvaluation"),
     "ObservationReference": ("coleman.evaluation.protected.observations", "ObservationReference"),
     "PairedObservation": ("coleman.evaluation.protected.observations", "PairedObservation"),
-    "SplitDecision": ("coleman.evaluation.protected.temporal", "SplitDecision"),
-    "TemporalObservation": ("coleman.evaluation.protected.temporal", "TemporalObservation"),
-    "TemporalPlan": ("coleman.evaluation.protected.temporal", "TemporalPlan"),
+    "SplitDecision": (_TEMPORAL_MOD, "SplitDecision"),
+    "TemporalObservation": (_TEMPORAL_MOD, "TemporalObservation"),
+    "TemporalPlan": (_TEMPORAL_MOD, "TemporalPlan"),
     "evaluate": ("coleman.evaluation.protected.comparison", "evaluate"),
-    "freeze": ("coleman.evaluation.protected.contracts", "freeze"),
+    "freeze": (_CONTRACTS_MOD, "freeze"),
     "holm_adjust": ("coleman.evaluation.protected.inference", "holm_adjust"),
-    "named_seed": ("coleman.evaluation.protected.contracts", "named_seed"),
+    "named_seed": (_CONTRACTS_MOD, "named_seed"),
 }
 
 __all__ = [

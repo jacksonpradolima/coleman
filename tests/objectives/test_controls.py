@@ -108,8 +108,9 @@ def test_well_formed_empty_simplex_is_typed_infeasible_not_schema_error():
         assert result.status == "infeasible"
         assert result.reason == "simplex_sum"
         assert MixtureIntersection.from_json(result.to_json()) == result
+    _kw_0 = _ref("a")
     with pytest.raises(ValueError, match="lower bound"):
-        ExpertBound(member=_ref("a"), lower=0.75, upper=0.5)
+        ExpertBound(member=_kw_0, lower=0.75, upper=0.5)
 
 
 def test_static_and_movement_intersection_is_pure_and_does_not_project():
@@ -141,8 +142,10 @@ def test_interval_net_displacement_uses_period_origin_not_last_emitted_vector():
     assert result.usage.interval == _ref("period-1")
     assert result.origin == current.binding
     assert result.usage.origin.binding == _origin().binding
+    _arg_0 = _bounds()
+    _kw_1 = _usage()
     with pytest.raises(ValueError, match="usage disagrees"):
-        check_mixture_intersection(_bounds(), current, movement=movement, usage=_usage())
+        check_mixture_intersection(_arg_0, current, movement=movement, usage=_kw_1)
 
 
 def test_interval_accumulated_usage_cannot_reset_or_use_net_displacement_semantics():
@@ -154,26 +157,43 @@ def test_interval_accumulated_usage_cannot_reset_or_use_net_displacement_semanti
     assert (
         check_mixture_intersection(_bounds(), current, movement=movement, usage=usage).fingerprint == result.fingerprint
     )
+    _arg_0 = _bounds()
+    _kw_1 = _usage()
     with pytest.raises(ValueError, match="below known"):
-        check_mixture_intersection(_bounds(), current, movement=movement, usage=_usage())
+        check_mixture_intersection(_arg_0, current, movement=movement, usage=_kw_1)
     exhausted = check_mixture_intersection(_bounds(), _origin(), movement=movement, usage=_usage((0.75, 0.75)))
     assert exhausted.status == "infeasible"
     assert exhausted.reason == "period_budget"
 
 
 def test_missing_or_wrong_period_and_version_do_not_silently_reset_allowances():
+    _arg_0 = _bounds()
+    _arg_1 = _origin()
+    _kw_2 = _movement("per_interval")
     with pytest.raises(ValueError, match="explicit period"):
-        check_mixture_intersection(_bounds(), _origin(), movement=_movement("per_interval"))
+        check_mixture_intersection(_arg_0, _arg_1, movement=_kw_2)
+    _arg_0 = _bounds()
+    _arg_1 = _origin()
+    _kw_2 = _movement()
+    _kw_3 = _usage()
     with pytest.raises(ValueError, match="Per-release"):
-        check_mixture_intersection(_bounds(), _origin(), movement=_movement(), usage=_usage())
+        check_mixture_intersection(_arg_0, _arg_1, movement=_kw_2, usage=_kw_3)
+    _arg_0 = _bounds()
+    _arg_1 = _origin()
+    _kw_2 = _usage()
     with pytest.raises(ValueError, match="requires a declared"):
-        check_mixture_intersection(_bounds(), _origin(), usage=_usage())
+        check_mixture_intersection(_arg_0, _arg_1, usage=_kw_2)
     bad_origin = _origin().model_dump()
     bad_origin["weights"][0]["member"]["version"] = "v2"
+    _arg_0 = _bounds()
+    _arg_1 = CoefficientOrigin.model_validate(bad_origin)
     with pytest.raises(ValueError, match="expert IDs and versions"):
-        check_mixture_intersection(_bounds(), CoefficientOrigin.model_validate(bad_origin))
+        check_mixture_intersection(_arg_0, _arg_1)
+    _kw_0 = _ref("period")
+    _kw_1 = _origin()
+    _kw_2 = _limits((0.0,))
     with pytest.raises(ValueError, match="every exact"):
-        MovementUsage(interval=_ref("period"), origin=_origin(), used=_limits((0.0,)))
+        MovementUsage(interval=_kw_0, origin=_kw_1, used=_kw_2)
 
 
 def test_coefficient_order_is_a_metamorphic_set_declaration():
@@ -244,8 +264,9 @@ def test_target_can_be_outside_hard_feasible_set_without_malformed_schema():
     assert changed.target.weights[0].value > changed.bounds.bounds[0].upper
     bad = target.model_dump()
     bad["weights"][0]["member"]["version"] = "v2"
+    _arg_0 = {**controls.model_dump(), "target": bad}
     with pytest.raises(ValueError, match="expert IDs and versions"):
-        MixtureControls.model_validate({**controls.model_dump(), "target": bad})
+        MixtureControls.model_validate(_arg_0)
 
 
 def test_cadence_profiles_and_zoned_release_declare_no_observations_or_clock():
@@ -286,8 +307,9 @@ def test_unchecked_fake_completed_intersection_is_rejected_on_serialization():
     fake = result.model_copy(update={"status": "feasible", "reason": "nonempty"})
     with pytest.raises(ValueError, match="effective boxes"):
         fake.to_json()
+    _target_0 = result.model_copy(update={"reason": "nonempty"})
     with pytest.raises(ValueError, match="full definitions"):
-        result.model_copy(update={"reason": "nonempty"}).to_json()
+        _target_0.to_json()
 
 
 def test_required_control_combination_binds_all_definitions_and_explicit_nulls():
@@ -328,8 +350,9 @@ def test_numerical_core_simplex_hold_preserves_float_thirds_without_exact_real_c
     assert tuple(item.lower for item in result.effective) == tuple(weight.value for weight in thirds.weights)
     assert all(item.lower == item.upper for item in result.effective)
     assert MixtureIntersection.from_json(result.to_json()) == result
+    _target_0 = result.model_copy(update={"exact_feasible": True})
     with pytest.raises(ValueError, match="full definitions"):
-        result.model_copy(update={"exact_feasible": True}).to_json()
+        _target_0.to_json()
 
 
 def test_sum_tolerance_never_relaxes_empty_coordinate_intervals_or_large_residuals():
@@ -380,8 +403,9 @@ def test_intersection_readers_recompute_bounds_and_original_budget_facts(route):
         "json": MixtureIntersection.model_validate_json,
         "reader": MixtureIntersection.from_json,
     }[route]
+    _arg_0 = payload if route == "python" else json.dumps(payload)
     with pytest.raises(ValueError, match="full definitions"):
-        read(payload if route == "python" else json.dumps(payload))
+        read(_arg_0)
     payload = result.model_dump(mode="json")
     payload["bounds"]["definition_fingerprint"] = "sha256:" + "f" * 64
     with pytest.raises(ValueError, match="full definitions"):

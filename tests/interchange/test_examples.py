@@ -51,8 +51,9 @@ def test_full_information_host_learns_from_actual_complete_panels(examples):
     with pytest.raises(ValueError, match="No example decision"):
         learner.update(report.feedback[0])
     assert learner.export_state() == before
+    _arg_0 = before.model_copy(update={"totals": (-1.0, 0.0)})
     with pytest.raises(ValueError):
-        learner.restore_state(before.model_copy(update={"totals": (-1.0, 0.0)}))
+        learner.restore_state(_arg_0)
     assert learner.export_state() == before
 
 
@@ -93,8 +94,9 @@ def test_real_chosen_only_mab_has_sampling_effects_and_complete_rng_restore(exam
     assert state.words != example.HostMAB().export_state().words
     before = resumed.export_state()
     for update in ({"schema_version": 2}, {"words": before.words[:-1]}, {"counts": (65, 0)}):
+        _arg_0 = before.model_copy(update=update)
         with pytest.raises(ValueError):
-            resumed.restore_state(before.model_copy(update=update))
+            resumed.restore_state(_arg_0)
         assert resumed.export_state() == before
 
 

@@ -24,21 +24,24 @@ if TYPE_CHECKING:
     from coleman.application.registry import Configuration, default_registry, register_experiment
     from coleman.application.service import ApplicationService
 
+_CONTRACTS_MOD = "coleman.application.contracts"
+_REGISTRY_MOD = "coleman.application.registry"
+
 _EXPORTS = {
-    "ApplicationError": ("coleman.application.contracts", "ApplicationError"),
+    "ApplicationError": (_CONTRACTS_MOD, "ApplicationError"),
     "ApplicationService": ("coleman.application.service", "ApplicationService"),
-    "Caller": ("coleman.application.contracts", "Caller"),
-    "Configuration": ("coleman.application.registry", "Configuration"),
-    "Handle": ("coleman.application.contracts", "Handle"),
-    "JobView": ("coleman.application.contracts", "JobView"),
-    "Limits": ("coleman.application.contracts", "Limits"),
-    "Parameters": ("coleman.application.contracts", "Parameters"),
-    "PortableNativeProvenance": ("coleman.application.contracts", "PortableNativeProvenance"),
-    "ResultBundle": ("coleman.application.contracts", "ResultBundle"),
-    "ServerPolicy": ("coleman.application.contracts", "ServerPolicy"),
-    "Submit": ("coleman.application.contracts", "Submit"),
-    "default_registry": ("coleman.application.registry", "default_registry"),
-    "register_experiment": ("coleman.application.registry", "register_experiment"),
+    "Caller": (_CONTRACTS_MOD, "Caller"),
+    "Configuration": (_REGISTRY_MOD, "Configuration"),
+    "Handle": (_CONTRACTS_MOD, "Handle"),
+    "JobView": (_CONTRACTS_MOD, "JobView"),
+    "Limits": (_CONTRACTS_MOD, "Limits"),
+    "Parameters": (_CONTRACTS_MOD, "Parameters"),
+    "PortableNativeProvenance": (_CONTRACTS_MOD, "PortableNativeProvenance"),
+    "ResultBundle": (_CONTRACTS_MOD, "ResultBundle"),
+    "ServerPolicy": (_CONTRACTS_MOD, "ServerPolicy"),
+    "Submit": (_CONTRACTS_MOD, "Submit"),
+    "default_registry": (_REGISTRY_MOD, "default_registry"),
+    "register_experiment": (_REGISTRY_MOD, "register_experiment"),
 }
 
 __all__ = [

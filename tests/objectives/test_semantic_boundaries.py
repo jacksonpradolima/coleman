@@ -193,20 +193,16 @@ def test_signed_scale_request_rejects_original_timing_mismatch_even_with_correct
         selection.model_copy(update={"decision_fingerprint": changed.fingerprint})
         for selection in context.scale_selections
     )
+    _kw_0 = context.model_copy(update={"scale_selections": selections})
     with pytest.raises(ValueError, match="original timing"):
-        SemanticRequest(
-            schema_version=1, request=changed, context=context.model_copy(update={"scale_selections": selections})
-        )
+        SemanticRequest(schema_version=1, request=changed, context=_kw_0)
 
 
 def test_indexed_scale_coverage_uses_exact_member_versions_and_rejects_partial_retries():
     core, context = _indexed_scales()
+    _kw_0 = context.model_copy(update={"scale_selections": context.scale_selections[:1]})
     with pytest.raises(ValueError, match="cover"):
-        SemanticRequest(
-            schema_version=1,
-            request=core,
-            context=context.model_copy(update={"scale_selections": context.scale_selections[:1]}),
-        )
+        SemanticRequest(schema_version=1, request=core, context=_kw_0)
     assert isinstance(core.space, MixtureSpace)
     changed_members = tuple(member.model_copy(update={"version": "changed"}) for member in core.space.members)
     changed = core.model_copy(update={"space": core.space.model_copy(update={"members": changed_members})})
@@ -250,8 +246,9 @@ def test_static_anchor_and_initial_prior_membership_are_validated_separately():
         ("anchor", anchor.model_copy(update={"weights": alien}), "Static anchor"),
         ("initial_prior", controls.initial_prior.model_copy(update={"weights": alien}), "Initial prior"),
     ]:
+        _kw_0 = context.model_copy(update={field: value})
         with pytest.raises(ValueError, match=message):
-            SemanticRequest(schema_version=1, request=core, context=context.model_copy(update={field: value}))
+            SemanticRequest(schema_version=1, request=core, context=_kw_0)
 
 
 @pytest.mark.parametrize(
@@ -413,14 +410,11 @@ def test_conversion_operation_overflow_or_nonzero_underflow_preserves_raw_input(
 
 def test_conversion_definition_rejects_bounds_that_overflow_even_without_an_observed_value():
     first = _quantity("source", "MiB", maximum=sys.float_info.max)
+    _kw_0 = _ref("invalid-bounds")
+    _kw_1 = _lineage()
+    _kw_2 = _quantity("target", "byte")
     with pytest.raises(ValueError, match="overflow"):
-        ConversionSpec(
-            schema_version=1,
-            reference=_ref("invalid-bounds"),
-            lineage=_lineage(),
-            input=first,
-            output=_quantity("target", "byte"),
-        )
+        ConversionSpec(schema_version=1, reference=_kw_0, lineage=_kw_1, input=first, output=_kw_2)
 
 
 def test_guarded_receipt_readers_reject_signed_zero_and_derived_value_forgery():
@@ -429,16 +423,18 @@ def test_guarded_receipt_readers_reject_signed_zero_and_derived_value_forgery():
     receipt = convert_quantity(definition, Scalar(spec=first.spec, value=0.0, status="observed"))
     encoded = json.loads(receipt.to_json())
     encoded["converted"]["value"] = -0.0
+    _arg_0 = json.dumps(encoded)
     with pytest.raises(ValueError, match="does not reproduce"):
-        ConversionReceipt.from_json(json.dumps(encoded))
+        ConversionReceipt.from_json(_arg_0)
     _, context = _plain()
     operation = context.transforms[0]
     assert isinstance(operation, AffineLoss)
     loss = apply_loss(operation, Scalar(spec=operation.input.spec, value=0.0, status="observed"))
     encoded = json.loads(loss.to_json())
     encoded["output"]["value"] = 0.25
+    _arg_0 = json.dumps(encoded)
     with pytest.raises(ValueError, match="does not reproduce"):
-        LossApplication.from_json(json.dumps(encoded))
+        LossApplication.from_json(_arg_0)
 
 
 def test_guarded_semantic_reader_rejects_late_nested_declarations():
@@ -447,5 +443,6 @@ def test_guarded_semantic_reader_rejects_late_nested_declarations():
     assert core.timing is not None
     encoded = json.loads(request.to_json())
     encoded["context"]["lineage"]["declared_at"] = (core.timing.information_cutoff + timedelta(seconds=1)).isoformat()
+    _arg_0 = json.dumps(encoded)
     with pytest.raises(ValueError, match="declaration"):
-        SemanticRequest.from_json(json.dumps(encoded))
+        SemanticRequest.from_json(_arg_0)

@@ -472,11 +472,13 @@ def test_global_required_input_cannot_be_satisfied_by_member_context_or_a_differ
     assert not validate_composition(_problem(), profile).compatible
     assert validate_composition(_problem(inputs=(feature,)), profile).compatible
     seconds = _spec("duration", role="feature", semantics=UnitSemantics(unit="s", meaning="previous-duration-v1"))
+    _arg_0 = _decision(inputs=(Scalar(spec=seconds, value=0.5, status="observed"),))
     with pytest.raises(ValueError, match="incompatible dimension"):
-        validate_decision(_decision(inputs=(Scalar(spec=seconds, value=0.5, status="observed"),)), profile)
+        validate_decision(_arg_0, profile)
     missing = Scalar(spec=feature, value=None, status="unknown")
+    _arg_0 = _decision(inputs=(missing,))
     with pytest.raises(ValueError, match="observed values"):
-        validate_decision(_decision(inputs=(missing,)), profile)
+        validate_decision(_arg_0, profile)
 
 
 @pytest.mark.parametrize(
@@ -486,32 +488,44 @@ def test_global_required_input_cannot_be_satisfied_by_member_context_or_a_differ
 def test_actual_decision_checks_implementation_version_and_state_owner(changes):
     fields = _decision().model_dump()
     fields.update(changes)
+    _arg_0 = Decision.model_validate(fields)
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="implementation/version or state owner"):
-        validate_decision(Decision.model_validate(fields), _cap())
+        validate_decision(_arg_0, _arg_1)
 
 
 def test_actual_decision_checks_action_kind_and_time_mode():
+    _arg_0 = _decision(_action(_space("ranking")))
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="action shape"):
-        validate_decision(_decision(_action(_space("ranking"))), _cap())
+        validate_decision(_arg_0, _arg_1)
+    _arg_0 = _decision(timing=_decision_timing())
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="temporal mode"):
-        validate_decision(_decision(timing=_decision_timing()), _cap())
+        validate_decision(_arg_0, _arg_1)
 
 
 def test_feedback_rejects_an_actual_mapped_shape_the_consumer_does_not_support():
     executed = _executed(_decision(), _action(_space("ranking")))
+    _arg_0 = AggregateFeedback(values=(_value(),))
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="Executed action shape is unsupported"):
-        validate_feedback(executed, AggregateFeedback(values=(_value(),)), _cap())
+        validate_feedback(executed, _arg_0, _arg_1)
 
 
 def test_full_panel_requires_the_exact_actual_universe_and_version_without_imputation():
     executed = _executed()
     validate_feedback(executed, FullPanel(rows=tuple(_row(member) for member in "ABC")), _cap())
     for rows in [(_row("A"), _row("B")), (_row("A"), _row("B"), _row("D"))]:
+        _arg_0 = FullPanel(rows=rows)
+        _arg_1 = _cap()
         with pytest.raises(ValueError, match="exact active members"):
-            validate_feedback(executed, FullPanel(rows=rows), _cap())
+            validate_feedback(executed, _arg_0, _arg_1)
     wrong_version = FeedbackRow(member=_ref("C", "v2"), values=(_value(),))
+    _arg_0 = FullPanel(rows=(_row("A"), _row("B"), wrong_version))
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="exact active members"):
-        validate_feedback(executed, FullPanel(rows=(_row("A"), _row("B"), wrong_version)), _cap())
+        validate_feedback(executed, _arg_0, _arg_1)
 
 
 @pytest.mark.parametrize("coverage", ["chosen", "full_panel"])
@@ -574,8 +588,10 @@ def test_required_objective_truth_matrix_keeps_coverage_distinct_from_dimensiona
 @pytest.mark.parametrize("status", ["unknown", "unavailable", "not_applicable"])
 def test_structurally_complete_panels_with_null_losses_cannot_update_observed_loss_consumers(status):
     panel = FullPanel(rows=(_row("A"), _row("B"), _row("C", _value(value=None, status=status))))
+    _arg_0 = _executed()
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="observed values"):
-        validate_feedback(_executed(), panel, _cap())
+        validate_feedback(_arg_0, panel, _arg_1)
     validate_feedback(_executed(), panel, _cap(requires_observed=False))
 
 
@@ -598,8 +614,10 @@ def test_valid_zero_negative_resource_and_unavailable_unused_diagnostic_remain_d
 )
 def test_actual_feedback_cannot_substitute_another_schema_despite_valid_numeric_values(spec):
     feedback = ChosenFeedback(row=_row("A", _value(spec)))
+    _arg_0 = _executed()
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="Missing or incompatible dimension"):
-        validate_feedback(_executed(), feedback, _cap())
+        validate_feedback(_arg_0, feedback, _arg_1)
 
 
 def test_chosen_feedback_and_batch_bind_actual_execution_instead_of_proposed_member():
@@ -608,11 +626,14 @@ def test_chosen_feedback_and_batch_bind_actual_execution_instead_of_proposed_mem
     actual = ChosenFeedback(row=_row("B"))
     validate_feedback(executed, actual, _cap())
     validate_feedback(executed, _batch(executed, actual), _cap())
+    _arg_0 = ChosenFeedback(row=_row("A"))
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="actual selected choice"):
-        validate_feedback(executed, ChosenFeedback(row=_row("A")), _cap())
+        validate_feedback(executed, _arg_0, _arg_1)
     wrong_binding = _batch(executed, actual, decision_fingerprint=proposal.fingerprint)
+    _arg_0 = _cap()
     with pytest.raises(ValueError, match="executed decision content"):
-        validate_feedback(executed, wrong_binding, _cap())
+        validate_feedback(executed, wrong_binding, _arg_0)
 
 
 @pytest.mark.parametrize("kind", ["subset", "slate", "acquisition"])
@@ -623,11 +644,13 @@ def test_component_coverage_checks_actual_selection_and_explicit_completeness(ki
     validate_feedback(executed, partial, profile)
     complete_rows = (_row("A"),) if kind == "acquisition" else (_row("A"), _row("B"))
     validate_feedback(executed, ComponentFeedback(rows=complete_rows, completeness="complete"), profile)
+    _arg_0 = ComponentFeedback(rows=(_row("C"),), completeness="partial")
     with pytest.raises(ValueError, match="actual selected members"):
-        validate_feedback(executed, ComponentFeedback(rows=(_row("C"),), completeness="partial"), profile)
+        validate_feedback(executed, _arg_0, profile)
     if kind != "acquisition":
+        _arg_0 = ComponentFeedback(rows=(_row("A"),), completeness="complete")
         with pytest.raises(ValueError, match="completeness"):
-            validate_feedback(executed, ComponentFeedback(rows=(_row("A"),), completeness="complete"), profile)
+            validate_feedback(executed, _arg_0, profile)
 
 
 @pytest.mark.parametrize("kind", ["ranking", "choice", "subset", "slate", "mixture", "vector", "acquisition"])
@@ -641,24 +664,28 @@ def test_aggregate_stays_a_whole_action_outcome_without_member_fanout(kind):
 def test_vector_coordinates_are_not_an_arm_loss_panel():
     executed = _executed(_decision(_action(_space("vector"))))
     panel = FullPanel(rows=(_row("exposure"),))
+    _arg_0 = _cap(action_kinds=("vector",))
     with pytest.raises(ValueError, match="cannot describe this actual action shape"):
-        validate_feedback(executed, panel, _cap(action_kinds=("vector",)))
+        validate_feedback(executed, panel, _arg_0)
 
 
 @pytest.mark.parametrize("kind", ["choice", "ranking", "mixture", "vector"])
 def test_direct_component_validation_cannot_bypass_action_coverage_negotiation(kind):
     executed = _executed(_decision(_action(_space(kind))))
     component = ComponentFeedback(rows=(_row("A"),), completeness="partial")
+    _arg_0 = _cap(action_kinds=(kind,))
     with pytest.raises(ValueError, match="cannot describe this actual action shape"):
-        validate_feedback(executed, component, _cap(action_kinds=(kind,)))
+        validate_feedback(executed, component, _arg_0)
 
 
 def test_absence_is_admitted_only_explicitly_and_never_fabricates_required_values():
     absent = AbsentFeedback(reason="not-yet-observed")
     validate_feedback(_executed(), absent, _cap())
     assert validate_composition(_problem(feedback_kind="absent", values=()), _cap()).compatible
+    _arg_0 = _executed()
+    _arg_1 = _cap(feedback_kinds=("chosen",))
     with pytest.raises(ValueError, match="coverage is unsupported"):
-        validate_feedback(_executed(), absent, _cap(feedback_kinds=("chosen",)))
+        validate_feedback(_arg_0, absent, _arg_1)
     action = AbstainAction(schema_version=1, space=_space(), reason="insufficient-evidence")
     executed = _executed(_decision(action))
     validate_feedback(executed, absent, _cap())
@@ -669,15 +696,19 @@ def test_full_information_remains_observable_after_abstention_without_inventing_
     executed = _executed(_decision(action))
     panel = FullPanel(rows=tuple(_row(member) for member in "ABC"))
     validate_feedback(executed, panel, _cap())
+    _arg_0 = ChosenFeedback(row=_row())
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="actual selected choice"):
-        validate_feedback(executed, ChosenFeedback(row=_row()), _cap())
+        validate_feedback(executed, _arg_0, _arg_1)
 
 
 def test_origin_is_per_value_and_modeled_values_are_not_promoted_to_realized():
     diagnostic = _spec("estimated-cost", role="diagnostic")
     chosen = ChosenFeedback(row=_row("A", _value(), _value(diagnostic, origin="modeled_counterfactual")))
+    _arg_0 = _executed()
+    _arg_1 = _cap()
     with pytest.raises(ValueError, match="unsupported outcome origin"):
-        validate_feedback(_executed(), chosen, _cap())
+        validate_feedback(_arg_0, chosen, _arg_1)
     validate_feedback(_executed(), chosen, _cap(origins=("realized", "modeled_counterfactual")))
     assert chosen.row.values[1].origin == "modeled_counterfactual"
 
@@ -691,8 +722,10 @@ def test_a_required_dimension_cannot_quietly_mix_transform_versions_across_rows(
         feedback = FullPanel(rows=(row_a, row_b, _row("C")))
     else:
         feedback = ComponentFeedback(rows=(row_a, row_b), completeness="complete")
+    _arg_0 = _executed(_decision(_action(_space(kind))))
+    _arg_1 = _cap(action_kinds=(kind,))
     with pytest.raises(ValueError, match="cannot mix transform identities or versions"):
-        validate_feedback(_executed(_decision(_action(_space(kind)))), feedback, _cap(action_kinds=(kind,)))
+        validate_feedback(_arg_0, feedback, _arg_1)
 
 
 @pytest.mark.parametrize(
@@ -729,10 +762,10 @@ def test_host_mapping_that_invalidates_sampling_cannot_satisfy_an_exact_consumer
         sampling_disposition="invalidated",
         sampling=_sampling(actual, "unavailable"),
     )
+    _arg_0 = ChosenFeedback(row=_row("B"))
+    _arg_1 = _cap(requires_sampling=True, sampling_requirement="exact")
     with pytest.raises(ValueError, match="sampling evidence"):
-        validate_feedback(
-            executed, ChosenFeedback(row=_row("B")), _cap(requires_sampling=True, sampling_requirement="exact")
-        )
+        validate_feedback(executed, _arg_0, _arg_1)
 
 
 def test_feedback_uses_recomputed_actual_mass_even_when_the_proposal_mass_was_unavailable():
@@ -747,8 +780,9 @@ def test_feedback_uses_recomputed_actual_mass_even_when_the_proposal_mass_was_un
 def test_feedback_matches_explicitly_mapped_actual_shape_instead_of_proposal_shape():
     proposal = _decision(_action(_space("ranking")))
     executed = _executed(proposal, _action(chosen="B"))
+    _arg_0 = _cap()
     with pytest.raises(ValueError, match="action shape is unsupported"):
-        validate_decision(proposal, _cap())
+        validate_decision(proposal, _arg_0)
     validate_feedback(executed, ChosenFeedback(row=_row("B")), _cap())
 
 
@@ -758,13 +792,15 @@ def test_timed_decisions_need_a_batch_and_explicit_eligible_application_time():
     feedback = ChosenFeedback(row=_row())
     with pytest.raises(ValueError, match="explicit batch timing"):
         validate_feedback(executed, feedback, profile)
+    _arg_0 = _batch(executed, feedback)
     with pytest.raises(ValueError, match="explicit batch timing"):
-        validate_feedback(executed, _batch(executed, feedback), profile)
+        validate_feedback(executed, _arg_0, profile)
     batch = _batch(executed, feedback, timing=_feedback_timing())
     with pytest.raises(ValueError, match="explicit apply_at"):
         validate_feedback(executed, batch, profile)
+    _kw_0 = datetime(2026, 1, 1, 10, 9, tzinfo=UTC)
     with pytest.raises(ValueError, match="before known"):
-        validate_feedback(executed, batch, profile, apply_at=datetime(2026, 1, 1, 10, 9, tzinfo=UTC))
+        validate_feedback(executed, batch, profile, apply_at=_kw_0)
     validate_feedback(executed, batch, profile, apply_at=datetime(2026, 1, 1, 10, 10, tzinfo=UTC))
 
 
@@ -777,12 +813,13 @@ def test_unknown_receipt_stays_unknown_and_is_accepted_only_without_a_receipt_re
     assert batch.timing is not None
     assert batch.timing.received_at is None
     assert batch.timing.usable_at is None
+    _arg_0 = _cap(timing_modes=("future",), requires_known_receipt=True)
     with pytest.raises(ValueError, match="known feedback receipt"):
-        validate_feedback(
-            executed, batch, _cap(timing_modes=("future",), requires_known_receipt=True), apply_at=apply_at
-        )
+        validate_feedback(executed, batch, _arg_0, apply_at=apply_at)
+    _arg_0 = _executed()
+    _arg_1 = _cap(requires_known_receipt=True)
     with pytest.raises(ValueError, match="known feedback receipt"):
-        validate_feedback(_executed(), feedback, _cap(requires_known_receipt=True))
+        validate_feedback(_arg_0, feedback, _arg_1)
 
 
 @pytest.mark.parametrize("mode", ["ongoing", "future"])
@@ -826,10 +863,13 @@ def test_feedback_application_cannot_predate_its_originating_decision(mode, know
 def test_any_supplied_timing_is_honored_even_when_decision_is_untimed():
     executed = _executed()
     batch = _batch(executed, ChosenFeedback(row=_row()), timing=_feedback_timing())
+    _arg_0 = _cap()
     with pytest.raises(ValueError, match="explicit apply_at"):
-        validate_feedback(executed, batch, _cap())
+        validate_feedback(executed, batch, _arg_0)
+    _arg_0 = _cap()
+    _kw_1 = datetime(2026, 1, 1, 10, 10)
     with pytest.raises(ValueError):
-        validate_feedback(executed, batch, _cap(), apply_at=datetime(2026, 1, 1, 10, 10))
+        validate_feedback(executed, batch, _arg_0, apply_at=_kw_1)
     validate_feedback(executed, batch, _cap(), apply_at=datetime(2026, 1, 1, 10, 10, tzinfo=UTC))
 
 
@@ -837,25 +877,34 @@ def test_later_known_receipt_remains_a_gate_even_after_maturity():
     executed = _executed()
     timing = _feedback_timing(received_at="2026-01-01T10:12:00Z")
     batch = _batch(executed, ChosenFeedback(row=_row()), timing=timing)
+    _arg_0 = _cap()
+    _kw_1 = datetime(2026, 1, 1, 10, 10, tzinfo=UTC)
     with pytest.raises(ValueError, match="before known"):
-        validate_feedback(executed, batch, _cap(), apply_at=datetime(2026, 1, 1, 10, 10, tzinfo=UTC))
+        validate_feedback(executed, batch, _arg_0, apply_at=_kw_1)
     validate_feedback(executed, batch, _cap(), apply_at=datetime(2026, 1, 1, 10, 12, tzinfo=UTC))
 
 
 def test_logical_delay_is_distinct_from_waiting_for_maturity_and_needs_explicit_support():
     executed = _executed()
     batch = _batch(executed, ChosenFeedback(row=_row()), delay_rounds=1)
+    _arg_0 = _cap()
     with pytest.raises(ValueError, match="logical feedback rounds"):
-        validate_feedback(executed, batch, _cap())
+        validate_feedback(executed, batch, _arg_0)
     validate_feedback(executed, batch, _cap(supports_delayed_feedback=True))
 
 
 def test_unchecked_models_and_untyped_payloads_do_not_bypass_validation():
     executed = _executed()
     feedback = ChosenFeedback(row=_row())
+    _arg_0 = feedback.model_copy(update={"kind": "full_panel"})
+    _arg_1 = _cap()
     with pytest.raises(ValueError):
-        validate_feedback(executed, feedback.model_copy(update={"kind": "full_panel"}), _cap())
+        validate_feedback(executed, _arg_0, _arg_1)
+    _arg_0 = cast(Any, feedback.model_dump())
+    _arg_1 = _cap()
     with pytest.raises(TypeError, match="typed feedback"):
-        validate_feedback(executed, cast(Any, feedback.model_dump()), _cap())
+        validate_feedback(executed, _arg_0, _arg_1)
+    _arg_0 = _problem().model_copy(update={"schema_version": 2})
+    _arg_1 = _cap()
     with pytest.raises(ValueError):
-        validate_composition(_problem().model_copy(update={"schema_version": 2}), _cap())
+        validate_composition(_arg_0, _arg_1)

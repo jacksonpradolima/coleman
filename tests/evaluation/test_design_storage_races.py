@@ -140,8 +140,9 @@ def test_vanished_writer_temp_reservation_still_exhausts_actual_byte_budget(tmp_
     (tmp_path / "foreign.bin").write_bytes(b"x" * 385)
     with _actual_writer_temp(tmp_path) as (temporary, complete):
         _cleanup_after_enumeration(monkeypatch, tmp_path, temporary, complete)
+        _arg_0 = _capacity()
         with pytest.raises(ProtocolCapacityError, match="byte capacity"):
-            bounded_paths(tmp_path, _capacity())
+            bounded_paths(tmp_path, _arg_0)
 
 
 def test_vanished_writer_temp_still_consumes_an_entry_before_later_count_guard(tmp_path, monkeypatch):
@@ -150,8 +151,9 @@ def test_vanished_writer_temp_still_consumes_an_entry_before_later_count_guard(t
         (tmp_path / f"foreign-{number}.bin").write_bytes(b"")
     with _actual_writer_temp(tmp_path) as (temporary, complete):
         _cleanup_after_enumeration(monkeypatch, tmp_path, temporary, complete)
+        _arg_0 = _capacity()
         with pytest.raises(ProtocolCapacityError, match="entry capacity"):
-            bounded_paths(tmp_path, _capacity())
+            bounded_paths(tmp_path, _arg_0)
 
 
 @pytest.mark.parametrize("name", ["000000000001.json", "foreign.bin"])
@@ -159,8 +161,9 @@ def test_disappearing_non_temporary_entries_are_never_hidden(tmp_path, monkeypat
     disappearing = tmp_path / name
     disappearing.write_bytes(b"{}")
     _cleanup_after_enumeration(monkeypatch, tmp_path, disappearing, disappearing.unlink)
+    _arg_0 = _capacity()
     with pytest.raises(FileNotFoundError):
-        bounded_paths(tmp_path, _capacity())
+        bounded_paths(tmp_path, _arg_0)
 
 
 @pytest.mark.parametrize("shape", ["symlink", "directory"])
@@ -174,8 +177,9 @@ def test_stable_temporary_symlinks_and_directories_remain_unsupported(tmp_path, 
         temporary.symlink_to(target)
     else:
         temporary.mkdir()
+    _arg_0 = _capacity()
     with pytest.raises(OSError, match="regular files"):
-        bounded_paths(directory, _capacity())
+        bounded_paths(directory, _arg_0)
 
 
 @pytest.mark.parametrize("name", ["present.tmp", "foreign.bin"])
@@ -191,19 +195,22 @@ def test_present_foreign_and_temporary_files_charge_exact_actual_bytes(tmp_path,
 @pytest.mark.parametrize("name", ["present.tmp", "foreign.bin"])
 def test_present_foreign_and_temporary_files_keep_actual_byte_guard(tmp_path, name):
     (tmp_path / name).write_bytes(b"x" * 513)
+    _arg_0 = _capacity()
     with pytest.raises(ProtocolCapacityError, match="byte capacity"):
-        bounded_paths(tmp_path, _capacity())
+        bounded_paths(tmp_path, _arg_0)
 
 
 def test_canonical_receipt_count_guard_remains_in_force(tmp_path):
     for number in range(3):
         (tmp_path / f"{number + 1:012d}.json").write_bytes(b"{}")
+    _arg_0 = _capacity()
     with pytest.raises(ProtocolCapacityError, match="history capacity"):
-        bounded_paths(tmp_path, _capacity())
+        bounded_paths(tmp_path, _arg_0)
 
 
 def test_stable_foreign_entries_keep_the_actual_entry_guard(tmp_path):
     for number in range(5):
         (tmp_path / f"foreign-{number}.bin").write_bytes(b"")
+    _arg_0 = _capacity()
     with pytest.raises(ProtocolCapacityError, match="entry capacity"):
-        bounded_paths(tmp_path, _capacity())
+        bounded_paths(tmp_path, _arg_0)

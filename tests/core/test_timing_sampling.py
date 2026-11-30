@@ -129,7 +129,8 @@ def test_unavailable_and_not_required_remain_explicit_null_states(kind, mechanis
     reason = "host-cannot-reconstruct-mechanism" if status == "unavailable" else None
     record = evidence(action, mechanism=mechanism, status=status, probability=None, reason=reason)
     validate_sampling(action, record)
-    assert record.probability is None and record.status == status
+    assert record.probability is None
+    assert record.status == status
 
 
 @pytest.mark.parametrize(
@@ -151,19 +152,22 @@ def test_unavailable_and_not_required_remain_explicit_null_states(kind, mechanis
     ],
 )
 def test_sampling_status_field_truth_table_rejects_ambiguity(changes):
+    _arg_0 = action_for("choice")
     with pytest.raises(ValueError):
-        evidence(action_for("choice"), **changes)
+        evidence(_arg_0, **changes)
 
 
 def test_qualified_error_cannot_exclude_known_deterministic_mass():
+    _arg_0 = action_for("choice")
+    _kw_1 = ref("bound-that-does-not-cover-one")
     with pytest.raises(ValueError):
         evidence(
-            action_for("choice"),
+            _arg_0,
             mechanism="deterministic",
             status="qualified_approximation",
             probability=0.1,
             error_bound=0.01,
-            qualification=ref("bound-that-does-not-cover-one"),
+            qualification=_kw_1,
         )
 
 
@@ -183,6 +187,7 @@ def test_deterministic_error_boundary_uses_exact_stored_probability_and_bound():
         qualification=ref("known-mass-bound"),
     )
     validate_sampling(action, accepted)
+    _kw_0 = ref("known-mass-bound")
     with pytest.raises(ValueError):
         evidence(
             action,
@@ -190,7 +195,7 @@ def test_deterministic_error_boundary_uses_exact_stored_probability_and_bound():
             status="qualified_approximation",
             probability=probability,
             error_bound=rejected_bound,
-            qualification=ref("known-mass-bound"),
+            qualification=_kw_0,
         )
 
 
@@ -246,7 +251,8 @@ def test_feedback_usable_time_is_latest_required_clock_and_unknown_receipt_stays
     late = feedback_timing(received_at="2026-01-02T11:00:00Z")
     assert late.usable_at == late.received_at
     unknown = feedback_timing(received_at=None)
-    assert unknown.usable_at is None and unknown.received_at is None
+    assert unknown.usable_at is None
+    assert unknown.received_at is None
     payload = unknown.model_dump(mode="json")
     del payload["received_at"]
     with pytest.raises(ValueError):
@@ -303,6 +309,7 @@ def test_unchanged_execution_cannot_change_selection_evidence():
         sampling=record,
     )
     assert ExecutedDecision.from_json(accepted.to_json()) == accepted
+    _kw_0 = evidence(action, probability=0.9)
     with pytest.raises(ValueError):
         ExecutedDecision(
             schema_version=1,
@@ -310,5 +317,5 @@ def test_unchanged_execution_cannot_change_selection_evidence():
             action=action,
             mapping="unchanged",
             sampling_disposition="recomputed",
-            sampling=evidence(action, probability=0.9),
+            sampling=_kw_0,
         )

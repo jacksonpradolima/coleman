@@ -317,9 +317,11 @@ def test_cached_view_is_new_disclosure_without_reexecuting_or_rewriting_original
     first = audit.read_report(original.locator, actor="first-view")
     second = audit.read_report(original.locator, actor="second-view")
     assert first.original.to_json() == second.original.to_json() == original_wire
-    assert not first.new_confirmation and not second.new_confirmation
+    assert not first.new_confirmation
+    assert not second.new_confirmation
     assert first.access.purpose == second.access.purpose == "verification"
-    assert first.source_receipt.sequence == 2 and second.source_receipt.sequence == 3
+    assert first.source_receipt.sequence == 2
+    assert second.source_receipt.sequence == 3
     assert ReportView.from_json(first.to_json()) == first
     assert len(first.original.panel.ledger.attempts) == len(original.panel.ledger.attempts)
 
@@ -356,8 +358,9 @@ def test_source_exact_full_prefix_is_readable_and_next_attempt_refuses(tmp_path)
     audit = SourceAudit(tmp_path, limits=limits)
     first = audit.access(source_request(design))
     second = audit.access(source_request(design))
+    _arg_0 = source_request(design)
     with pytest.raises(ProtocolCapacityError, match="slots exhausted"):
-        audit.access(source_request(design))
+        audit.access(_arg_0)
     assert audit.history(design.scope).receipts == (first, second)
 
 
@@ -366,8 +369,9 @@ def test_future_capture_refuses_before_scope_or_receipt_publication(tmp_path):
     request = source_request(design)
     request = changed(request, snapshot=changed(request.snapshot, captured_at=datetime.now(UTC) + timedelta(days=1)))
     root = tmp_path / "future-capture"
+    _target_0 = SourceAudit(root)
     with pytest.raises(ValueError, match="future"):
-        SourceAudit(root).access(request)
+        _target_0.access(request)
     assert not root.exists()
 
 
@@ -408,16 +412,19 @@ def test_unknown_report_versions_and_forged_aggregate_reject(completed_protocol)
     report = completed_protocol
     wire = json.loads(report.to_json())
     wire["schema_version"] = 2
+    _arg_0 = json.dumps(wire)
     with pytest.raises(ValueError):
-        ProtocolReport.from_json(json.dumps(wire))
+        ProtocolReport.from_json(_arg_0)
     locator = json.loads(report.locator.to_json())
     locator["schema_version"] = 2
+    _arg_0 = json.dumps(locator)
     with pytest.raises(ValueError):
-        ReportLocator.from_json(json.dumps(locator))
+        ReportLocator.from_json(_arg_0)
     wire = json.loads(report.to_json())
     wire["family"]["inputs"][0]["record"]["measurements"][0]["value"] = 0.9
+    _arg_0 = json.dumps(wire)
     with pytest.raises(ValueError):
-        ProtocolReport.from_json(json.dumps(wire))
+        ProtocolReport.from_json(_arg_0)
 
 
 def test_selected_legacy_input_count_refuses_before_duplicate_record_validation(completed_protocol):

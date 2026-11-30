@@ -18,12 +18,14 @@ if TYPE_CHECKING:
     )
     from coleman.workflows.planning import make_plan
 
+_CONTRACTS_MOD = "coleman.workflows.contracts"
+
 _EXPORTS = {
-    "DatasetManifest": ("coleman.workflows.contracts", "DatasetManifest"),
-    "ExperimentPlan": ("coleman.workflows.contracts", "ExperimentPlan"),
-    "PlanningRequest": ("coleman.workflows.contracts", "PlanningRequest"),
-    "ScheduleBudget": ("coleman.workflows.contracts", "ScheduleBudget"),
-    "WorkflowLimits": ("coleman.workflows.contracts", "WorkflowLimits"),
+    "DatasetManifest": (_CONTRACTS_MOD, "DatasetManifest"),
+    "ExperimentPlan": (_CONTRACTS_MOD, "ExperimentPlan"),
+    "PlanningRequest": (_CONTRACTS_MOD, "PlanningRequest"),
+    "ScheduleBudget": (_CONTRACTS_MOD, "ScheduleBudget"),
+    "WorkflowLimits": (_CONTRACTS_MOD, "WorkflowLimits"),
     "make_plan": ("coleman.workflows.planning", "make_plan"),
 }
 

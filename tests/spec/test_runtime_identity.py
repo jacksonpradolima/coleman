@@ -145,11 +145,13 @@ def test_existing_parent_plan_retains_bytes_while_nested_runtime2_is_explicit():
 @pytest.mark.parametrize("version", [None, 0, 3, -1, True, False, 1.0, 2.0, "1", "2", float("inf")])
 def test_runtime_dispatch_never_coerces_or_guesses_a_generation(version):
     data = {**payload(), "schema_version": version}
+    _target_0 = TypeAdapter(RuntimeIdentity)
     with pytest.raises(ValueError):
-        TypeAdapter(RuntimeIdentity).validate_python(data)
+        _target_0.validate_python(data)
     if version is not None:
+        _arg_0 = json.dumps(data)
         with pytest.raises(ValueError):
-            read_runtime(json.dumps(data))
+            read_runtime(_arg_0)
 
 
 @pytest.mark.parametrize("version", [None, 0, 3, True, 2.0, "2"])
@@ -167,8 +169,9 @@ def test_parent_plan_rejects_unknown_or_coerced_nested_versions_even_with_relaxe
 def test_missing_duplicate_and_unknown_fields_reject_in_known_readers():
     data = payload()
     del data["schema_version"]
+    _target_0 = TypeAdapter(RuntimeIdentity)
     with pytest.raises(ValueError):
-        TypeAdapter(RuntimeIdentity).validate_python(data)
+        _target_0.validate_python(data)
     raw = (FIXTURES / "runtime-v2.json").read_text().strip()
     duplicate = raw[:-1] + ',"schema_version":2}'
     with pytest.raises(ValueError, match="Duplicate"):
@@ -177,12 +180,16 @@ def test_missing_duplicate_and_unknown_fields_reject_in_known_readers():
         SelectedInstalledRuntime.model_validate_json(duplicate)
     for name in ("not-a-field", "capability_override"):
         data = {**payload(), name: "ci"}
+        _target_0 = TypeAdapter(RuntimeIdentity)
         with pytest.raises(ValueError, match="unknown"):
-            TypeAdapter(RuntimeIdentity).validate_python(data, extra="ignore")
+            _target_0.validate_python(data, extra="ignore")
+    _target_0 = TypeAdapter(RuntimeIdentity)
+    _arg_1 = object()
     with pytest.raises(ValueError):
-        TypeAdapter(RuntimeIdentity).validate_python(object())
+        _target_0.validate_python(_arg_1)
+    _arg_0 = object()
     with pytest.raises(ValueError, match="typed object"):
-        SelectedInstalledRuntime.model_validate(object())
+        SelectedInstalledRuntime.model_validate(_arg_0)
 
 
 def test_unchecked_instances_cannot_bypass_generation_or_unknown_field_guards():
@@ -196,8 +203,9 @@ def test_unchecked_instances_cannot_bypass_generation_or_unknown_field_guards():
         unchecked = runtime.model_copy(update=updates)
         with pytest.raises(ValueError):
             unchecked.to_json()
+    _arg_0 = payload()
     with pytest.raises(ValueError, match="strict"):
-        SelectedInstalledRuntime.model_validate(payload(), strict=False)
+        SelectedInstalledRuntime.model_validate(_arg_0, strict=False)
 
 
 @pytest.mark.parametrize(

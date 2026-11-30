@@ -109,8 +109,9 @@ def test_development_selection_uses_all_original_families_and_original_ties(prot
     assert settings == (("fixed-uniform", 0), ("constant", 0), ("anytime", 0), ("fixed-share", 0), ("periodic", 0))
     with pytest.raises(ValueError):
         select_development(projections[:-1], protocol)
+    _arg_0 = projections[0].to_json()[:-1] + ',"evaluation_status":"failed"}'
     with pytest.raises(ValueError):
-        DevelopmentFamily.from_json(projections[0].to_json()[:-1] + ',"evaluation_status":"failed"}')
+        DevelopmentFamily.from_json(_arg_0)
 
 
 @pytest.mark.parametrize("bad", (True, False, 1.0, 0.0))
@@ -135,8 +136,9 @@ def test_selection_reader_refuses_coerced_original_setting_slots(protocol, bad, 
             decision="retain_baselines",
         )
         reader = Gate
+    _arg_0 = json.dumps(data)
     with pytest.raises(ValueError):
-        reader.from_json(json.dumps(data))
+        reader.from_json(_arg_0)
 
 
 def test_development_grid_rejects_signed_zero_changed_treatment(protocol):
@@ -290,8 +292,9 @@ def test_same_hash_label_cannot_admit_substituted_original_data(protocol, field)
 def test_study_reader_rejects_unknown_or_coerced_version(protocol, version):
     fields = json.loads(protocol.to_json())
     fields["schema_version"] = version
+    _arg_0 = json.dumps(fields)
     with pytest.raises(ValueError):
-        StudyInput.from_json(json.dumps(fields))
+        StudyInput.from_json(_arg_0)
 
 
 def test_unchecked_original_protocol_header_is_refused_without_conversion_hooks(protocol):
@@ -323,8 +326,9 @@ def test_independently_authored_control_state_goldens_restore_and_reject_future(
     assert tuple(w.value for w in owner.weights) == state.coefficients
     changed = json.loads(content)
     changed["schema_version"] = 2
+    _arg_0 = json.dumps(changed)
     with pytest.raises(ValueError):
-        BaselineState.from_json(json.dumps(changed))
+        BaselineState.from_json(_arg_0)
 
 
 def test_hand_fixture_independent_three_by_three_share_arithmetic():
@@ -414,8 +418,9 @@ def test_independent_switch_oracle_is_retrospective_and_signed_metrics_are_valid
     assert metric("coefficient_L1", 0.0).status == "observed"
     assert metric("coefficient_L1", None).value is None
     assert metric("coefficient_L1", None).status == "unavailable"
+    _arg_0 = float("nan")
     with pytest.raises(ValueError):
-        metric("coefficient_L1", float("nan"))
+        metric("coefficient_L1", _arg_0)
 
 
 @pytest.mark.parametrize("change", ("accepted", "attempted", "horizon", "checkpoint", "metric", "trace"))
@@ -433,8 +438,9 @@ def test_case_reader_refuses_contradictory_complete_or_limited_work(actual, chan
         fields.update(status="resource_limited", reason="declared-limit")
     else:
         fields["trace"] = fields["trace"][:-1]
+    _arg_0 = json.dumps(fields)
     with pytest.raises(ValueError):
-        CaseRun.from_json(json.dumps(fields))
+        CaseRun.from_json(_arg_0)
 
 
 def test_known_limit_is_incomplete_and_keeps_initial_state_not_fabricated_work(protocol):
@@ -581,8 +587,9 @@ def test_top_level_limited_report_retains_unknown_reserved_work_and_original_wal
         {"oracle_wall_seconds": float("inf")},
         {"oracle_wall_seconds": True},
     ):
+        _arg_0 = json.dumps({**fields, **updates})
         with pytest.raises(ValueError):
-            StudyReport.from_json(json.dumps({**fields, **updates}))
+            StudyReport.from_json(_arg_0)
     zero = StudyReport.from_json(json.dumps({**fields, "oracle_wall_seconds": 0.0}))
     assert zero.oracle_wall_seconds == 0.0
     assert report.oracle_wall_seconds is None
@@ -634,8 +641,9 @@ def test_top_level_limited_report_retains_unknown_reserved_work_and_original_wal
             changed["attempts"][0]["wall_seconds"] = 181.0
         else:
             changed["oracle_wall_seconds"] = 181.0
+        _arg_0 = json.dumps(changed)
         with pytest.raises(ValueError):
-            StudyReport.from_json(json.dumps(changed))
+            StudyReport.from_json(_arg_0)
 
 
 def test_scientific_zero_count_and_success_boolean_keep_strict_kinds(protocol):
@@ -660,12 +668,14 @@ def test_scientific_zero_count_and_success_boolean_keep_strict_kinds(protocol):
     )
     fields = json.loads(oracle.to_json())
     for value in (1, 1.0, False):
+        _arg_0 = json.dumps({**fields, "repetitions_equal": value})
         with pytest.raises(ValueError):
-            OracleResult.from_json(json.dumps({**fields, "repetitions_equal": value}))
+            OracleResult.from_json(_arg_0)
     invalid = json.loads(gate.to_json())
     invalid["independent_empirical_units"] = False
+    _arg_0 = json.dumps(invalid)
     with pytest.raises(ValueError):
-        Gate.from_json(json.dumps(invalid))
+        Gate.from_json(_arg_0)
 
 
 def test_optional_click_command_help_bad_flags_and_math_cold_import(tmp_path):

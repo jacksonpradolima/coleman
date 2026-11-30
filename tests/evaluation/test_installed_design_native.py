@@ -115,7 +115,8 @@ def test_installed_protocol_examples_and_real_native_ci_outside_checkout(tmp_pat
     assert sum(len(attempt.outputs) for attempt in panel.ledger.attempts) == 16
     assert sum(len(attempt.costs) for attempt in panel.ledger.attempts) == 4
     for attempt in panel.ledger.attempts:
-        assert attempt.started_at is not None and attempt.completed_at is not None
+        assert attempt.started_at is not None
+        assert attempt.completed_at is not None
         assert report.source_receipt.requested_at <= attempt.started_at <= attempt.completed_at <= panel.assembled_at
         cost = attempt.costs[0].record
         assert {metric.name for metric in cost.measurements} == {"local_wall_seconds", "self_cpu_seconds"}

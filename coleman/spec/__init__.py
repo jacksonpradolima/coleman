@@ -68,23 +68,26 @@ if TYPE_CHECKING:
     from coleman.spec.selection import resolve_requested_names
     from coleman.spec.sweep import SweepAxis, SweepSpec, expand_sweep
 
+_MODELS_MOD = "coleman.spec.models"
+_SWEEP_MOD = "coleman.spec.sweep"
+
 _EXPORTS = {
-    "AlgorithmSpec": ("coleman.spec.models", "AlgorithmSpec"),
+    "AlgorithmSpec": (_MODELS_MOD, "AlgorithmSpec"),
     "BudgetMode": ("coleman.budget", "BudgetMode"),
-    "BudgetSpec": ("coleman.spec.models", "BudgetSpec"),
-    "CheckpointSpec": ("coleman.spec.models", "CheckpointSpec"),
-    "ContextualInformationSpec": ("coleman.spec.models", "ContextualInformationSpec"),
-    "ExecutionSpec": ("coleman.spec.models", "ExecutionSpec"),
-    "ExperimentSpec": ("coleman.spec.models", "ExperimentSpec"),
-    "HCSConfigurationSpec": ("coleman.spec.models", "HCSConfigurationSpec"),
-    "HooksSpec": ("coleman.spec.models", "HooksSpec"),
-    "ResultsSpec": ("coleman.spec.models", "ResultsSpec"),
-    "RunSpec": ("coleman.spec.models", "RunSpec"),
-    "SweepAxis": ("coleman.spec.sweep", "SweepAxis"),
-    "SweepSpec": ("coleman.spec.sweep", "SweepSpec"),
-    "TelemetrySpec": ("coleman.spec.models", "TelemetrySpec"),
+    "BudgetSpec": (_MODELS_MOD, "BudgetSpec"),
+    "CheckpointSpec": (_MODELS_MOD, "CheckpointSpec"),
+    "ContextualInformationSpec": (_MODELS_MOD, "ContextualInformationSpec"),
+    "ExecutionSpec": (_MODELS_MOD, "ExecutionSpec"),
+    "ExperimentSpec": (_MODELS_MOD, "ExperimentSpec"),
+    "HCSConfigurationSpec": (_MODELS_MOD, "HCSConfigurationSpec"),
+    "HooksSpec": (_MODELS_MOD, "HooksSpec"),
+    "ResultsSpec": (_MODELS_MOD, "ResultsSpec"),
+    "RunSpec": (_MODELS_MOD, "RunSpec"),
+    "SweepAxis": (_SWEEP_MOD, "SweepAxis"),
+    "SweepSpec": (_SWEEP_MOD, "SweepSpec"),
+    "TelemetrySpec": (_MODELS_MOD, "TelemetrySpec"),
     "compute_run_id": ("coleman.spec.run_id", "compute_run_id"),
-    "expand_sweep": ("coleman.spec.sweep", "expand_sweep"),
+    "expand_sweep": (_SWEEP_MOD, "expand_sweep"),
     "load_spec": ("coleman.spec.io", "load_spec"),
     "resolve_requested_names": ("coleman.spec.selection", "resolve_requested_names"),
     "resolve_packs": ("coleman.spec.packs", "resolve_packs"),

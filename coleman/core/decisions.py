@@ -134,7 +134,8 @@ class DecisionRequest(CoreContract):
         """Check active member versions, unique sources and eligible signal time."""
         object.__setattr__(self, "inputs", _input_values(self.inputs))
         ordered_references(tuple(row.member for row in self.member_inputs))
-        if not set(row.member for row in self.member_inputs).issubset(space_members(self.space)):
+        active = space_members(self.space)
+        if any(row.member not in active for row in self.member_inputs):
             raise ValueError("Member inputs must reference exact feasible members")
         ordered_references(tuple(signal.source for signal in self.signals))
         self._signal_times()

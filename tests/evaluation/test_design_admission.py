@@ -270,8 +270,9 @@ def test_development_physical_attempt_cannot_be_attributed_to_another_candidates
     ledger = development_trial(design, datetime.now(UTC) - timedelta(minutes=1), "attempt")
     attempt = ledger.attempts[0]
     assert attempt.candidate_id == "baseline"
+    _kw_0 = (changed(attempt, candidate_id="candidate"),)
     with pytest.raises(ValueError, match="candidate differs from its retained trial"):
-        changed(ledger, attempts=(changed(attempt, candidate_id="candidate"),))
+        changed(ledger, attempts=_kw_0)
 
 
 def cost_record(design, available_at, execution):
@@ -319,8 +320,9 @@ def test_imported_panel_cannot_attribute_one_physical_attempt_or_cost_to_both_st
         costs=before.costs if overlap == "cost" else (),
     )
     protected = AttemptLedger(schema_version=1, stage="protected", attempts=(after,))
+    _kw_0 = datetime.now(UTC)
     with pytest.raises(ValueError, match="both development and protected work"):
-        make_raw_panel(design, selection, ledger=protected, mode="imported", assembled_at=datetime.now(UTC))
+        make_raw_panel(design, selection, ledger=protected, mode="imported", assembled_at=_kw_0)
 
 
 def test_distinct_attempts_and_identified_equal_costs_can_share_a_consistent_work_group():
@@ -357,8 +359,9 @@ def test_existing_publication_symlink_refuses_even_when_external_bytes_match(tmp
     root.mkdir()
     destination = root / "scope-header.json"
     destination.symlink_to(target)
+    _arg_0 = ArtifactWriter(root)
     with pytest.raises(OSError):
-        publish_bounded(ArtifactWriter(root), destination, content, 128)
+        publish_bounded(_arg_0, destination, content, 128)
     assert destination.is_symlink()
     assert target.read_text(encoding="utf-8") == content
 
@@ -421,8 +424,9 @@ def test_nonfinalist_configuration_obeys_declared_cap_without_dropping_or_trunca
         raise AssertionError("An oversized nonfinalist must refuse before protected outcomes")
 
     root = tmp_path / "oversized-trial"
+    _target_0 = ProtocolAudit(root)
     with pytest.raises(ValueError, match="trial configuration exceeds"):
-        ProtocolAudit(root).evaluate(design, selection, forbidden, actor="nonfinalist-capacity", mode="produced")
+        _target_0.evaluate(design, selection, forbidden, actor="nonfinalist-capacity", mode="produced")
     assert not root.exists()
     assert selection.to_json() == before
     assert selection.ledger.trials[0].candidate.candidate.configuration_json == base.configuration_json
@@ -444,8 +448,9 @@ def test_expired_execution_deadline_never_loads_outcomes_or_creates_a_store(tmp_
 
     root = tmp_path / "expired-protocol"
     if supported:
+        _target_0 = ProtocolAudit(root)
         with pytest.raises(ValueError):
-            ProtocolAudit(root).evaluate(design, selection, forbidden, actor="expired-supported", mode="produced")
+            _target_0.evaluate(design, selection, forbidden, actor="expired-supported", mode="produced")
     else:
         result = ProtocolAudit(root).evaluate(
             design, selection, forbidden, actor="expired-unsupported", mode="produced"
@@ -525,5 +530,6 @@ def test_complete_experiment_budget_accepts_exact_total_and_rejects_global_plus_
     else:
         output = CellIdentity(candidate_id="baseline", member_id="build-a", seed=11)
         excessive = changed(protected, attempts=(changed(after, outputs=(*after.outputs, output)),))
+    _kw_0 = datetime.now(UTC)
     with pytest.raises(ValueError, match="Complete development/protected"):
-        make_raw_panel(design, selection, ledger=excessive, mode="imported", assembled_at=datetime.now(UTC))
+        make_raw_panel(design, selection, ledger=excessive, mode="imported", assembled_at=_kw_0)

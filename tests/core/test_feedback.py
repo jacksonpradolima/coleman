@@ -80,7 +80,8 @@ def test_versioned_golden_absence_round_trip_without_fake_values():
     record = FeedbackBatch.from_json(GOLDEN_ABSENT_V1)
     assert record.to_json() == GOLDEN_ABSENT_V1
     assert isinstance(record.feedback, AbsentFeedback)
-    assert record.horizon is None and record.timing is None
+    assert record.horizon is None
+    assert record.timing is None
     assert "value" not in type(record.feedback).model_fields
     assert record.fingerprint == FeedbackBatch.model_validate_json(GOLDEN_ABSENT_V1).fingerprint
 
@@ -237,8 +238,9 @@ def test_unchecked_nested_copies_are_revalidated_on_retry_check():
     forged = original.model_copy(update={"schema_version": 2})
     with pytest.raises(ValueError):
         deduplicate_feedback((forged,))
+    _arg_0 = (cast(Any, original.model_dump()),)
     with pytest.raises(TypeError, match="typed FeedbackBatch"):
-        deduplicate_feedback((cast(Any, original.model_dump()),))
+        deduplicate_feedback(_arg_0)
 
 
 def test_retry_bound_counts_attempts_including_identical_duplicates():
@@ -251,6 +253,7 @@ def test_retry_bound_counts_attempts_including_identical_duplicates():
             consumed += 1
             yield record
 
+    _arg_0 = attempts()
     with pytest.raises(ValueError, match="4096 attempted"):
-        deduplicate_feedback(attempts())
+        deduplicate_feedback(_arg_0)
     assert consumed == MAX_MEMBERS + 1

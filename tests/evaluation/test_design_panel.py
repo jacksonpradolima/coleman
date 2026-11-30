@@ -74,8 +74,9 @@ def test_panel_reader_never_guesses_missing_old_coerced_or_future_versions(versi
         data.pop("schema_version")
     else:
         data["schema_version"] = version
+    _arg_0 = canonical_json(data)
     with pytest.raises(ValueError):
-        RawPanel.from_json(canonical_json(data))
+        RawPanel.from_json(_arg_0)
 
 
 def unequal_member_design():
@@ -201,21 +202,21 @@ def test_produced_requires_projected_evaluation_but_import_preserves_old_evidenc
     assert all(row.record.provenance.evaluation_fingerprint == old for row in restored.rows)
     first = produced.rows[0]
     provenance = changed(first.record.provenance, evaluation_fingerprint=old)
+    _arg_0 = replace_record(first, provenance=provenance)
     with pytest.raises(ValueError, match="projected evaluation"):
-        replace_rows(produced, replace_record(first, provenance=provenance))
+        replace_rows(produced, _arg_0)
+    _arg_0 = replace_record(
+        first,
+        provenance=changed(
+            first.record.provenance,
+            spec_fingerprint=produced.frozen.candidate(first.candidate_id).configuration_fingerprint,
+        ),
+    )
     with pytest.raises(ValueError, match="BASE candidate"):
-        replace_rows(
-            produced,
-            replace_record(
-                first,
-                provenance=changed(
-                    first.record.provenance,
-                    spec_fingerprint=produced.frozen.candidate(first.candidate_id).configuration_fingerprint,
-                ),
-            ),
-        )
+        replace_rows(produced, _arg_0)
+    _arg_0 = replace_record(first, data_fingerprint="sha256:" + "d" * 64)
     with pytest.raises(ValueError, match="source snapshot"):
-        replace_rows(produced, replace_record(first, data_fingerprint="sha256:" + "d" * 64))
+        replace_rows(produced, _arg_0)
 
 
 def test_import_accepts_known_historical_output_times_but_production_must_follow_selection():
@@ -238,17 +239,20 @@ def test_actual_completion_clocks_are_retained_before_common_truthful_assembly()
     panel = make_raw_panel(record_times=times)
     assert {row.record.available_at for row in panel.rows} == {early, late}
     assert {row.record.available_at for row in panel.paired_observations()} == {ASSEMBLED}
+    _kw_0 = {("candidate", "build-a", 7): ASSEMBLED + timedelta(seconds=1)}
     with pytest.raises(ValueError, match="precede assembly"):
-        make_raw_panel(record_times={("candidate", "build-a", 7): ASSEMBLED + timedelta(seconds=1)})
+        make_raw_panel(record_times=_kw_0)
+    _kw_0 = ASSEMBLED.replace(day=8)
     with pytest.raises(ValueError, match="analysis deadline"):
-        make_raw_panel(assembled_at=ASSEMBLED.replace(day=8))
+        make_raw_panel(assembled_at=_kw_0)
 
 
 def test_too_early_source_availability_and_snapshot_capture_cannot_be_relabelled():
     panel = make_raw_panel()
     first = panel.rows[0]
+    _arg_0 = replace_record(first, available_at=panel.design.members[0].metadata.event_at)
     with pytest.raises(ValueError, match="original source labels"):
-        replace_rows(panel, replace_record(first, available_at=panel.design.members[0].metadata.event_at))
+        replace_rows(panel, _arg_0)
     snapshot = changed(panel.design.snapshot, captured_at=ASSEMBLED + timedelta(seconds=1))
     design = changed(panel.design, snapshot=snapshot)
     with pytest.raises(ValueError, match="source capture"):
@@ -277,19 +281,24 @@ def test_attempt_groups_retries_and_known_times_are_validated_without_inventing_
     restored = changed(panel, ledger=ledger)
     assert len(restored.ledger.attempts) == 3
     assert len(restored.paired_observations()) == 4
+    _kw_0 = AttemptLedger(schema_version=1, stage="protected")
     with pytest.raises(ValueError, match="physical-group references"):
-        changed(panel, ledger=AttemptLedger(schema_version=1, stage="protected"))
+        changed(panel, ledger=_kw_0)
+    _kw_0 = AttemptLedger(schema_version=1, stage="development")
     with pytest.raises(ValueError, match="separate protected"):
-        changed(panel, ledger=AttemptLedger(schema_version=1, stage="development"))
+        changed(panel, ledger=_kw_0)
     after = changed(attempt, completed_at=ASSEMBLED + timedelta(seconds=1))
+    _kw_0 = changed(panel.ledger, attempts=(after,))
     with pytest.raises(ValueError, match="predates a supplied actual"):
-        changed(panel, ledger=changed(panel.ledger, attempts=(after,)))
+        changed(panel, ledger=_kw_0)
     before = changed(attempt, started_at=panel.selection.actual_selected_at - timedelta(seconds=1))
+    _kw_0 = changed(panel.ledger, attempts=(before,))
     with pytest.raises(ValueError, match="predates actual selected"):
-        changed(panel, ledger=changed(panel.ledger, attempts=(before,)))
+        changed(panel, ledger=_kw_0)
     alien = changed(attempt, outputs=(CellIdentity(candidate_id=attempt.candidate_id, member_id="alien", seed=7),))
+    _kw_0 = changed(panel.ledger, attempts=(alien,))
     with pytest.raises(ValueError, match="undeclared logical output"):
-        changed(panel, ledger=changed(panel.ledger, attempts=(alien,)))
+        changed(panel, ledger=_kw_0)
 
 
 def test_failed_group_retains_separate_cost_without_averaging_or_accepting_future_evidence():
@@ -332,16 +341,18 @@ def test_failed_group_retains_separate_cost_without_averaging_or_accepting_futur
     ):
         changed_cost = changed(cost, available_at=timestamp)
         changed_attempt = changed(attempt, costs=(OriginalRecordEvidence.from_record(changed_cost),))
+        _kw_0 = changed(ledger, attempts=(*panel.ledger.attempts, changed_attempt))
         with pytest.raises(ValueError, match=message):
-            changed(panel, ledger=changed(ledger, attempts=(*panel.ledger.attempts, changed_attempt)))
+            changed(panel, ledger=_kw_0)
 
 
 @pytest.mark.parametrize("field", ["max_aggregate_record_bytes", "max_input_header_bytes"])
 def test_fixed_output_capacity_is_rejected_purely_before_any_outcome_loader(field):
     design = make_design()
     design = changed(design, limits=changed(design.limits, **{field: 1}))
+    _arg_0 = make_selection(design)
     with pytest.raises(ValueError, match="capacity"):
-        require_projection_capacity(design, make_selection(design))
+        require_projection_capacity(design, _arg_0)
 
 
 def test_default_output_capacity_preflight_accepts_full_current_identifiers():

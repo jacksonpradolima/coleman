@@ -69,5 +69,6 @@ def test_legacy_decimal_zero_and_timestamp_semantics_do_not_change():
     assert metadata.event_at == datetime(2026, 1, 1, tzinfo=UTC)
     assert metadata.target_end is None
     for value in (0, "0", datetime(2026, 1, 1)):
+        _target_0 = TypeAdapter(Timestamp)
         with pytest.raises(ValueError):
-            TypeAdapter(Timestamp).validate_python(value)
+            _target_0.validate_python(value)
