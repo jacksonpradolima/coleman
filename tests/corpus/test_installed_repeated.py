@@ -22,7 +22,7 @@ def test_installed_native_repetitions_and_checkpoint_continuation_outside_checko
 
     wheel_dir = tmp_path / "wheels"
     environment = tmp_path / "installed"
-    build_install_offline_wheel(uv, wheel_dir, environment, env, extras=("ci", "analytics"))
+    build_install_offline_wheel(uv, wheel_dir, environment, env, extras=("ci", "analytics", "cli"))
     python = environment / "bin" / "python"
     external = tmp_path / "external"
     external.mkdir()

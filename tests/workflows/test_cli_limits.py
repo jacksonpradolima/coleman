@@ -1,6 +1,5 @@
 """Shared CLI lifecycle, trusted registration and finite admission/compatibility boundaries."""
 
-import argparse
 import json
 import random
 import sqlite3
@@ -11,7 +10,8 @@ from contextlib import closing
 import polars as pl
 import pytest
 
-from coleman.application.workflow_cli import configure_parser, run_command
+from coleman._click_support import load_click, run_click_command
+from coleman.application.workflow_cli import build_workflow_command
 from coleman.application.workflow_registry import owned_fixture, snapshot_history
 from coleman.application.workflows import WorkflowService
 from coleman.results.domain import fingerprint
@@ -150,9 +150,8 @@ def test_rejected_cli_registration_leaves_no_unregistered_snapshot(tmp_path, rea
 
 
 def invoke(root, operation, *arguments):
-    parser = argparse.ArgumentParser()
-    configure_parser(parser)
-    run_command(parser.parse_args(["--workspace", str(root), operation, *arguments]))
+    command = build_workflow_command(load_click())
+    run_click_command(command, argv=["--workspace", str(root), operation, *arguments])
 
 
 def test_cli_actual_count_budget_native_lifecycle_and_portable_evidence(tmp_path, capsys):

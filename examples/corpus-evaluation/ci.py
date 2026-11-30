@@ -6,7 +6,6 @@ constructed mechanism evidence, not admitted historical repositories or a policy
 comparison establishing generalization. All durations are exact integer seconds.
 """
 
-import argparse
 import json
 import math
 from datetime import UTC, datetime, timedelta
@@ -305,8 +304,14 @@ def main(output, *, bounded=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output")
-    parser.add_argument("--bounded", action="store_true", help="Use predeclared [0,1] paired-mean bounds")
-    arguments = parser.parse_args()
-    main(arguments.output, bounded=arguments.bounded)
+    from coleman._click_support import HELP_OPTIONS, load_click, run_click_command
+
+    click = load_click()
+
+    @click.command(help=__doc__, context_settings=HELP_OPTIONS)
+    @click.argument("output")
+    @click.option("--bounded", is_flag=True, default=False, help="Use predeclared [0,1] paired-mean bounds")
+    def _cli(output: str, bounded: bool) -> None:
+        main(output, bounded=bounded)
+
+    run_click_command(_cli)

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from contextlib import redirect_stdout
 from importlib.resources import files
 from pathlib import Path
+from typing import cast
 
 from coleman.application.corpus import run_rtptorrent_replay
 from coleman.artifacts import ArtifactWriter
@@ -50,57 +50,84 @@ def main(argv: list[str] | None = None) -> int:
     RNFail assumptions. Format/source/I/O/native errors propagate nonzero; no
     partial ETL is reported complete and no temporal admission is inferred.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recipe", type=Path)
-    parser.add_argument("--archive", type=Path, help="Explicit complete local archive; full source SHA-256 is verified")
-    parser.add_argument("--cache", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--run", action="store_true", help="Run/resume the explicitly modeled source-job serial replay")
-    args = parser.parse_args(argv)
-    recipe = load_rtptorrent_etl_recipe(args.recipe)
-    cache_root, output = args.cache.resolve(), args.output.resolve()
-    validate_source_storage(cache_root)
-    validate_source_storage(output)
-    validate_cache_separation(cache_root, output)
-    etl_root = preflight_rtptorrent_etl(recipe, cache_root, output)
-    if args.run:
-        native = output / "native"
-        if native.is_symlink() or not native.resolve().is_relative_to(output):
-            raise ValueError("Native RTPTorrent output escapes its trusted root")
-        validate_source_storage(native)
-        validate_cache_separation(etl_root, native)
-    cache = SourceCache(cache_root)
-    if args.archive is not None:
-        materialize_source(recipe.source.source, cache, lambda: args.archive.open("rb"), refresh_source=True)
-    materialize_zip64_files(recipe.source, cache)
-    path = export_rtptorrent_parquet(recipe, cache, ArtifactWriter(output))
-    receipt = RTPTorrentETLReceipt.from_json(path.read_bytes())
-    validate_rtptorrent_etl(receipt, cache, path.parent)
-    summary = {
-        "completion": str(path),
-        "observations": str(path.parent / "observations.parquet"),
-        "jobs": str(path.parent / "jobs.parquet"),
-        "datasets_dir": str(path.parent / "datasets"),
-        "input_rows": receipt.input_rows,
-        "duplicate_rows_excluded": receipt.duplicate_rows_excluded,
-        "observed_executions": receipt.observed_executions,
-        "source_jobs": receipt.source_jobs,
-        "replay_executions": receipt.replay_executions,
-        "excluded_outside_jobs": receipt.excluded_outside_jobs,
-        "excluded_not_run": receipt.excluded_not_run,
-        "excluded_unknown_outcome": receipt.excluded_unknown_outcome,
-        "excluded_unavailable_duration": receipt.excluded_unavailable_duration,
-        "modeled_rounds": receipt.native_rounds,
-        "evidence": receipt.evidence,
-        "admission": receipt.admission,
-        "generalization": receipt.generalization,
-    }
-    if args.run:
-        with redirect_stdout(sys.stderr):
-            result = run_rtptorrent_replay(path, cache, output / "native")
-        summary.update(native_run_id=result.run_id, native_artifacts=str(result.artifacts_dir))
-    print(json.dumps(summary, sort_keys=True))
-    return 0
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(name="coleman-rtptorrent-etl", help=__doc__, context_settings=HELP_OPTIONS)
+    @click.option("--recipe", type=path_param, default=None)
+    @click.option(
+        "--archive",
+        type=path_param,
+        default=None,
+        help="Explicit complete local archive; full source SHA-256 is verified",
+    )
+    @click.option("--cache", type=path_param, required=True)
+    @click.option("--output", type=path_param, required=True)
+    @click.option(
+        "--run",
+        "run_native",
+        is_flag=True,
+        default=False,
+        help="Run/resume the explicitly modeled source-job serial replay",
+    )
+    def _command(
+        recipe: Path | None,
+        archive: Path | None,
+        cache: Path,
+        output: Path,
+        run_native: bool,
+    ) -> int:
+        """Run RTPTorrent ETL and optional native replay."""
+        loaded_recipe = load_rtptorrent_etl_recipe(recipe)
+        cache_root, resolved_output = cache.resolve(), output.resolve()
+        validate_source_storage(cache_root)
+        validate_source_storage(resolved_output)
+        validate_cache_separation(cache_root, resolved_output)
+        etl_root = preflight_rtptorrent_etl(loaded_recipe, cache_root, resolved_output)
+        if run_native:
+            native = resolved_output / "native"
+            if native.is_symlink() or not native.resolve().is_relative_to(resolved_output):
+                raise ValueError("Native RTPTorrent output escapes its trusted root")
+            validate_source_storage(native)
+            validate_cache_separation(etl_root, native)
+        source_cache = SourceCache(cache_root)
+        if archive is not None:
+            materialize_source(
+                loaded_recipe.source.source, source_cache, lambda: archive.open("rb"), refresh_source=True
+            )
+        materialize_zip64_files(loaded_recipe.source, source_cache)
+        path = export_rtptorrent_parquet(loaded_recipe, source_cache, ArtifactWriter(resolved_output))
+        receipt = RTPTorrentETLReceipt.from_json(path.read_bytes())
+        validate_rtptorrent_etl(receipt, source_cache, path.parent)
+        summary = {
+            "completion": str(path),
+            "observations": str(path.parent / "observations.parquet"),
+            "jobs": str(path.parent / "jobs.parquet"),
+            "datasets_dir": str(path.parent / "datasets"),
+            "input_rows": receipt.input_rows,
+            "duplicate_rows_excluded": receipt.duplicate_rows_excluded,
+            "observed_executions": receipt.observed_executions,
+            "source_jobs": receipt.source_jobs,
+            "replay_executions": receipt.replay_executions,
+            "excluded_outside_jobs": receipt.excluded_outside_jobs,
+            "excluded_not_run": receipt.excluded_not_run,
+            "excluded_unknown_outcome": receipt.excluded_unknown_outcome,
+            "excluded_unavailable_duration": receipt.excluded_unavailable_duration,
+            "modeled_rounds": receipt.native_rounds,
+            "evidence": receipt.evidence,
+            "admission": receipt.admission,
+            "generalization": receipt.generalization,
+        }
+        if run_native:
+            with redirect_stdout(sys.stderr):
+                result = run_rtptorrent_replay(path, source_cache, resolved_output / "native")
+            summary.update(native_run_id=result.run_id, native_artifacts=str(result.artifacts_dir))
+        print(json.dumps(summary, sort_keys=True))
+        return 0
+
+    return cast(int, run_click_command(_command, argv=argv, prog_name="coleman.transports.rtptorrent_etl"))
 
 
 if __name__ == "__main__":

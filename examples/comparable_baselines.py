@@ -93,14 +93,17 @@ def baseline_plan():
 
 
 if __name__ == "__main__":
-    import argparse
-
+    from coleman._click_support import HELP_OPTIONS, load_click, run_click_command
     from coleman.application.baselines import run_baseline_matrix
 
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", help="Trusted local artifact directory outside a Git repository")
-    args = parser.parse_args()
-    result = run_baseline_matrix(baseline_plan(), args.output)
-    for cell in result.cells:
-        print(cell.method, cell.state, ",".join(cell.reasons))
-    print(result.conclusion, result.mathematical_fingerprint)
+    click = load_click()
+
+    @click.command(help=__doc__, context_settings=HELP_OPTIONS)
+    @click.argument("output")
+    def _cli(output: str) -> None:
+        result = run_baseline_matrix(baseline_plan(), output)
+        for cell in result.cells:
+            print(cell.method, cell.state, ",".join(cell.reasons))
+        print(result.conclusion, result.mathematical_fingerprint)
+
+    run_click_command(_cli)

@@ -36,7 +36,7 @@ def main() -> None:
         _optional(owned, uv, environment, mode)
         return
     virtual = owned / "base"
-    core = build_install_stdlib_wheel(uv, owned / "dist", virtual, environment)
+    core = build_install_stdlib_wheel(uv, owned / "dist", virtual, environment, extras=("cli",))
     extra = []
     for name in ("provider", "support"):
         distributions = owned / (name + "-dist")

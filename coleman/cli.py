@@ -1,5 +1,5 @@
 """
-coleman.cli - Thin CLI wrapper over the library API.
+coleman.cli - Thin optional-Click CLI wrapper over the library API.
 
 Console-script entry-point ``coleman`` providing sub-commands:
 
@@ -11,9 +11,9 @@ Console-script entry-point ``coleman`` providing sub-commands:
 
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 
@@ -60,7 +60,7 @@ def _parse_kv(raw: str) -> tuple[str, list[Any]]:
     return key, values
 
 
-def _cmd_run(args: argparse.Namespace) -> None:
+def _cmd_run(args: Any) -> None:
     """Handle ``coleman run``."""
     from coleman.api import load_spec, run
 
@@ -71,7 +71,18 @@ def _cmd_run(args: argparse.Namespace) -> None:
         print(f"artifacts: {result.artifacts_dir}")  # noqa: T201
 
 
-def _cmd_sweep(args: argparse.Namespace) -> None:
+def _collect_grid_params(grid: Any) -> dict[str, list[Any]]:
+    """Expand CLI ``--grid`` entries into a parameter-value mapping."""
+    params: dict[str, list[Any]] = {}
+    for entry in grid or []:
+        expressions = [entry] if isinstance(entry, str) else list(entry)
+        for expr in expressions:
+            key, vals = _parse_kv(expr)
+            params[key] = vals
+    return params
+
+
+def _cmd_sweep(args: Any) -> None:
     """Handle ``coleman sweep``."""
     from coleman.api import load_spec, run_many, sweep
     from coleman.spec.io import load_sweep_spec
@@ -80,12 +91,7 @@ def _cmd_sweep(args: argparse.Namespace) -> None:
 
     base = load_spec(args.config, packs_dir=args.packs_dir)
     yaml_sweep = load_sweep_spec(args.config, packs_dir=args.packs_dir)
-
-    params: dict[str, list[Any]] = {}
-    for group in args.grid or []:
-        for expr in group:
-            key, vals = _parse_kv(expr)
-            params[key] = vals
+    params = _collect_grid_params(args.grid)
 
     yaml_keys = {key for axis in yaml_sweep.axes for key in axis.params} if yaml_sweep is not None else set()
     overlapping_keys = sorted(yaml_keys.intersection(params))
@@ -120,7 +126,7 @@ def _cmd_sweep(args: argparse.Namespace) -> None:
         print(f"  run_id={r.run_id}")  # noqa: T201
 
 
-def _cmd_validate(args: argparse.Namespace) -> None:
+def _cmd_validate(args: Any) -> None:
     """Handle ``coleman validate``."""
     from coleman.api import load_spec, save_resolved
     from coleman.spec.run_id import compute_run_id
@@ -137,7 +143,7 @@ def _cmd_validate(args: argparse.Namespace) -> None:
         print(f"Resolved spec written to {out}")  # noqa: T201
 
 
-def _cmd_analyze(args: argparse.Namespace) -> None:
+def _cmd_analyze(args: Any) -> None:
     """Handle ``coleman analyze <report>``."""
     from coleman.analysis import format_rows, run_report
 
@@ -154,7 +160,7 @@ def _cmd_analyze(args: argparse.Namespace) -> None:
     print(rendered, end="")  # noqa: T201
 
 
-def _cmd_application(args: argparse.Namespace) -> None:
+def _cmd_application(args: Any) -> None:
     """Execute one approved bounded command through the shared local application service."""
     import json
     import tempfile
@@ -191,6 +197,97 @@ def _cmd_application(args: argparse.Namespace) -> None:
         print(commands.invoke("result", view.handle.to_json()))
 
 
+def _build_cli(click: Any) -> Any:
+    """Construct the ``coleman`` Click command group with lazy capability checks."""
+    from coleman._click_support import HELP_OPTIONS
+    from coleman.application.workflow_cli import build_workflow_command
+    from coleman.capabilities import require_capability
+
+    @click.group(name="coleman", help="Coleman experiment runner.", context_settings=HELP_OPTIONS)
+    @click.option(
+        "--packs-dir",
+        default=None,
+        help="Root directory for config packs (default: <config_dir>/packs)",
+    )
+    @click.pass_context
+    def cli(ctx: Any, packs_dir: str | None) -> None:
+        """Store top-level CLI options in Click context."""
+        ctx.obj = {"packs_dir": packs_dir}
+
+    @cli.command(name="application", help="Execute one approved bounded CI decision.", context_settings=HELP_OPTIONS)
+    @click.option("--request", required=True, help="Versioned submit JSON; no paths or plugin imports")
+    def application_cmd(request: str) -> None:
+        """Dispatch ``coleman application``."""
+        require_capability("ci")
+        _cmd_application(SimpleNamespace(request=request))
+
+    cli.add_command(build_workflow_command(click, before_run=lambda: require_capability("ci")))
+
+    @cli.command(name="run", help="Execute a single run.", context_settings=HELP_OPTIONS)
+    @click.option("--config", required=True, help="Path to YAML config")
+    @click.pass_context
+    def run_cmd(ctx: Any, config: str) -> None:
+        """Dispatch ``coleman run``."""
+        require_capability("ci")
+        _cmd_run(SimpleNamespace(config=config, packs_dir=ctx.obj["packs_dir"]))
+
+    @cli.command(name="sweep", help="Execute a parameter sweep.", context_settings=HELP_OPTIONS)
+    @click.option("--config", required=True, help="Path to base YAML config")
+    @click.option(
+        "--grid",
+        multiple=True,
+        help="Grid parameter expression: key=v1,v2 or key=range(0,10); repeat --grid for multiple keys",
+    )
+    @click.option("--dry-run", is_flag=True, default=False, help="Print specs without executing")
+    @click.option("--workers", type=int, default=None, help="Max parallel workers")
+    @click.pass_context
+    def sweep_cmd(
+        ctx: Any,
+        config: str,
+        grid: tuple[str, ...],
+        dry_run: bool,
+        workers: int | None,
+    ) -> None:
+        """Dispatch ``coleman sweep``."""
+        require_capability("ci")
+        _cmd_sweep(
+            SimpleNamespace(
+                config=config,
+                packs_dir=ctx.obj["packs_dir"],
+                grid=[[expr] for expr in grid],
+                dry_run=dry_run,
+                workers=workers,
+            )
+        )
+
+    @cli.command(name="validate", help="Validate a config file.", context_settings=HELP_OPTIONS)
+    @click.option("--config", required=True, help="Path to YAML config")
+    @click.option("--resolve", default=None, help="Write resolved spec to this path")
+    @click.pass_context
+    def validate_cmd(ctx: Any, config: str, resolve: str | None) -> None:
+        """Dispatch ``coleman validate``."""
+        require_capability("ci")
+        _cmd_validate(SimpleNamespace(config=config, packs_dir=ctx.obj["packs_dir"], resolve=resolve))
+
+    @cli.command(name="analyze", help="Generate post-run analysis reports.", context_settings=HELP_OPTIONS)
+    @click.argument("report", type=click.Choice(["quality", "cost", "stability", "pareto", "sensitivity", "resources"]))
+    @click.option("--input", "input_path", required=True, help="Run output root path (duckdb/parquet)")
+    @click.option(
+        "--format",
+        "output_format",
+        default="table",
+        type=click.Choice(["table", "csv", "markdown"]),
+        help="Output format",
+    )
+    @click.option("--out", default=None, help="Optional output file path")
+    def analyze_cmd(report: str, input_path: str, output_format: str, out: str | None) -> None:
+        """Dispatch ``coleman analyze``."""
+        require_capability("analytics")
+        _cmd_analyze(SimpleNamespace(report=report, input=input_path, format=output_format, out=out))
+
+    return cli
+
+
 def main(argv: list[str] | None = None) -> None:
     """CLI entry-point.
 
@@ -199,65 +296,10 @@ def main(argv: list[str] | None = None) -> None:
     argv : list[str] | None
         Command-line arguments (defaults to ``sys.argv[1:]``).
     """
-    parser = argparse.ArgumentParser(prog="coleman", description="Coleman experiment runner")
-    parser.add_argument(
-        "--packs-dir", default=None, help="Root directory for config packs (default: <config_dir>/packs)"
-    )
-    sub = parser.add_subparsers(dest="command", required=True)
+    from coleman._click_support import load_click, run_click_command
 
-    p_application = sub.add_parser("application", help="Execute one approved bounded CI decision")
-    p_application.add_argument("--request", required=True, help="Versioned submit JSON; no paths or plugin imports")
-
-    from coleman.application.workflow_cli import configure_parser, run_command
-
-    configure_parser(sub.add_parser("workflow", help="Plan and recover durable local CI experiments"))
-
-    # --- run ---
-    p_run = sub.add_parser("run", help="Execute a single run")
-    p_run.add_argument("--config", required=True, help="Path to YAML config")
-
-    # --- sweep ---
-    p_sweep = sub.add_parser("sweep", help="Execute a parameter sweep")
-    p_sweep.add_argument("--config", required=True, help="Path to base YAML config")
-    p_sweep.add_argument("--grid", action="append", nargs="+", help="Grid params: key=v1,v2 or key=range(0,10)")
-    p_sweep.add_argument("--dry-run", action="store_true", help="Print specs without executing")
-    p_sweep.add_argument("--workers", type=int, default=None, help="Max parallel workers")
-
-    # --- validate ---
-    p_validate = sub.add_parser("validate", help="Validate a config file")
-    p_validate.add_argument("--config", required=True, help="Path to YAML config")
-    p_validate.add_argument("--resolve", default=None, help="Write resolved spec to this path")
-
-    # --- analyze ---
-    p_analyze = sub.add_parser("analyze", help="Generate post-run analysis reports")
-    p_analyze.add_argument(
-        "report",
-        choices=["quality", "cost", "stability", "pareto", "sensitivity", "resources"],
-        help="Report type",
-    )
-    p_analyze.add_argument("--input", required=True, help="Run output root path (duckdb/parquet)")
-    p_analyze.add_argument(
-        "--format",
-        default="table",
-        choices=["table", "csv", "markdown"],
-        help="Output format",
-    )
-    p_analyze.add_argument("--out", default=None, help="Optional output file path")
-
-    args = parser.parse_args(argv)
-
-    dispatch = {
-        "run": _cmd_run,
-        "sweep": _cmd_sweep,
-        "validate": _cmd_validate,
-        "analyze": _cmd_analyze,
-        "application": _cmd_application,
-        "workflow": run_command,
-    }
-    from coleman.capabilities import require_capability
-
-    require_capability("analytics" if args.command == "analyze" else "ci")
-    dispatch[args.command](args)
+    click = load_click()
+    run_click_command(_build_cli(click), argv=argv, prog_name="coleman")
 
 
 if __name__ == "__main__":

@@ -7,36 +7,31 @@ use a learner in a notebook, solve a finite allocation problem, or compose an
 experiment without constructing a CI environment.
 
 **Status:** this page specifies the v5 architecture. The v5 integration source
-now implements [generic decision contracts and direct-use protocols](decision-contracts.md)
-in a lightweight core, together with [explicit objective and loss mappings](objectives.md).
-It also provides [source-pinned native ranking semantics and explicit decision capture](native-policy-semantics.md)
-without changing the legacy policy mechanisms or automatically enriching runner output.
-The optional [causal replay layer](causal-replay.md) adds bounded delayed-feedback
-processing, explicit information/application frontiers and caller-owned typed
-continuation. The [owned-state and recovery foundation](state-recovery.md) adds
-pure concrete snapshots, opt-in bounded replay retention and a separate local
-acknowledgement adapter over complete component collections. It supplies no
-learner or external-effect executor. The separate [full-information learning layer](expert-mixtures.md)
-provides constant Hedge, current-rate cumulative anytime Hedge, excluding-origin
-Fixed Share and named controlled coefficient variants, including the joint L1
-movement output. These mathematical owners work without the optional direct,
-clock-plan, replay or persistence adapters.
-The [typed task execution route](typed-execution.md) adds explicit operator-approved
-installed executors over the same durable scheduler and work loop as native TCPCI.
-Its separately versioned task inputs/results and named work frontiers do not
-replace direct learner APIs or reinterpret native checkpoint counters.
-The [independent TCPCI problem mapping](tcpci-problems.md) now maps a complete
-ranking into an ordered affordable prefix using explicit estimated serial-work
-quotes. It reuses core feedback records and optional direct learners/solvers;
-mapping itself neither executes tests nor owns their learning or persistence.
-Other generic learning families, adapters and broader execution profiles below
-remain planned until individually qualified. The original implementation baseline
-is COLEMAN **4.20.0**, commit
-`1edbee874129aa85e26e592d9649826e85e1ac6b`. Examples explicitly identified as
-existing use that source. Proposed namespaces and call sequences below are design
-contracts to qualify in subsequent work, except for the explicitly linked
-implemented contract, objective, native-evidence, replay, state and expert-learning
-layers. No v5 release wheel has been published.
+now implements all required v5.0 capabilities in `release/v5` (package version
+remains **4.20.0** until the final v5 release gate publishes a qualified asset):
+[generic decision contracts and direct-use protocols](decision-contracts.md),
+[explicit objective and loss mappings](objectives.md),
+[source-pinned native ranking semantics](native-policy-semantics.md),
+[causal delayed-feedback replay](causal-replay.md),
+[owned state and local recovery](state-recovery.md),
+[registry lifecycle ownership](registry-lifecycle.md),
+[full-information expert mixtures](expert-mixtures.md),
+[discrete chosen-feedback bandits](discrete-feedback.md),
+[online ridge forecasting and continuous optimization](continuous-decisions.md),
+[subset actions and bounded acquisition](subset-acquisition.md),
+[independent TCPCI problem mapping](tcpci-problems.md),
+[synthetic funded portfolio reference](synthetic-portfolio.md),
+[frozen evaluation protocol](evaluation-protocol.md),
+[prequential comparisons and conservative fallback](prequential-comparisons.md),
+[typed durable task execution](typed-execution.md),
+[operational qualification](operational-qualification.md),
+[cross-domain trajectory benchmarks](cross-domain-benchmarks.md) and
+optional lazy Click CLI entrypoints (`[cli]`).
+Continuing v5.x literature expansion families (`E01`–`E18`) and historical
+finance tracks (`H01`–`H03`) remain planned and unimplemented; see the
+[use-case gallery](use-case-gallery.md). The original implementation baseline is
+COLEMAN **4.20.0**, commit `1edbee874129aa85e26e592d9649826e85e1ac6b`. No v5
+release wheel has been published.
 
 Read the [compatibility and migration policy](v5-compatibility.md) alongside this
 specification. Use the [current getting-started guide](getting-started.md) for the

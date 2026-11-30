@@ -15,7 +15,7 @@ def test_installed_rtptorrent_etl_resources_domain_boundaries_native_resume_and_
     env.update({"UV_LINK_MODE": "copy", "UV_NO_PROGRESS": "1"})
     dist = tmp_path / "dist"
     virtual = tmp_path / "installed"
-    build_install_offline_wheel(uv, dist, virtual, env, extras=("ci",))
+    build_install_offline_wheel(uv, dist, virtual, env, extras=("ci", "cli"))
     python = virtual / "bin/python"
     outside = tmp_path / "outside"
     outside.mkdir()

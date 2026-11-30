@@ -31,9 +31,23 @@ and [point-in-time observations](point-in-time-observations.md).
 Problem._ Machine Learning 47, 235–256, 2002.**
 [Publisher and DOI](https://doi.org/10.1023/A:1013689704352).
 
-Read this for classical confidence-based exploration under its stated reward
-assumptions. The [policy guide](policies.md) distinguishes that theoretical setting
-from a particular CI history, reward transformation or implementation.
+Read this for classical confidence-based exploration (`UCB1`) under its stated
+bounded stochastic reward assumptions. The [policy guide](policies.md) and
+[discrete chosen-feedback guide](discrete-feedback.md) distinguish that
+theoretical setting from a particular CI history, reward transformation or
+implementation.
+
+**Auer, Cesa-Bianchi, Freund and Schapire. _The Nonstochastic Multiarmed Bandit
+Problem._ SIAM Journal on Computing 32(1), 48–77, 2002.**
+[Publisher and DOI](https://doi.org/10.1137/S0097539701398375).
+
+Read this for the nonstochastic chosen-feedback setting (`Exp3`) and importance-weighted
+loss estimation using actual logged selection probabilities. See
+[discrete chosen-feedback learning](discrete-feedback.md) and the
+[cross-domain trajectory benchmarks](cross-domain-benchmarks.md) for the
+implemented sampled `Exp3` reference and regime-reversal checks, and the
+[use-case gallery](use-case-gallery.md) for how primary literature maps to
+shipped vs planned v5.x research tracks.
 
 ## Full-information expert mixtures
 

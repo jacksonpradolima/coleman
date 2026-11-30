@@ -7,7 +7,6 @@ The explicit approval command is a trusted operator action, never task content.
 
 from __future__ import annotations
 
-import argparse
 import importlib
 import json
 import sqlite3
@@ -248,7 +247,7 @@ def run(root: Path, profile_path: Path) -> dict[str, object]:
     }
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Run the explicit operator approval or the installed constructed example.
 
     Notes
@@ -256,20 +255,28 @@ def main() -> None:
     This is example host tooling. Task/CLI/MCP request DTOs contain no profile,
     package path, import string, loader or installation command.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
-    subparsers = parser.add_subparsers(dest="command", required=True)
-    approval = subparsers.add_parser("approve")
-    approval.add_argument("recipe", type=Path)
-    approval.add_argument("profile", type=Path)
-    execution = subparsers.add_parser("run")
-    execution.add_argument("root", type=Path)
-    execution.add_argument("profile", type=Path)
-    arguments = parser.parse_args()
-    if arguments.command == "approve":
-        result = {"approved": approve(arguments.recipe, arguments.profile).fingerprint}
-    else:
-        result = run(arguments.root, arguments.profile)
-    print(json.dumps(result, sort_keys=True))
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.group(help=__doc__, context_settings=HELP_OPTIONS)
+    def cli() -> None:
+        """Root command group for the typed executor example."""
+
+    @cli.command(name="approve", context_settings=HELP_OPTIONS)
+    @click.argument("recipe", type=path_param)
+    @click.argument("profile", type=path_param)
+    def approve_cmd(recipe: Path, profile: Path) -> None:
+        print(json.dumps({"approved": approve(recipe, profile).fingerprint}, sort_keys=True))
+
+    @cli.command(name="run", context_settings=HELP_OPTIONS)
+    @click.argument("root", type=path_param)
+    @click.argument("profile", type=path_param)
+    def run_cmd(root: Path, profile: Path) -> None:
+        print(json.dumps(run(root, profile), sort_keys=True))
+
+    run_click_command(cli, argv=argv)
 
 
 if __name__ == "__main__":

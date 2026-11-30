@@ -29,6 +29,7 @@ def test_capability_selection_is_closed_and_absence_is_actionable(monkeypatch):
     assert tuple(item.name for item in installation_capabilities()) == (
         "ci",
         "analytics",
+        "cli",
         "mcp",
         "telemetry",
         "clickhouse",
@@ -181,3 +182,60 @@ def test_missing_sdk_is_reported_before_mcp_workspace_effects(monkeypatch, tmp_p
     with pytest.raises(CapabilityUnavailableError, match="mcp"):
         main()
     assert not workspace.exists()
+
+
+def test_lazy_click_import_boundary_and_missing_cli_guidance(tmp_path):
+    """Importing CLI modules never loads click; invoking main() without click reports [cli]."""
+    code = """
+import importlib, importlib.abc, sys
+sys.path.insert(0, sys.argv[1])
+class BlockClick(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == 'click' or fullname.startswith('click.'):
+            raise ModuleNotFoundError("No module named 'click'", name='click')
+sys.meta_path.insert(0, BlockClick())
+for name in (
+    'coleman._click_support',
+    'coleman.cli',
+    'coleman.application.workflow_cli',
+    'coleman.application.task_cli',
+    'coleman.transports.mcp',
+    'coleman.transports.task_mcp',
+    'coleman.benchmarks.__main__',
+    'coleman.corpus.__main__',
+    'coleman.transports.source_cli',
+):
+    importlib.import_module(name)
+assert 'click' not in sys.modules
+from coleman.capabilities import CapabilityUnavailableError
+import coleman.cli
+import coleman.application.task_cli as task_cli
+for fn in (lambda: coleman.cli.main(['--help']), lambda: task_cli.main(['--help'])):
+    try:
+        fn()
+    except CapabilityUnavailableError as exc:
+        assert '[cli]' in str(exc), str(exc)
+    else:
+        raise AssertionError('Expected CapabilityUnavailableError when click is absent')
+"""
+    env = {key: value for key, value in os.environ.items() if key not in {"PYTHONPATH", "PYTHONHOME"}}
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", code, str(Path(__file__).parents[2])],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_click_sweep_repeated_grid_migration_and_bad_args_exit_2(tmp_path):
+    """Click accepts repeated --grid flags and rejects unflagged extra positional tokens with exit 2."""
+    import coleman.cli
+
+    with pytest.raises(SystemExit) as exc:
+        coleman.cli.main(["sweep", "--config", str(tmp_path / "missing.yaml"), "--grid", "a=1,2", "b=3,4"])
+    assert exc.value.code == 2

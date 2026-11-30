@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from functools import partial
@@ -45,42 +44,63 @@ def main(argv: list[str] | None = None) -> int:
     No source code is executed and no test-duration seconds, historical feature
     availability, policy result or admission is invented. Errors propagate.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recipe-stdin", action="store_true", help="Read a bounded versioned recipe from stdin")
-    source = parser.add_mutually_exclusive_group()
-    source.add_argument("--source", type=Path)
-    source.add_argument("--fetch", action="store_true")
-    parser.add_argument("--cache", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args(argv)
-    recipe = _recipe(args.recipe_stdin)
-    cache_root, output = args.cache.resolve(), args.output.resolve()
-    preflight_westermo_etl(recipe, cache_root, output)
-    reader = None
-    if args.source is not None:
-        reader = partial(args.source.open, "rb")
-    elif args.fetch:
-        size = cast(int, recipe.source.source.size_bytes)
-        reader = partial(public_https_source, recipe.source.source.uri, size)
-    cache = SourceCache(cache_root)
-    materialize_source(recipe.source, cache, reader, refresh_source=args.source is not None)
-    path = export_westermo_parquet(recipe, cache, ArtifactWriter(output))
-    receipt = WestermoReceipt.from_json(path.read_bytes())
-    validate_westermo_etl(receipt, cache, path.parent)
-    print(
-        json.dumps(
-            {
-                "completion": str(path),
-                "receipt": receipt.fingerprint,
-                "logical_rows": receipt.logical_rows_sha256,
-                "counts": receipt.counts.model_dump(mode="json"),
-                "admission": receipt.admission,
-                "blockers": receipt.blockers,
-            },
-            sort_keys=True,
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(name="coleman-westermo-etl", help=__doc__, context_settings=HELP_OPTIONS)
+    @click.option("--recipe-stdin", is_flag=True, default=False, help="Read a bounded versioned recipe from stdin")
+    @click.option("--source", type=path_param, default=None)
+    @click.option("--fetch", is_flag=True, default=False)
+    @click.option("--cache", type=path_param, required=True)
+    @click.option("--output", type=path_param, required=True)
+    def _command(
+        recipe_stdin: bool,
+        source: Path | None,
+        fetch: bool,
+        cache: Path,
+        output: Path,
+    ) -> int:
+        """Run Westermo ETL."""
+        if source is not None and fetch:
+            raise click.UsageError("--source cannot be combined with --fetch")
+        recipe = _recipe(recipe_stdin)
+        cache_root, resolved_output = cache.resolve(), output.resolve()
+        preflight_westermo_etl(recipe, cache_root, resolved_output)
+        reader = None
+        if source is not None:
+            selected_source = source
+
+            def _read_source():
+                """Open the explicitly supplied local source file in binary mode."""
+                return selected_source.open("rb")
+
+            reader = _read_source
+        elif fetch:
+            size = cast(int, recipe.source.source.size_bytes)
+            reader = partial(public_https_source, recipe.source.source.uri, size)
+        source_cache = SourceCache(cache_root)
+        materialize_source(recipe.source, source_cache, reader, refresh_source=source is not None)
+        path = export_westermo_parquet(recipe, source_cache, ArtifactWriter(resolved_output))
+        receipt = WestermoReceipt.from_json(path.read_bytes())
+        validate_westermo_etl(receipt, source_cache, path.parent)
+        print(
+            json.dumps(
+                {
+                    "completion": str(path),
+                    "receipt": receipt.fingerprint,
+                    "logical_rows": receipt.logical_rows_sha256,
+                    "counts": receipt.counts.model_dump(mode="json"),
+                    "admission": receipt.admission,
+                    "blockers": receipt.blockers,
+                },
+                sort_keys=True,
+            )
         )
-    )
-    return 0
+        return 0
+
+    return cast(int, run_click_command(_command, argv=argv, prog_name="coleman.transports.westermo_etl"))
 
 
 if __name__ == "__main__":

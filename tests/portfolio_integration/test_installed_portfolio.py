@@ -335,7 +335,28 @@ def test_installed_real_shared_task_uses_identical_components_and_original_reque
 
 @pytest.mark.integration
 def test_installed_actual_cli_executes_same_frozen_task(installed):
-    result = invoke(installed, "cli")
+    cli = installed["owned"] / "click-cli"
+    if not (cli / "bin/python").exists():
+        environment = installed["environment"]
+        outside = installed["outside"]
+        command([sys.executable, "-m", "venv", str(cli)], environment, outside)
+        seed_locked_dependencies(installed["uv"], cli, environment, extras=("cli",))
+        command(
+            [
+                installed["uv"],
+                "pip",
+                "install",
+                "--offline",
+                "--no-index",
+                "--no-deps",
+                "--python",
+                str(cli / "bin/python"),
+                *(str(wheel) for wheel in installed["wheels"]),
+            ],
+            environment,
+            outside,
+        )
+    result = invoke(installed, "cli", virtual=cli)
     assert result["transport"] == "actual-cli"
     assert result["catalog_schema_version"] == 3
     assert result["catalog_state"] == expected_catalog_state(installed)

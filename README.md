@@ -1,6 +1,6 @@
 # COLEMAN
 
-**Adaptive CI test prioritization, from 37 bandit policies to reproducible experiments and auditable evidence.**
+**Adaptive decisions with inspectable evidence — from standalone learners and solvers to 37 CI test-prioritization policies, reproducible experiments and protected comparisons.**
 
 [![Documentation](https://img.shields.io/badge/docs-start_here-4051b5)](https://jacksonpradolima.github.io/coleman/)
 [![Python](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
@@ -16,36 +16,15 @@
 [![Complexity and maintainability](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml/badge.svg?event=pull_request)](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml?query=event%3Apull_request)
 [![Documentation build](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml/badge.svg?branch=main&event=push)](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml?query=branch%3Amain)
 
-Your test suite changes, failures are rare, and the CI budget is finite. COLEMAN
-brings adaptive ranking, budgeted test replay, configurable-system testing and
-evidence-based comparison into one Python platform. Choose a policy, learn from
-execution feedback, explore its parameters and inspect the resulting test order,
-fault-detection quality and modeled execution cost.
+> **Status note:** Status badges above track the published `main` branch and PR checks; unreleased v5 integration work lives on `release/v5` (package version remains `4.20.0` until final v5 release qualification).
 
-The approach is grounded in the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428)
-(**IEEE Transactions on Software Engineering, TSE**), the
-[SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967)
-and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3).
+COLEMAN connects **eligible inputs → proposed & executed decisions → causal feedback → inspectable evidence**. Start with a single base-wheel component (full-information expert mixtures, chosen-feedback bandits, stateless finite/continuous solvers or online ridge forecasting) or run complete CI/TCPCI experiments across [37 native policies](#mab-policies-available), RNFail/TimeRank rewards, WTS/VTS configurable systems, [parameter sweeps](#sweep-engine), resumable checkpoints and [protected comparisons](docs/protected-evaluation.md).
 
-Since these studies, COLEMAN has evolved into a reusable **CI Intelligence
-platform**. It now combines [37 policies](#mab-policies-available),
-[parameter sweeps](#sweep-engine), [source-to-Parquet workflows](#datasets),
-resumable checkpoints and [protected comparisons](docs/protected-evaluation.md)
-with [versioned result records](docs/domain-results.md) and explicit
-[provenance](#provenance). **TCPCI remains its core.**
+The approach is grounded in the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428) (**IEEE Transactions on Software Engineering, TSE**), the [SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967) and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3). **TCPCI remains its first-class flagship application.**
 
-The platform connects **source data → reproducible experiments → inspectable
-results → evidence for a decision**. Use it as a Python library or through the CLI;
-Parquet results and local checkpoints work without external services.
+**Choose your depth without extra runtime dependencies:** install only the base wheel (`pydantic` + `packaging`) for direct learners, bandits and solvers; add `[cli]` for Click console commands, `[ci]` for native TCPCI/Parquet/DuckDB workflows, `[analytics]` for SciPy statistical comparisons, `[mcp]` for stdio MCP tools, or `[telemetry]` / `[clickhouse]` for live observability. [Install the components you need](docs/core-installation.md).
 
-**Follow the experiment from decision to resource cost.** Query results with
-DuckDB or Polars, persist native results in ClickHouse, and watch progress,
-ranking latency, CPU and memory through the optional OpenTelemetry → Prometheus →
-Grafana stack. [Explore results and monitoring](#results-and-live-observability).
-
-[Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) ·
-[Choose a dataset](#datasets) · [Read the research](#research-background) ·
-[Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
+[COLEMAN in a nutshell](docs/nutshell.md) · [Eight journeys](docs/journeys.md) · [Use-case gallery](docs/use-case-gallery.md) · [Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) · [Choose a dataset](#datasets) · [Read the research](#research-background) · [Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
 
 ## Quality you can inspect
 

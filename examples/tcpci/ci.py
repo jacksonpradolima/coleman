@@ -6,7 +6,6 @@ no elapsed time is measured, and no adaptive-performance claim is made.
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 from dataclasses import dataclass
 from decimal import Decimal
@@ -526,13 +525,19 @@ def full_report(result: ExampleResult) -> dict[str, object]:
     return body
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Print deterministic JSON for a fresh constructed run; optional full proof."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--full", action="store_true", help="Include all original typed records and complete states")
-    arguments = parser.parse_args()
-    result = run_example()
-    print(canonical_json(full_report(result) if arguments.full else summary(result)))
+    from coleman._click_support import HELP_OPTIONS, load_click, run_click_command
+
+    click = load_click()
+
+    @click.command(help=__doc__, context_settings=HELP_OPTIONS)
+    @click.option("--full", is_flag=True, default=False, help="Include all original typed records and complete states")
+    def _command(full: bool) -> None:
+        result = run_example()
+        print(canonical_json(full_report(result) if full else summary(result)))
+
+    run_click_command(_command, argv=argv)
 
 
 if __name__ == "__main__":
