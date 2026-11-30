@@ -63,6 +63,7 @@ def test_nonterminal_batch_delivers_one_actual_callback_without_terminal_project
     assert layout.reconcile(store).frontier.position == 8
 
 
+@pytest.mark.integration
 def test_terminal_result_joins_real_callback_retained_sql_and_all_fourteen_books(after_eight, tmp_path):
     layout, store = _continuation(after_eight, tmp_path)
     observed = _Observed(store)

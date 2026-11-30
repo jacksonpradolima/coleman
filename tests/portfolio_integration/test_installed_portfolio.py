@@ -205,11 +205,13 @@ def expected_catalog_state(installed):
     return result["catalog_state"]
 
 
+@pytest.mark.integration
 def test_installed_domain_has_real_exact_arithmetic_and_no_transport_dependency(installed):
     result = invoke(installed, "boundaries")
     assert result == {"actual_net_value": "10000/101", "transport_imports": False}
 
 
+@pytest.mark.integration
 def test_installed_example_click_entry_is_explicit_and_preserves_minimal_base(installed):
     """Use separate real locked CLI closure and unchanged noneditable wheels."""
     base = installed["virtual"]
@@ -293,6 +295,7 @@ print('base-remains-click-free')
     )
 
 
+@pytest.mark.integration
 def test_installed_full_components_continue_original_pending_and_state(installed):
     result = _direct_result(installed)
     assert result["complete_continuation"]
@@ -302,6 +305,7 @@ def test_installed_full_components_continue_original_pending_and_state(installed
     _assert_compatibility(result["compatibility"])
 
 
+@pytest.mark.integration
 def test_installed_actual_causal_engine_matches_direct_with_ready_phase_restart(installed):
     result = invoke(installed, "replay")
     assert result["actual_causal_engine"]
@@ -310,6 +314,7 @@ def test_installed_actual_causal_engine_matches_direct_with_ready_phase_restart(
     assert result["catalog_state"] == expected_catalog_state(installed)
 
 
+@pytest.mark.integration
 def test_installed_real_store_interrupts_without_false_ack_and_resumes_identically(installed):
     result = invoke(installed, "durable")
     assert result["acknowledged_before_interruption"] == 8
@@ -320,6 +325,7 @@ def test_installed_real_store_interrupts_without_false_ack_and_resumes_identical
     assert result["catalog_state"] == expected_catalog_state(installed)
 
 
+@pytest.mark.integration
 def test_installed_real_shared_task_uses_identical_components_and_original_request(installed):
     result = invoke(installed, "task")
     assert result["periods"] == 16
@@ -327,6 +333,7 @@ def test_installed_real_shared_task_uses_identical_components_and_original_reque
     assert result["catalog_state"] == expected_catalog_state(installed)
 
 
+@pytest.mark.integration
 def test_installed_actual_cli_executes_same_frozen_task(installed):
     result = invoke(installed, "cli")
     assert result["transport"] == "actual-cli"
@@ -337,6 +344,7 @@ def test_installed_actual_cli_executes_same_frozen_task(installed):
     assert result["inline_completion_bytes"] < 1024**2
 
 
+@pytest.mark.integration
 def test_installed_actual_optional_mcp_executes_same_frozen_task(installed):
     virtual = installed["owned"] / "optional"
     command(
