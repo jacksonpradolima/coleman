@@ -6,7 +6,6 @@ native jobs, retains raw evidence and writes proof.json; it never fetches source
 Assertions verify the demonstration, not empirical policy superiority.
 """
 
-import argparse
 import asyncio
 import base64
 import hashlib
@@ -15,11 +14,13 @@ import sys
 import time
 from importlib.metadata import version
 from pathlib import Path
+from types import SimpleNamespace
 
 from mcp.client import Client
 from mcp.client.stdio import StdioServerParameters
 
 import coleman
+from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
 from coleman.application.workflow_presets import register_karaf
 from coleman.application.workflows import WorkflowService
 from coleman.corpus.materialization import SourceCache
@@ -28,10 +29,18 @@ from coleman.spec.runtime_identity import InstalledRuntime
 from coleman.workflows.contracts import PlanningRequest, WorkflowLimits
 from coleman.workflows.lifecycle import ExecutePlan, HostPolicy, WorkflowReport
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--cache", type=Path, required=True, help="Permitted pre-populated public Karaf source cache")
-parser.add_argument("--output", type=Path, required=True, help="Private evidence/workspace directory outside Git")
-args = parser.parse_args()
+_click = load_click()
+_path = path_type(_click)
+
+
+@_click.command(help=__doc__, context_settings=HELP_OPTIONS)
+@_click.option("--cache", type=_path, required=True, help="Permitted pre-populated public Karaf source cache")
+@_click.option("--output", type=_path, required=True, help="Private evidence/workspace directory outside Git")
+def _parse_args(cache: Path, output: Path) -> SimpleNamespace:
+    return SimpleNamespace(cache=cache, output=output)
+
+
+args = run_click_command(_parse_args)
 root = args.output.resolve()
 root.mkdir(parents=True, exist_ok=True)
 assert Path(coleman.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), "Install a noneditable wheel first"

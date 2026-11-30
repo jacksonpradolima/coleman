@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from contextlib import redirect_stdout
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
+from typing import cast
 
 from coleman.application.corpus import run_lrts_replay
 from coleman.artifacts import ArtifactWriter
@@ -58,46 +58,68 @@ def main(argv: list[str] | None = None) -> int:
     manifest's explicit serial-simulation assumptions. Errors propagate nonzero;
     no partial ETL is reported as complete and no benchmark admission is granted.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recipe", type=Path)
-    parser.add_argument("--cache", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--fetch", action="store_true")
-    parser.add_argument("--run", action="store_true", help="Run/resume the declared post-hoc serial simulation")
-    args = parser.parse_args(argv)
-    recipe = load_lrts_etl_recipe(args.recipe)
-    recipe.require_native_feedback()
-    cache_root, output = args.cache.resolve(), args.output.resolve()
-    validate_source_storage(cache_root)
-    validate_source_storage(output)
-    validate_cache_separation(cache_root, output)
-    cache = SourceCache(cache_root)
-    materialize_source(recipe.metadata, cache, _reader(recipe.metadata) if args.fetch else None)
-    materialize_selected_packages(recipe.reports, cache, _reader(recipe.reports.source) if args.fetch else None)
-    path = export_lrts_parquet(recipe, cache, ArtifactWriter(output))
-    receipt = LRTSETLReceipt.from_json(path.read_bytes())
-    validate_lrts_etl(receipt, cache, path.parent)
-    summary = {
-        "completion": str(path),
-        "observations": str(path.parent / "observations.parquet"),
-        "datasets_dir": str(path.parent / "datasets"),
-        "observed_cases": receipt.observed_cases,
-        "replay_cases": receipt.replay_cases,
-        "excluded_not_run": receipt.excluded_not_run,
-        "excluded_unknown_outcome": receipt.excluded_unknown_outcome,
-        "excluded_unavailable_duration": receipt.excluded_unavailable_duration,
-        "modeled_rounds": receipt.native_builds,
-        "evidence": receipt.evidence,
-        "admission": receipt.admission,
-    }
-    if args.run:
-        # The native runner owns its logging; a fresh CLI process directs it to
-        # stderr so stdout remains a usable machine-readable summary.
-        with redirect_stdout(sys.stderr):
-            result = run_lrts_replay(path, cache, output / "native")
-        summary.update(native_run_id=result.run_id, native_artifacts=str(result.artifacts_dir))
-    print(json.dumps(summary, sort_keys=True))
-    return 0
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(name="coleman-lrts-etl", help=__doc__, context_settings=HELP_OPTIONS)
+    @click.option("--recipe", type=path_param, default=None)
+    @click.option("--cache", type=path_param, required=True)
+    @click.option("--output", type=path_param, required=True)
+    @click.option("--fetch", is_flag=True, default=False)
+    @click.option(
+        "--run",
+        "run_native",
+        is_flag=True,
+        default=False,
+        help="Run/resume the declared post-hoc serial simulation",
+    )
+    def _command(recipe: Path | None, cache: Path, output: Path, fetch: bool, run_native: bool) -> int:
+        """Run LRTS ETL and optional native replay."""
+        loaded_recipe = load_lrts_etl_recipe(recipe)
+        loaded_recipe.require_native_feedback()
+        cache_root, resolved_output = cache.resolve(), output.resolve()
+        validate_source_storage(cache_root)
+        validate_source_storage(resolved_output)
+        validate_cache_separation(cache_root, resolved_output)
+        source_cache = SourceCache(cache_root)
+        materialize_source(
+            loaded_recipe.metadata,
+            source_cache,
+            _reader(loaded_recipe.metadata) if fetch else None,
+        )
+        materialize_selected_packages(
+            loaded_recipe.reports,
+            source_cache,
+            _reader(loaded_recipe.reports.source) if fetch else None,
+        )
+        path = export_lrts_parquet(loaded_recipe, source_cache, ArtifactWriter(resolved_output))
+        receipt = LRTSETLReceipt.from_json(path.read_bytes())
+        validate_lrts_etl(receipt, source_cache, path.parent)
+        summary = {
+            "completion": str(path),
+            "observations": str(path.parent / "observations.parquet"),
+            "datasets_dir": str(path.parent / "datasets"),
+            "observed_cases": receipt.observed_cases,
+            "replay_cases": receipt.replay_cases,
+            "excluded_not_run": receipt.excluded_not_run,
+            "excluded_unknown_outcome": receipt.excluded_unknown_outcome,
+            "excluded_unavailable_duration": receipt.excluded_unavailable_duration,
+            "modeled_rounds": receipt.native_builds,
+            "evidence": receipt.evidence,
+            "admission": receipt.admission,
+        }
+        if run_native:
+            # The native runner owns its logging; a fresh CLI process directs it to
+            # stderr so stdout remains a usable machine-readable summary.
+            with redirect_stdout(sys.stderr):
+                result = run_lrts_replay(path, source_cache, resolved_output / "native")
+            summary.update(native_run_id=result.run_id, native_artifacts=str(result.artifacts_dir))
+        print(json.dumps(summary, sort_keys=True))
+        return 0
+
+    return cast(int, run_click_command(_command, argv=argv, prog_name="coleman.transports.lrts_etl"))
 
 
 if __name__ == "__main__":

@@ -107,7 +107,7 @@ execution attribution.
 | P07 | Native policy catalog and routes | **Retained.** Keep exact legacy mechanisms, names and routes. Moving to corrected generic semantics is a separate, intentionally breaking identity transition. Preserve 34 factory completions, 3 expected errors and 41 agent routes; FRRMAB single-trace reproducibility is unqualified. |
 | P08 | Rewards and evaluation exports | **Shimmed.** In the NAPFD native route, fitness is NAPFD and cost is APFDc: dimensionless and higher-is-better. APFDcMetric sets fitness=cost. Neither field is seconds, money or generic loss. |
 | P09 | Budgets, selection and input conventions | **Shimmed.** Ratio, fixed-time seconds and subset-size remain distinct. Preserve native null-duration coercion and HCS normalization; strict new mappings declare/refuse different input semantics. |
-| P10 | Native CLI and corpus commands | **Shimmed.** Keep six original coleman commands and eight corpus commands/exit behavior. Generic task scripts are separate; no migrate or legacy command exists. |
+| P10 | Native CLI and corpus commands | **Shimmed (optional lazy Click `[cli]`).** Keep six `coleman` subcommands, `coleman-task`, `coleman-mcp`, `coleman-task-mcp` and eight `coleman.corpus` commands. Base wheel stays Click-free; CLI invocation requires `[cli]`. See the Click CLI migration section below. |
 | P11 | Ephemeral application-v1 | **Retained.** Seven-command ephemeral registered native/finite-solver service. Restart is not resume; import rebinds a caller-owned evidence handle. Task application-v1 fixtures are a different namespace. |
 | P12 | Native workflow-v1 | **Retained.** Strict native workflow facade retains Random/UCB, RNFail, NAPFD/APFDc scope. Historical runtime1 reads do not admit execution; native reconnect filters only views, not shared resource accounting. |
 | P13 | Optional MCP tools | **Retained.** Original server has 7 tools; workflows adds 14 (total 21). The separate task server has 9. No tasks parameter is added to create_server and client prose supplies no authority. |
@@ -251,6 +251,46 @@ ClickHouse client mocks and telemetry NoOp/fake-stack tests preserve interfaces;
 they do not qualify live server commits, OTLP delivery or dashboards. NullSink
 and ClickHouse explicitly refuse domain-record operations. Never invent zero
 physical charges from missing instrumentation.
+
+## Click CLI migration guide
+
+All supported product console entrypoints (`coleman`, `coleman-task`,
+`coleman-mcp`, `coleman-task-mcp`), `python -m coleman.{benchmarks,corpus}`
+transports, `coleman.transports.*` ETL/capture CLIs and supported SDK example
+CLIs now use **Click (`click==8.1.8`)** via the optional `[cli]` extra.
+
+1. **Base wheel remains Click-free:** installing only the base wheel (`pydantic`
+   and `packaging`) never installs or imports `click`. Direct Python calls into
+   learners, bandits, solvers, contracts and problem adapters require no `[cli]`
+   extra. Invoking a CLI entrypoint without `[cli]` raises
+   `CapabilityUnavailableError` with explicit `[cli]` installation guidance and
+   creates no workspace or output files.
+2. **Deliberate `coleman sweep --grid` usage change:** Click accepts one
+   `key=values` expression per `--grid` option. Repeat `--grid` for multiple
+   keys instead of passing multiple space-separated tokens after one `--grid`:
+
+```bash
+# Legacy v4 argparse syntax (now exits with status 2 under Click):
+coleman sweep --config base.yaml --grid agent.seed=1,2 budget=0.5,1.0
+
+# v5 Click syntax (repeat --grid for each parameter):
+coleman sweep --config base.yaml --grid agent.seed=1,2 --grid budget=0.5,1.0
+```
+
+3. **Preserved CLI behavior:**
+   - Root `--packs-dir` placement (`coleman --packs-dir <dir> <subcommand>`),
+     `-h` / `--help` flags, subcommand names, option names and defaults
+     (including `--workers=0` falling back to `base.execution.parallel_pool_size`).
+   - Programmatic `main(argv)` returns `None` (or integer status code for
+     `python -m` transports) on normal completion, exits `0` on `--help` and
+     exits `2` on invalid arguments.
+   - Machine-readable JSON stdout and exit distinctions: `coleman application`
+     prints canonical JSON error envelopes to stdout and exits `2`;
+     `coleman-task` prints canonical `TaskFailure` JSON with exit `0` for
+     domain/not-found errors while refusing startup path escapes and oversized
+     bootstrap (>16 KiB) or stdin (>1 MiB) reads before workspace creation.
+   - `examples/composition/foreign_consumer.py` intentionally remains pure
+     Python standard-library `argparse` with zero COLEMAN SDK or Click imports.
 
 ## Act on a refusal
 

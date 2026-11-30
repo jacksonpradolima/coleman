@@ -17,9 +17,9 @@ do not install a second overlapping package or start a service.
 
 | You want to use | Select | Direct dependencies added |
 | --- | --- | --- |
-| Core contracts, objectives, host-owned learners, finite solving and JSON codecs | Base wheel | Pydantic and packaging |
-| Copied operational command examples | `cli` | Click |
-| Native TCPCI execution, source/Parquet workflows and DuckDB results | `ci` | DuckDB, NumPy, Polars, PyArrow and PyYAML |
+| Core contracts, objectives, shipped learners/bandits, finite/continuous solvers and JSON codecs | Base wheel | Pydantic and packaging |
+| Console commands (`coleman`, `coleman-task`, `coleman-mcp`, `coleman-task-mcp`) and example CLIs | `cli` | Click (`click==8.1.8`, lazily imported by CLIs only) |
+| Native TCPCI execution, source/Parquet workflows and DuckDB results | `ci` (add `cli` for `coleman` CLI) | DuckDB, NumPy, Polars, PyArrow and PyYAML |
 | Analytical Parquet/DuckDB operations and normal-model statistical evaluation | `analytics` | DuckDB, NumPy, Polars, PyArrow, SciPy and scikit-posthocs |
 | A native CI experiment followed by normal-model comparison | `ci,analytics` | Union of the two profiles |
 | Local MCP tools over native CI | `ci,mcp` | CI dependencies and the MCP SDK |
@@ -326,6 +326,20 @@ validator of the solver's certificate. The
 provide the complete public examples and explain their independently checked
 arithmetic. The producing SDK, copied host learner and foreign consumer remain
 separate roles.
+
+### Isolated-runtime interchange subjourney
+
+Use this route when a producer running COLEMAN on CPython 3.14+ must exchange
+bounded JSON decisions or finite-coverage results with a separate consumer
+process that does not import the COLEMAN SDK:
+
+| Dimension | Qualified scope in integration source | Explicit boundary / non-claim |
+| --- | --- | --- |
+| **Producer runtime** | Noneditable COLEMAN wheel (`4.20.0` integration source) on **CPython 3.14** | Does not expand COLEMAN SDK support to Python < 3.14 |
+| **Consumer runtime** | Stdlib-only `examples/composition/foreign_consumer.py` (tested on **CPython 3.14**; zero SDK/Click imports) | Any older-Python or non-Python consumer must be independently qualified |
+| **Input / output payload** | Schema-version-1 JSON envelopes (`coleman.interchange.contracts`), bounded `<= 8 MiB`, JSON depth `<= 64`, duplicate keys rejected | State bindings carry codec reference + digest only; **no executable checkpoint portability** |
+| **Direct vs interchange parity** | Exact canonical typed equality between in-process `solve_coverage` / learner state and decoded response envelope | Wire digest binds exact bytes, not producer authentication |
+| **Transfer overhead** | Bounded local JSON serialization/deserialization + SHA-256 verification on small synthetic payloads (sub-millisecond to single-digit milliseconds locally; final release measurement coordinated with v5 qualification) | Not a distributed RPC benchmark or streaming transport |
 
 Call `accept_response` against the actual retained request even after successful
 decoding. An optional `expected_wire_fingerprint` pins exact received bytes;

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -99,15 +98,38 @@ def create_task_server(service: TaskService) -> MCPServer:
     return server
 
 
-def main() -> None:
-    """Start generic local stdio; only MCP protocol traffic is written to stdout."""
-    parser = argparse.ArgumentParser(description="COLEMAN optional generic local MCP stdio host")
-    parser.add_argument("--workspace", required=True, type=Path, help="Trusted persistent local workspace")
-    parser.add_argument("--bootstrap", type=Path, help="Trusted operator approval file, never a tool argument")
-    parser.add_argument("--owner", default="local-workspace", help="Trusted local process principal")
-    args = parser.parse_args()
-    service = open_task_service(args.workspace, bootstrap=args.bootstrap, owner=args.owner)
-    create_task_server(service).run(transport="stdio")
+def main(argv: list[str] | None = None) -> None:
+    """Start generic local stdio; only MCP protocol traffic is written to stdout.
+
+    Parameters
+    ----------
+    argv : list[str] | None, default=None
+        Explicit argument vector, or ``None`` to read ``sys.argv[1:]``.
+    """
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(
+        name="coleman-task-mcp",
+        help="COLEMAN optional generic local MCP stdio host.",
+        context_settings=HELP_OPTIONS,
+    )
+    @click.option("--workspace", required=True, type=path_param, help="Trusted persistent local workspace")
+    @click.option(
+        "--bootstrap",
+        type=path_param,
+        default=None,
+        help="Trusted operator approval file, never a tool argument",
+    )
+    @click.option("--owner", default="local-workspace", help="Trusted local process principal")
+    def _command(workspace: Path, bootstrap: Path | None, owner: str) -> None:
+        """Run the generic task MCP stdio server."""
+        service = open_task_service(workspace, bootstrap=bootstrap, owner=owner)
+        create_task_server(service).run(transport="stdio")
+
+    run_click_command(_command, argv=argv, prog_name="coleman-task-mcp")
 
 
 if __name__ == "__main__":

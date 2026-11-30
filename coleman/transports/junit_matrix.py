@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import sys
@@ -11,7 +10,7 @@ from importlib.metadata import version
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from coleman.artifacts import ArtifactWriter
 from coleman.corpus.controlled import validate_controlled_dataset
@@ -285,41 +284,50 @@ def main(argv: list[str] | None = None) -> int:
     Validation consumes bounded JSON bytes from stdin, never a receipt path;
     malformed/oversized input fails before source/data correspondence checks.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
-    choice = parser.add_mutually_exclusive_group()
-    choice.add_argument("--recipe", type=Path)
-    choice.add_argument("--validate", action="store_true", help="Validate bounded receipt JSON from stdin")
-    parser.add_argument("--cache", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--fetch", action="store_true")
-    args = parser.parse_args(argv)
-    if args.validate and args.fetch:
-        parser.error("Offline validation cannot fetch sources")
-    cache = SourceCache(args.cache)
-    if args.validate:
-        payload = sys.stdin.buffer.read(JunitMatrixReceipt.MAXIMUM_BYTES + 1)
-        if len(payload) > JunitMatrixReceipt.MAXIMUM_BYTES:
-            raise ValueError("Java matrix validation stdin exceeds its byte limit")
-        receipt = JunitMatrixReceipt.from_json(payload)
-        validate_junit_matrix(receipt, cache, args.output)
-        print(json.dumps({"integrity": "verified", "receipt": receipt.fingerprint, "status": receipt.status}))
-        return 0
-    outcome = capture_junit_matrix(load_junit_matrix(args.recipe), cache, ArtifactWriter(args.output), fetch=args.fetch)
-    print(
-        json.dumps(
-            {
-                "receipt": str(outcome.receipt_path),
-                "completion": str(outcome.completion_path) if outcome.completion_path else None,
-                "status": outcome.receipt.status,
-                "declared_projects": outcome.receipt.declared_projects,
-                "curated_focal_fixes": outcome.receipt.curated_focal_fixes,
-                "admission": outcome.receipt.admission,
-                "generalization": outcome.receipt.generalization,
-            },
-            sort_keys=True,
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(name="coleman-junit-matrix", help=__doc__, context_settings=HELP_OPTIONS)
+    @click.option("--recipe", type=path_param, default=None)
+    @click.option("--validate", is_flag=True, default=False, help="Validate bounded receipt JSON from stdin")
+    @click.option("--cache", type=path_param, required=True)
+    @click.option("--output", type=path_param, required=True)
+    @click.option("--fetch", is_flag=True, default=False)
+    def _command(recipe: Path | None, validate: bool, cache: Path, output: Path, fetch: bool) -> int:
+        """Execute or validate a Java fault matrix."""
+        if recipe is not None and validate:
+            raise click.UsageError("--recipe cannot be combined with --validate")
+        if validate and fetch:
+            raise click.UsageError("Offline validation cannot fetch sources")
+        source_cache = SourceCache(cache)
+        if validate:
+            payload = sys.stdin.buffer.read(JunitMatrixReceipt.MAXIMUM_BYTES + 1)
+            if len(payload) > JunitMatrixReceipt.MAXIMUM_BYTES:
+                raise ValueError("Java matrix validation stdin exceeds its byte limit")
+            receipt = JunitMatrixReceipt.from_json(payload)
+            validate_junit_matrix(receipt, source_cache, output)
+            print(json.dumps({"integrity": "verified", "receipt": receipt.fingerprint, "status": receipt.status}))
+            return 0
+        outcome = capture_junit_matrix(load_junit_matrix(recipe), source_cache, ArtifactWriter(output), fetch=fetch)
+        print(
+            json.dumps(
+                {
+                    "receipt": str(outcome.receipt_path),
+                    "completion": str(outcome.completion_path) if outcome.completion_path else None,
+                    "status": outcome.receipt.status,
+                    "declared_projects": outcome.receipt.declared_projects,
+                    "curated_focal_fixes": outcome.receipt.curated_focal_fixes,
+                    "admission": outcome.receipt.admission,
+                    "generalization": outcome.receipt.generalization,
+                },
+                sort_keys=True,
+            )
         )
-    )
-    return 0 if outcome.receipt.status == "collected" else 2
+        return 0 if outcome.receipt.status == "collected" else 2
+
+    return cast(int, run_click_command(_command, argv=argv, prog_name="coleman.transports.junit_matrix"))
 
 
 if __name__ == "__main__":

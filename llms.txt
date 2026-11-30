@@ -5,9 +5,10 @@
 
 ## Project
 
-Coleman is a framework for test-case prioritization in CI using multi-armed bandits,
-with typed YAML configuration, deterministic run identifiers, sweep orchestration,
-parallel execution, and extensibility via hooks and namespaced custom config.
+COLEMAN is an adaptive decision platform with CI test-case prioritization (TCPCI)
+as its first-class application, combining independently usable full-information
+learners, chosen-feedback bandits, finite and continuous solvers, typed contracts,
+causal replay, durable workflows, optional lazy Click CLIs and protected evaluation.
 
 ## Canonical Documentation Sources
 
@@ -89,12 +90,14 @@ parallel execution, and extensibility via hooks and namespaced custom config.
 - docs/input-data.md
 - docs/integration-guide.md
 - docs/java-fault-matrix.md
+- docs/journeys.md
 - docs/junit-source-capture.md
 - docs/lrts-parquet-etl.md
 - docs/lrts-stage-views.md
 - docs/lrts.md
 - docs/maintainability.md
 - docs/native-policy-semantics.md
+- docs/nutshell.md
 - docs/objectives.md
 - docs/observability.md
 - docs/operational-pilot.md
@@ -144,6 +147,7 @@ parallel execution, and extensibility via hooks and namespaced custom config.
 - docs/synthetic-portfolio.md
 - docs/tcpci-problems.md
 - docs/typed-execution.md
+- docs/use-case-gallery.md
 - docs/v5-architecture.md
 - docs/v5-compatibility.md
 - docs/v5-release-integration.md
@@ -159,7 +163,7 @@ parallel execution, and extensibility via hooks and namespaced custom config.
 
 # COLEMAN
 
-**Adaptive CI test prioritization, from 37 bandit policies to reproducible experiments and auditable evidence.**
+**Adaptive decisions with inspectable evidence — from standalone learners and solvers to 37 CI test-prioritization policies, reproducible experiments and protected comparisons.**
 
 [![Documentation](https://img.shields.io/badge/docs-start_here-4051b5)](https://jacksonpradolima.github.io/coleman/)
 [![Python](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
@@ -175,36 +179,15 @@ parallel execution, and extensibility via hooks and namespaced custom config.
 [![Complexity and maintainability](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml/badge.svg?event=pull_request)](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml?query=event%3Apull_request)
 [![Documentation build](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml/badge.svg?branch=main&event=push)](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml?query=branch%3Amain)
 
-Your test suite changes, failures are rare, and the CI budget is finite. COLEMAN
-brings adaptive ranking, budgeted test replay, configurable-system testing and
-evidence-based comparison into one Python platform. Choose a policy, learn from
-execution feedback, explore its parameters and inspect the resulting test order,
-fault-detection quality and modeled execution cost.
+> **Status note:** Status badges above track the published `main` branch and PR checks; unreleased v5 integration work lives on `release/v5` (package version remains `4.20.0` until final v5 release qualification).
 
-The approach is grounded in the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428)
-(**IEEE Transactions on Software Engineering, TSE**), the
-[SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967)
-and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3).
+COLEMAN connects **eligible inputs → proposed & executed decisions → causal feedback → inspectable evidence**. Start with a single base-wheel component (full-information expert mixtures, chosen-feedback bandits, stateless finite/continuous solvers or online ridge forecasting) or run complete CI/TCPCI experiments across [37 native policies](#mab-policies-available), RNFail/TimeRank rewards, WTS/VTS configurable systems, [parameter sweeps](#sweep-engine), resumable checkpoints and [protected comparisons](docs/protected-evaluation.md).
 
-Since these studies, COLEMAN has evolved into a reusable **CI Intelligence
-platform**. It now combines [37 policies](#mab-policies-available),
-[parameter sweeps](#sweep-engine), [source-to-Parquet workflows](#datasets),
-resumable checkpoints and [protected comparisons](docs/protected-evaluation.md)
-with [versioned result records](docs/domain-results.md) and explicit
-[provenance](#provenance). **TCPCI remains its core.**
+The approach is grounded in the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428) (**IEEE Transactions on Software Engineering, TSE**), the [SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967) and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3). **TCPCI remains its first-class flagship application.**
 
-The platform connects **source data → reproducible experiments → inspectable
-results → evidence for a decision**. Use it as a Python library or through the CLI;
-Parquet results and local checkpoints work without external services.
+**Choose your depth without extra runtime dependencies:** install only the base wheel (`pydantic` + `packaging`) for direct learners, bandits and solvers; add `[cli]` for Click console commands, `[ci]` for native TCPCI/Parquet/DuckDB workflows, `[analytics]` for SciPy statistical comparisons, `[mcp]` for stdio MCP tools, or `[telemetry]` / `[clickhouse]` for live observability. [Install the components you need](docs/core-installation.md).
 
-**Follow the experiment from decision to resource cost.** Query results with
-DuckDB or Polars, persist native results in ClickHouse, and watch progress,
-ranking latency, CPU and memory through the optional OpenTelemetry → Prometheus →
-Grafana stack. [Explore results and monitoring](#results-and-live-observability).
-
-[Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) ·
-[Choose a dataset](#datasets) · [Read the research](#research-background) ·
-[Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
+[COLEMAN in a nutshell](docs/nutshell.md) · [Eight journeys](docs/journeys.md) · [Use-case gallery](docs/use-case-gallery.md) · [Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) · [Choose a dataset](#datasets) · [Read the research](#research-background) · [Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
 
 ## Quality you can inspect
 
@@ -585,9 +568,16 @@ Use Python 3.14+, uv and Git. From the cloned repository:
 ```bash
 git clone https://github.com/jacksonpradolima/coleman.git
 cd coleman
-uv sync --frozen --extra ci --extra analytics --extra dev --extra docs --extra telemetry --extra mcp --extra release --group build
+uv sync --frozen --extra ci --extra analytics --extra cli --extra dev --extra docs --extra telemetry --extra mcp --extra release --group build
 uv run --frozen --no-sync pre-commit install --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
 ```
+
+Before merging a pull request, verify **zero unresolved current/new SonarCloud
+findings** on the completed matching-head analysis (`jacksonpradolima_coleman4hcs`,
+Automatic Analysis mode) — a green quality-gate rating alone is insufficient.
+See [Inspect COLEMAN's quality and security](docs/quality-and-security.md#read-the-badges)
+for exact coverage (`fail_under = 95`, `precision = 8`, raw unrounded check),
+Sonar Automatic Analysis boundaries and local review requirements.
 
 This selects native CI, analytical evaluation and the locked development/documentation
 tools used by integration tests. A base installation intentionally omits those
@@ -5186,11 +5176,16 @@ then follow the [evaluation guide](evaluation-guide.md) before selecting an infe
 
 ### FILE: docs/concepts.md
 
-# Understand the prioritization loop
+# Understand the decision and prioritization loop
 
-A CI suite often contains more tests than its current time budget permits.
-**Prioritization** chooses their order; **selection** determines which fit the
-budget. COLEMAN studies both, with adaptive test ranking as its central workflow.
+COLEMAN models sequential decisions under explicit budgets, units and causal
+feedback clocks. In **CI test-case prioritization (TCPCI)** — COLEMAN's
+first-class application — a suite often contains more tests than its current
+time budget permits: **prioritization** chooses their order and **selection**
+determines which fit the budget. The same typed contracts also support standalone
+expert mixtures, chosen-feedback bandits, stateless solvers, resource acquisition
+and synthetic portfolio allocation (see [COLEMAN in a nutshell](nutshell.md),
+[Describe a decision](decision-contracts.md) and [Eight journeys](journeys.md)).
 
 ## A small example
 
@@ -6285,9 +6280,9 @@ do not install a second overlapping package or start a service.
 
 | You want to use | Select | Direct dependencies added |
 | --- | --- | --- |
-| Core contracts, objectives, host-owned learners, finite solving and JSON codecs | Base wheel | Pydantic and packaging |
-| Copied operational command examples | `cli` | Click |
-| Native TCPCI execution, source/Parquet workflows and DuckDB results | `ci` | DuckDB, NumPy, Polars, PyArrow and PyYAML |
+| Core contracts, objectives, shipped learners/bandits, finite/continuous solvers and JSON codecs | Base wheel | Pydantic and packaging |
+| Console commands (`coleman`, `coleman-task`, `coleman-mcp`, `coleman-task-mcp`) and example CLIs | `cli` | Click (`click==8.1.8`, lazily imported by CLIs only) |
+| Native TCPCI execution, source/Parquet workflows and DuckDB results | `ci` (add `cli` for `coleman` CLI) | DuckDB, NumPy, Polars, PyArrow and PyYAML |
 | Analytical Parquet/DuckDB operations and normal-model statistical evaluation | `analytics` | DuckDB, NumPy, Polars, PyArrow, SciPy and scikit-posthocs |
 | A native CI experiment followed by normal-model comparison | `ci,analytics` | Union of the two profiles |
 | Local MCP tools over native CI | `ci,mcp` | CI dependencies and the MCP SDK |
@@ -6594,6 +6589,20 @@ validator of the solver's certificate. The
 provide the complete public examples and explain their independently checked
 arithmetic. The producing SDK, copied host learner and foreign consumer remain
 separate roles.
+
+### Isolated-runtime interchange subjourney
+
+Use this route when a producer running COLEMAN on CPython 3.14+ must exchange
+bounded JSON decisions or finite-coverage results with a separate consumer
+process that does not import the COLEMAN SDK:
+
+| Dimension | Qualified scope in integration source | Explicit boundary / non-claim |
+| --- | --- | --- |
+| **Producer runtime** | Noneditable COLEMAN wheel (`4.20.0` integration source) on **CPython 3.14** | Does not expand COLEMAN SDK support to Python < 3.14 |
+| **Consumer runtime** | Stdlib-only `examples/composition/foreign_consumer.py` (tested on **CPython 3.14**; zero SDK/Click imports) | Any older-Python or non-Python consumer must be independently qualified |
+| **Input / output payload** | Schema-version-1 JSON envelopes (`coleman.interchange.contracts`), bounded `<= 8 MiB`, JSON depth `<= 64`, duplicate keys rejected | State bindings carry codec reference + digest only; **no executable checkpoint portability** |
+| **Direct vs interchange parity** | Exact canonical typed equality between in-process `solve_coverage` / learner state and decoded response envelope | Wire digest binds exact bytes, not producer authentication |
+| **Transfer overhead** | Bounded local JSON serialization/deserialization + SHA-256 verification on small synthetic payloads (sub-millisecond to single-digit milliseconds locally; final release measurement coordinated with v5 qualification) | Not a distributed RPC benchmark or streaming transport |
 
 Call `accept_response` against the actual retained request even after successful
 decoding. An optional `expected_wire_fingerprint` pins exact received bytes;
@@ -11939,7 +11948,8 @@ source .venv/bin/activate
 python -m pip install "https://github.com/jacksonpradolima/coleman/releases/download/v4.19.0/coleman-4.19.0-py3-none-any.whl#sha256=070e21c19fb7e3f2e392bd68706c354ed5ab7f76b86db80f5f1bdc5721b767bd"
 ```
 
-For the unreleased v5 source, install the reviewed wheel with `ci` using the
+For the unreleased v5 source, install the reviewed wheel with `[ci]` (or
+`[ci,cli]` if you also invoke `coleman` console commands) using the
 [component guide](core-installation.md). The pinned v4 command above retains its
 original dependencies. Native durable workflows have their own Linux/macOS
 process and filesystem requirements.
@@ -12864,23 +12874,24 @@ Continue with [comparable baselines](comparable-baselines.md),
 
 ### FILE: docs/index.md
 
-# Make adaptive CI decisions you can explain
+# Make adaptive decisions you can explain
 
-**COLEMAN helps you learn which tests to run first under a limited CI budget.**
-Run adaptive policies against test histories, inspect what each decision knew,
-and evaluate the evidence before changing how your CI runs. The same platform
-supports ordinary test suites and highly configurable systems.
+**COLEMAN is a Python platform for modeling, executing, recovering and evaluating
+adaptive decisions — with CI test-case prioritization (TCPCI) as its first-class
+application and research lineage.**
 
-Choose among **37 policies**, including Random, UCB, FRRMAB, SlMAB, LinUCB,
-Thompson sampling and policy portfolios. Work from original-source data or known
-stress cases, retain reproducible outputs, and compare candidates under an explicit
-[policy and evidence protocol](policies.md).
+Use a single base-wheel component (full-information expert mixtures, chosen-feedback
+bandits, stateless finite/continuous solvers or online ridge prediction) without
+constructing a CI runner, or run full TCPCI experiments across **37 native
+policies**, RNFail/TimeRank rewards, WTS/VTS configurable systems, sweeps,
+resumable checkpoints and protected comparisons.
 
-Start with a complete local experiment, then follow the branch that matches your
-question. Each branch connects a practical workflow to its concepts, contracts
-and research background.
+Start with the short [COLEMAN in a nutshell](nutshell.md) overview, pick your
+depth in [Install the components you need](core-installation.md), trace all
+[eight input–cycle–output journeys](journeys.md), or run a complete local CI
+experiment immediately.
 
-[**Run your first experiment →**](getting-started.md)
+[**COLEMAN in a nutshell →**](nutshell.md) · [**Run your first CI experiment →**](getting-started.md)
 
 ## Engineering you can inspect
 
@@ -12898,26 +12909,29 @@ the platform.
 
 ```mermaid
 flowchart TD
-    C[COLEMAN]
-    C --> S[First experiment]
+    C[COLEMAN] --> N[COLEMAN in a nutshell]
+    N --> K[Install components]
+    N --> J[Eight journeys]
+    N --> S[First CI experiment]
+    J --> X[Model & decide]
+    S --> X
     C --> D[Test histories]
-    C --> E[Evaluation]
-    C --> I[Integration]
-    C --> P[Synthetic funded portfolio]
-    S --> X[Experiments]
     D --> X
-    X --> E
-    E --> I
-    P --> E
-    I --> W[Durable experiments and MCP]
+    X --> E[Evaluation & benchmarks]
+    E --> I[Integration & recovery]
+    I --> W[Durable experiments & MCP]
+    C --> G[Use-case gallery]
     C --> R[Research]
-    click S "getting-started/" "Run your first experiment"
+    click N "nutshell/" "COLEMAN in a nutshell"
+    click K "core-installation/" "Install the components you need"
+    click J "journeys/" "Eight input-cycle-output journeys"
+    click S "getting-started/" "Run your first CI experiment"
     click D "datasets/" "Choose a source and workflow"
     click X "experiments/" "Configure experiments"
     click E "evaluation-guide/" "Evaluate evidence"
     click I "integration-guide/" "Explore integration"
-    click P "synthetic-portfolio/" "Compose learning with funded allocation"
     click W "durable-experiments/" "Plan, tune and recover an experiment"
+    click G "use-case-gallery/" "Use-case gallery and research map"
     click R "research/" "Read the research"
 ```
 
@@ -12925,14 +12939,15 @@ The links below provide the same routes as the graph, including keyboard access.
 
 | Your question | Start here | Continue with |
 | --- | --- | --- |
-| What does COLEMAN actually do? | [Core concepts](concepts.md) | [A complete first run](getting-started.md) |
+| What does COLEMAN do in 2 minutes? | [COLEMAN in a nutshell](nutshell.md) | [Eight input–cycle–output journeys](journeys.md) |
+| How do I use one learner or solver without a runner? | [Install the components you need](core-installation.md) | [Describe a decision](decision-contracts.md), [Objectives](objectives.md) |
+| How do I run a first CI experiment? | [First experiment](getting-started.md) | [Core concepts](concepts.md), [Policies and rewards](policies.md) |
 | How do I prepare a suite or history? | [Datasets and evidence types](datasets.md) | [Native input format](input-data.md) |
-| How do I choose policies and budgets? | [Experiment guide](experiments.md) | [Policies and rewards](policies.md), [configuration](configuration.md) |
-| How do I study configurations? | [WTS and VTS explained](highly-configurable.md) | [LibSSH source workflow](hcs-parquet-etl.md) |
-| Can I trust a comparison? | [Evaluation guide](evaluation-guide.md) | [Baselines](comparable-baselines.md), [protected evaluation](protected-evaluation.md) |
-| How would this enter a CI pipeline? | [Integration guide](integration-guide.md) | [Operational accounting](operational-pilot.md), [shadow evaluation](prospective-shadow.md) |
-| How do learning and funded allocation connect? | [Synthetic portfolio input → cycle → output](synthetic-portfolio.md) | [Expert mixtures](expert-mixtures.md), [forecasting and continuous allocation](continuous-decisions.md) |
-| Where is a particular symbol or term? | [API reference](api-reference.md) | [Glossary](glossary.md), [architecture](setup.md) |
+| How do I study configurable systems? | [WTS and VTS explained](highly-configurable.md) | [LibSSH source workflow](hcs-parquet-etl.md) |
+| How do learning and funded allocation connect? | [Synthetic portfolio input → cycle → output](synthetic-portfolio.md) | [Expert mixtures](expert-mixtures.md), [Forecasting and continuous allocation](continuous-decisions.md) |
+| Can I trust a comparison or cross-domain benchmark? | [Evaluation guide](evaluation-guide.md) | [Cross-domain trajectory benchmarks](cross-domain-benchmarks.md), [Protected evaluation](protected-evaluation.md) |
+| What is shipped vs planned v5.x research? | [Use-case gallery](use-case-gallery.md) | [Research and citations](research.md), [Architecture](v5-architecture.md) |
+| How do I migrate v4 experiments or CLI scripts? | [Moving existing experiments to v5](v5-compatibility.md) | [Integration guide](integration-guide.md), [API reference](api-reference.md) |
 
 ## What you can build with COLEMAN
 
@@ -13427,6 +13442,242 @@ retain the historical declaration evidence for audit.
 
 Read [controlled-observation semantics](controlled-faults.md), then retain source/context dependence
 in [source admission](corpus-admission.md) and [evaluation](evaluation-guide.md).
+
+
+
+### FILE: docs/journeys.md
+
+# Eight input–cycle–output journeys
+
+Each journey below traces a real installed COLEMAN component from **eligible
+inputs at decision time** through **proposed and executed actions**, **eligible
+feedback**, **state update** and **next decision** (or stateless result).
+Displayed numbers are checked against the installed candidate and independent
+arithmetic; toy examples demonstrate mechanics rather than empirical efficacy.
+
+Optional durable-run identifiers, `RunSpec`, workspaces and transport envelopes
+appear only in the workflow paths that require them.
+
+## 1. Full-information learning (`Hedge`, `AnytimeHedge`, `FixedShare`)
+
+**Install:** base wheel only (no `click`, `numpy`, `polars` or `duckdb`).
+**Detailed guide:** [Combine CI experts](expert-mixtures.md) ·
+[Standalone script](https://github.com/jacksonpradolima/coleman/blob/release/v5/examples/learning/references.py).
+
+### Input table and field dictionary
+
+| Panel | `expert-a` loss | `expert-b` loss | `expert-c` loss | Decision-time availability |
+| ---: | ---: | ---: | ---: | --- |
+| 1 | `0.0` | `1.0` | `1.0` | Observed after round 1 decision; unavailable before round 1 |
+| 2 | `1.0` | `0.0` | `0.0` | Observed after round 2 decision; unavailable before round 2 |
+
+| Field | Role | Type / shape | Units & bounds | Required / missingness | Clock / identity |
+| --- | --- | --- | --- | --- | --- |
+| `prior` | Initial mixture | `tuple[float, ...]` length 3 | Dimensionless `1`, `> 0`, sum `1` | Required; no nulls | Initial state before round 1 |
+| `eta` / `anytime_multiplier` | Rate parameter | `float` | `> 0` (`ln(2)` for constant/FixedShare; `2.0` for anytime) | Profile-specific | Fixed in `ReferenceConfig` |
+| `alpha` | Share parameter | `float` | `[0, 1)` (`0.1` for FixedShare) | FixedShare only | Fixed in `ReferenceConfig` |
+| `FullPanel.rows` | Complete loss vector | 3 observed `OutcomeValue` rows | Dimensionless `1`, `[0, 1]`, role `loss` | All 3 required; `unknown`/`unavailable` rejected; `0.0` valid | Mature feedback after decision |
+
+### Worked cycle (prior `(1/2, 1/4, 1/4)`)
+
+Each method has its own update law; `AnytimeHedge` and `FixedShare` do not
+inherit constant-rate `Hedge` cancellation:
+
+| Method & profile | Parameters | Weights after panel 1 `(0, 1, 1)` | Weights after panel 2 `(1, 0, 0)` | Notes |
+| --- | --- | --- | --- | --- |
+| `Hedge` (`hedge-constant`) | `eta = ln(2)` | `(2/3, 1/6, 1/6)` (`0.666667, 0.166667, 0.166667`) | `(1/2, 1/4, 1/4)` (`0.500000, 0.250000, 0.250000`) | Constant rate cancels symmetric losses `(1, 1, 1)` back to prior |
+| `AnytimeHedge` (`hedge-anytime-cumulative`) | `anytime_multiplier = 2.0` | `(0.814920, 0.092540, 0.092540)` (`eta_next = 2*sqrt(ln(3)/2)`) | `(0.500000, 0.250000, 0.250000)` (`eta_next = 2*sqrt(ln(3)/3)`) | Recomputes from cumulative losses using `multiplier * sqrt(ln(K) / (updates + 1))` |
+| `FixedShare` (`fixed-share-excluding-origin`) | `eta = ln(2)`, `alpha = 0.1` | `(37/60, 23/120, 23/120)` (`0.616667, 0.191667, 0.191667`) | `(178/415, 237/830, 237/830)` (`0.428916, 0.285542, 0.285542`) | Excluding-origin share prevents cancellation to prior |
+
+**Limits:** Requires complete observed loss panels for all configured experts.
+Weights are mixture coefficients, not calibrated probabilities.
+
+---
+
+## 2. Chosen-feedback MAB (`UCB1`, `Exp3`)
+
+**Install:** base wheel only.
+**Detailed guide:** [Learn from one CI recipe](discrete-feedback.md).
+
+### Input table and field dictionary
+
+| Round | Available arms | Proposed / executed arm | Sampling record | Observed reward (chosen arm only) | Unchosen arm outcomes |
+| ---: | --- | --- | --- | ---: | --- |
+| 1 | `arm-a`, `arm-b` | Chosen by learner (`UCB1` deterministic cold-start / `Exp3` sampled mass) | Exact mass (`Exp3`) or `not_required` (`UCB1`) | `0.0` (valid zero) or `1.0` | `not_applicable` / unobserved (never fabricated) |
+| 2 | `arm-a`, `arm-b` | Updated arm selection using round-1 state | Logged per decision | Eligible reward for round-2 arm | `not_applicable` / unobserved |
+
+| Field | Role | Type / shape | Units & bounds | Required / missingness | Clock / identity |
+| --- | --- | --- | --- | --- | --- |
+| `actions` | Discrete arm set | Non-empty `tuple[Reference, ...]` | Logical IDs | Required | Fixed at construction |
+| `reward` | Chosen feedback | `OutcomeValue` (`[0, 1]`) | Dimensionless `1`, role `reward` | Chosen arm only; unchosen absent | Observed after execution |
+| `SamplingRecord` | Selection provenance | `mechanism`, `probability` | `(0, 1]` for `Exp3` | Required for `Exp3`; `not_required` for `UCB1` | Recorded at decision time |
+| Owned RNG state | Stochastic recovery | Typed non-executable buffer | Explicit generator state | Required for `Exp3` continuation | Exported/restored via state codec |
+
+**Limits:** Unchosen arms never receive imputed losses. `UCB1` assumes bounded
+stationary rewards; `Exp3` relies on its actual logged selection mass.
+
+---
+
+## 3. Solver-only (stateless finite coverage)
+
+**Install:** base wheel only.
+**Detailed guide:** [Finite coverage selection](finite-coverage.md) ·
+[Standalone script](https://github.com/jacksonpradolima/coleman/blob/release/v5/examples/composition/solver_only.py).
+
+### Input table and field dictionary
+
+| Candidate | Modeled serial cost (`s`) | Covered outcomes | Outcome weights (`1`) | Budget (`s`) |
+| --- | ---: | --- | --- | ---: |
+| `A` | `2` | `x`, `y` | `x = 0.5`, `y = 0.3`, `z = 0.2` | `3` |
+| `B` | `2` | `y`, `z` | (shared outcome table) | `3` |
+| `C` | `1` | `z` | (shared outcome table) | `3` |
+
+| Field | Role | Type / shape | Units & bounds | Required / missingness | Clock / identity |
+| --- | --- | --- | --- | --- | --- |
+| `candidates` | Indivisible choices | `tuple[CoverageCandidate, ...]` | Cost `Quantity` in `s`, `>= 0` | Required; finite Decimal | Snapshot at solve time |
+| `outcomes` | Coverage targets | `tuple[CoverageOutcome, ...]` | Weight `Quantity` in `1`, `>= 0` | Required; finite Decimal | Snapshot at solve time |
+| `constraints.budget` | Hard resource cap | `Quantity` (`3 s`) | Must match candidate cost unit (`s`) | Required | Checked before search |
+
+### Worked solve (stateless — no learning update)
+
+- **Feasible subsets within `3 s`:** `()` (`0 s`, `0.0`), `("C",)` (`1 s`, `0.2`),
+  `("A",)` (`2 s`, `0.8`), `("B",)` (`2 s`, `0.5`), `("A", "C")` (`3 s`, `1.0`),
+  `("B", "C")` (`3 s`, `0.5`).
+- **Returned result (`branch_bound_v1`):** `status = "optimal"`, `selected_ids = ("A", "C")`,
+  `cost = 3 s`, `objective = 1.0`.
+- **State update:** **None.** A stateless solver returns feasibility, solution
+  and certificate without inventing a learning loop.
+
+---
+
+## 4. Typed CI problem mapping (`coleman.problems.tcpci`)
+
+**Install:** base wheel only.
+**Detailed guide:** [Model a test-ranking decision](tcpci-problems.md) ·
+[Standalone script](https://github.com/jacksonpradolima/coleman/blob/release/v5/examples/tcpci/ci.py).
+
+### Input table and field dictionary
+
+| Test case | Decision-time quoted duration (`s`) | Future verdict (held out at decision time) |
+| --- | ---: | --- |
+| `t1` | `2.0` | Observed only after execution |
+| `t2` | `3.0` | Observed only after execution |
+| `t3` | `4.0` | Observed only after execution |
+
+| Field | Role | Type / shape | Units & bounds | Required / missingness | Clock / identity |
+| --- | --- | --- | --- | --- | --- |
+| `TestCase.duration_quote` | Decision-time cost quote | `Quantity` (`s`, `>= 0`) | Modeled serial seconds | Required; distinct from actual runtime | Available before ranking |
+| `RankingAction` | Proposed complete order | Ordered tuple of test IDs | Permutation of available tests | Required | Proposed decision |
+| `BudgetPrefix` / `SlateAction` | Executed affordable prefix | Ordered prefix within budget | Cumulative quoted `s <= budget` | Derived by `map_ranking` | Executed action; deferred tests stay unobserved |
+
+**Worked cycle:** Given a `5.0 s` budget and proposed ranking `("t1", "t2", "t3")`,
+`map_ranking` executes the affordable prefix `("t1", "t2")` (`5.0 s` modeled work)
+and marks `"t3"` as deferred/unexecuted. Only executed tests produce observed
+verdicts; deferred tests remain explicitly unobserved (`not_applicable`), never
+coerced to passing (`0`).
+
+---
+
+## 5. Native TCPCI workflow (37 policies, WTS/VTS, sweeps)
+
+**Install:** wheel + `[ci]` (add `[cli]` for `coleman` console commands).
+**Detailed guide:** [First experiment](getting-started.md) · [Policies and rewards](policies.md).
+
+| Build | `Name` | `Duration` (`s`) | `Verdict` (future label) | Native output fields |
+| ---: | --- | ---: | ---: | --- |
+| 1 | `unit`, `integration`, `system` | `1.0`, `2.0`, `4.0` | `0`, `1`, `0` | `fitness` = NAPFD (`[0, 1]`), `cost` = APFDc (`[0, 1]`), `prioritization_order` |
+| 2 | `unit`, `integration`, `system` | `1.0`, `2.0`, `4.0` | `0`, `0`, `0` | Per-build Parquet row + updated agent state |
+| 3 | `unit`, `integration`, `system` | `1.0`, `2.0`, `4.0` | `0`, `1`, `0` | Resumable checkpoint + provenance manifest |
+
+**Important unit distinction:** In native TCPCI `NAPFDMetric`, `fitness` is
+NAPFD and `cost` is APFDc — both are dimensionless, higher-is-better scores in
+`[0, 1]`, not seconds or money. Sweeps, WTS/VTS configurable systems, Parquet/DuckDB/ClickHouse
+storage and OpenTelemetry/Prometheus/Grafana live dashboards build directly on
+this workflow.
+
+---
+
+## 6. Qualified synthetic funded portfolio
+
+**Install:** base wheel (add `[cli]` to run `examples/synthetic_portfolio/run.py`).
+**Detailed guide:** [Build a synthetic funded portfolio](synthetic-portfolio.md).
+
+### Input table and field dictionary
+
+| Field | Role | Type / shape | Units & bounds | Required / missingness | Clock / identity |
+| --- | --- | --- | --- | --- | --- |
+| `prices` | Decision-time valuation prices | Positive `Decimal` per asset | Currency / share (`> 0`) | Required; never future close | Decision clock `t` |
+| `holdings` & `cash` | Pre-trade portfolio state | `Decimal` units & currency | Shares (`>= 0` long-only) & currency | Required; owned state | Carried from `t - 1` |
+| `forecasts` / `recipes` | Caller-supplied signals or candidate recipes | Bounded floats / target vectors | Declared return/score units | Optional per route | Strictly `<= t` (causal) |
+| `constraints` & `fee_rate` | Box/gross/turnover caps & fee schedule | Dimensionless fractions & currency | Non-negative finite bounds | Required | Declared in problem config |
+| Realized return / price at `t + 1` | Future outcome | `Decimal` or `unavailable` | Currency / return | Held out at `t`; delayed/unavailable stays pending | Availability clock `t + 1` |
+
+### Worked cycle and separation of quantities
+
+1. **Eligible inputs at `t`:** current holdings, cash, decision-time prices and
+   causal signals (`<= t`). Future prices at `t + 1` are strictly excluded.
+2. **Proposed decision:** expert-mixture weights (over recipes/learners) are kept
+   distinct from **target asset weights** (over securities).
+3. **Constraint & execution step:** projection/solving enforces bounds and
+   converts target holdings into **executed trades** and **executed holdings**
+   with explicit **gross return**, **paid transaction charges** and **net equity**
+   (separate from any solver L1 coefficient-movement penalty).
+4. **Delayed or unavailable feedback:** when a period's realized outcome is not
+   yet available (`pending` / `unavailable`), the learner does not update from
+   fabricated zeros; once eligible feedback arrives, state updates and informs
+   the `t + 1` proposal.
+
+**What this capability cannot infer or solve:** It does not forecast live market
+returns, connect to brokers, model intrabar order-book impact or guarantee
+out-of-sample financial profit.
+
+---
+
+## 7. Resource and subset acquisition (`coleman.acquisition`)
+
+**Install:** base wheel only.
+**Detailed guide:** [Choose subsets and observations](subset-acquisition.md).
+
+| Field | Role | Type / shape | Units & bounds | Required / missingness | Clock / identity |
+| --- | --- | --- | --- | --- | --- |
+| `candidates` | Finite acquisition arms/subsets | Typed candidate descriptors | Cost in declared resource unit | Required | Decision time |
+| `budget` | Acquisition budget | `Quantity` (`> 0`) | Matching resource unit (e.g. `s` or trials) | Required | Enforced per round / horizon |
+| `PurchasedResourceLedger` | Executed spend record | Immutable append-only entries | Exact spent vs remaining units | Updated per executed purchase | Replayable & resumable |
+
+**Worked cycle:** The engine selects a feasible subset or successive-halving
+allocation within the remaining budget, records purchased resources in the
+ledger, accepts only eligible observed outcomes for purchased items (retaining
+unpurchased items as unobserved) and updates surviving candidates for the next
+acquisition round.
+
+---
+
+## 8. Online prediction and composed pipeline
+
+**Install:** base wheel only.
+**Detailed guide:** [Learn forecasts and allocate](continuous-decisions.md) ·
+[Compare adaptive decisions](prequential-comparisons.md).
+
+```mermaid
+flowchart LR
+    X[Eligible features x_t] --> R[AppendOnlyRidge forecast y_hat_t]
+    R --> M[Optional expert / recipe mixture w_t]
+    M --> O[Constrained continuous solver a_t]
+    O --> E[Executed action & own-path accounting]
+    E --> L[Eligible label y_t at availability clock]
+    L --> R
+```
+
+| Stage | Input | Output | Can be omitted or user-owned? |
+| --- | --- | --- | --- |
+| **Forecasting (`AppendOnlyRidge`)** | Causal feature vector `x_t` | Point forecast `y_hat_t` + prediction error on eligible label `y_t` | Yes — pass caller-supplied forecasts directly |
+| **Expert / recipe mixture (`Hedge` / `FixedShare`)** | Complete bounded loss panel over recipes | Expert weights `w_t` | Yes — skip when using a single solver or fixed recipe |
+| **Constrained allocation (`coleman.optimization`)** | Objective, bounds, net/cash/gross limits | Feasible proposed allocation `a_t` + solver status | Yes — use any user-owned feasible mapper |
+| **Executed accounting & matched ablations** | Executed action + eligible realized outcome | Gross/net performance vs matched static/equal-weight baselines | Optional — required only for comparative evaluation |
+
+**Limits:** Prediction error (e.g. squared error), solver objective value,
+coefficient movement penalty and executed net accounting are four separate
+quantities and are never collapsed into a single score.
 
 
 
@@ -14961,6 +15212,103 @@ full-information mixture and pairwise methods require separate implementation
 identities and independent qualification. Use [generic decision contracts](decision-contracts.md)
 and [objective mappings](objectives.md) when composing such a problem, and the
 [compatibility guide](v5-compatibility.md) when continuing existing experiments.
+
+
+
+### FILE: docs/nutshell.md
+
+# COLEMAN in a nutshell
+
+COLEMAN is a Python platform for **modeling, executing, recovering and evaluating
+adaptive decisions**, with **CI test-case prioritization (TCPCI)** as its
+first-class application and research lineage.
+
+Every workflow answers four explicit questions:
+
+1. **What the caller supplies:** typed eligible inputs, available actions, units,
+   bounds and (when applicable) decision/event/availability clocks.
+2. **Which decision a capability makes:** a ranking, discrete choice, finite
+   subset, expert-mixture weight vector or constrained continuous allocation.
+3. **What it returns:** a typed proposal, an executed action (when constraints or
+   budgets alter the proposal), explicit feasibility/status and optional evidence.
+4. **How feedback changes the next decision:** eligible observed outcomes update
+   learner-owned state (weights, counts, ridge statistics or RNG buffers) without
+   leaking future labels; stateless solvers return a checked solution without
+   inventing a learning update.
+
+```mermaid
+flowchart LR
+    I[Eligible inputs & clocks] --> D[Capability: learner, MAB, solver or problem]
+    D --> P[Proposed decision]
+    P --> E[Constraint / budget execution]
+    E --> F[Eligible feedback at maturity / receipt]
+    F --> U[State update or stateless result]
+    U --> N[Next decision & inspectable evidence]
+```
+
+## Choose your depth
+
+You do not need `RunSpec`, workspaces, durable jobs, CLI commands or MCP tools
+to call a single learner or solver. Install only the profile your code uses:
+
+| Depth | Minimal install | Direct route | Outer layers optional? |
+| --- | --- | --- | --- |
+| **Learning only** | Base wheel (`pydantic`, `packaging` only) | `coleman.learning.reference` (`Hedge`, `AnytimeHedge`, `FixedShare`) or `coleman.learning.controlled` | Yes — no runner, workspace, Click or DuckDB |
+| **MAB only** | Base wheel | `coleman.bandits` (`UCB1`, `Exp3`) with learner-owned RNG and chosen-only feedback | Yes — no runner or full-information panel |
+| **Solver only** | Base wheel | `coleman.selection.solve_coverage`, `coleman.allocation.select_allocation`, `coleman.optimization` | Yes — stateless; no learner state or loop |
+| **Custom problem adapter** | Base wheel | `coleman.core`, `coleman.objectives`, `coleman.problems.tcpci`, `coleman.acquisition` | Yes — compose with your own data or host loop |
+| **CLI commands** | Wheel + `[cli]` (`click==8.1.8`) | `coleman`, `coleman-task`, `coleman-mcp`, `coleman-task-mcp`, `python -m coleman.benchmarks` | Yes — Click is lazily imported only by CLIs |
+| **Complete CI experiments** | Wheel + `[ci]` (or `[ci,cli]`) | `coleman.api.run`, 37 native policies, WTS/VTS, Parquet/DuckDB, sweeps, checkpoints | Add `[analytics]`, `[mcp]`, `[telemetry]`, `[clickhouse]` only when needed |
+
+See [Install the components you need](core-installation.md) for the exact extras
+matrix, verified wheel commands and the optional isolated-runtime interchange route.
+
+## Start from a worked trace
+
+Every supported capability has a complete worked **input → decision → execution →
+eligible feedback → next decision** trace with field dictionaries, units and
+independently verified arithmetic:
+
+- **[Eight input–cycle–output journeys](journeys.md)** — full-information
+  learning (`Hedge`, `AnytimeHedge`, `FixedShare`), chosen-feedback MAB (`UCB1`,
+  `Exp3`), stateless solver-only, typed CI mapping, native TCPCI, synthetic
+  portfolio, resource acquisition and composed online prediction.
+- **[First CI experiment](getting-started.md)** — end-to-end native TCPCI run
+  with Random and UCB, Parquet output and checkpoint continuation.
+- **[Synthetic funded portfolio](synthetic-portfolio.md)** — complete prices,
+  causal clocks, holdings/cash/drift and gross/net accounting.
+- **[Use-case gallery](use-case-gallery.md)** — shipped workflows, qualified
+  v5.0 cross-domain benchmarks and clearly labeled planned v5.x research tracks.
+
+## Domain-fit checklist
+
+Check your problem against these seven criteria before installing optional
+runtime layers or choosing an adaptive method:
+
+| Criterion | Question to answer | If unmet or unknown |
+| --- | --- | --- |
+| **Action kind** | Is the action a ranking, single choice, finite subset, simplex mixture or constrained continuous vector? | Use an explicit typed space; do not relabel a ranking as a single-arm bandit. |
+| **Feedback visibility** | Do you observe every expert's loss (`full_panel`) or only the executed action (`chosen`)? | Never fabricate unchosen losses from chosen-only feedback. |
+| **Feedback timing** | Are outcomes immediate, delayed by a known maturity/receipt clock, or sometimes unavailable? | Keep pending/unknown/unavailable outcomes explicit; do not coerce missingness to zero. |
+| **Objective & units** | Are raw outcomes, physical resource costs, bounded losses and user preferences distinct? | Declare explicit `UnitSemantics` and transforms; keep fees separate from movement penalties. |
+| **Constraints & execution** | Can budgets, boxes or trading limits alter the proposed action? | Record proposed versus executed actions separately. |
+| **State & effects** | Does the decision mutate external state or require durable retry/recovery? | Use direct owned state for pure math; add `TaskService`/`WorkflowService` only for durable local execution. |
+| **Missing capability / signal** | Could adaptation fail to beat a simple baseline or lack sufficient evidence? | Prefer explicit `unsupported`, `infeasible`, `insufficient_evidence` or `retain_baseline` outcomes. |
+
+## Current support boundaries
+
+| Capability | Status in integration source (`4.20.0`, unreleased v5) | Key assumptions and limits |
+| --- | --- | --- |
+| Native TCPCI runner (37 policies, RNFail/TimeRank, WTS/VTS, sweeps) | **Implemented** (`[ci]`) | Modeled serial simulation; historical effectiveness requires protected corpus evidence. |
+| Full-information expert mixtures (`Hedge`, `AnytimeHedge`, `FixedShare`, controlled) | **Implemented** (base wheel) | Requires complete observed bounded loss vectors; coefficients are not calibrated probabilities. |
+| Chosen-feedback MAB (`UCB1`, `Exp3`) | **Implemented** (base wheel) | Chosen-only feedback with owned RNG state; no unobserved counterfactuals. |
+| Finite & continuous solvers (`selection`, `allocation`, `optimization`) | **Implemented** (base wheel) | Stateless bounded solves; optimality holds only within declared solver/numerical limits. |
+| Online ridge prediction (`AppendOnlyRidge`) & synthetic portfolio adapter | **Implemented** (base wheel) | Public synthetic research reference; no live broker execution or return guarantee. |
+| Resource / subset acquisition (`acquisition`) | **Implemented** (base wheel) | Finite budgeted subset/halving acquisition; purchased-resource accounting is explicit. |
+| Cross-domain trajectory benchmarks & fair i.i.d. negative control | **Implemented** (base wheel) | Six real-component families; negative/inconclusive results are valid outcomes. |
+| Optional lazy Click CLI (`[cli]`) & MCP stdio (`[mcp]`) | **Implemented** (optional extras) | Base wheel stays Click-free and MCP-free; CLI commands require `[cli]`. |
+| Continuing v5.x literature families (`E01`–`E18`) and historical finance (`H01`–`H03`) | **Planned / Unimplemented** | Evidence-gated v5.x research program; not shipped in 5.0. |
+| Live broker orders, calibrated probability claims from toy scores, Python < 3.14 SDK | **Unsupported** | Explicitly out of scope; isolated-runtime JSON interchange is separate from SDK support. |
 
 
 
@@ -18018,17 +18366,36 @@ before relying on it for a particular revision.
 The **coverage gate 95%** badge describes the configured minimum, not a measured
 percentage. Open the test run's log for its actual combined line/branch coverage,
 passed tests and skips. The [coverage configuration](https://github.com/jacksonpradolima/coleman/blob/main/pyproject.toml)
-defines the threshold, included source and exclusions. Coverage.py evaluates
-the gate using its reporting precision; the current configuration uses the
-default whole-percent rounding. Inspect the measured result and configuration
-when a comparison requires finer precision.
+sets `fail_under = 95` and `precision = 8`, and the test workflow explicitly
+compares the raw unrounded combined percentage (`totals['percent_covered'] >= 95`)
+after running four xdist workers (`-n 4 --dist=loadfile`) and appending the two
+serial installed corpus modules (`tests/corpus/test_installed_public_ci.py` and
+`tests/corpus/test_installed_westermo.py`).
 
 Sonar badges report detected source vulnerabilities and a security rating in the
 [COLEMAN dashboard](https://sonarcloud.io/summary/overall?id=jacksonpradolima_coleman4hcs).
-The service retains `coleman4hcs` in its project identifier. This is the dashboard
-linked by current source-analysis checks; its analysis revision and date identify
-the code measured. Dependency advisories have their own audit and are not counted
-by the source-vulnerability badge.
+The service retains `coleman4hcs` in its project identifier. SonarCloud runs in
+**[Automatic Analysis](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/automatic-analysis.md)**
+mode (`sonar.autoscan.enabled=true`): it does not import CI coverage reports and
+ignores `sonar-project.properties`, using its supported `.sonarcloud.properties`
+and UI configuration instead. Do not interpret a Sonar `0.0%` coverage display as
+zero SDK testing, require unsupported non-`main` branch analysis, or add a second
+CI scanner without an explicit release-qualification mode decision.
+
+**Standing exact-head Sonar zero-findings requirement:** a green quality-gate
+rating alone is insufficient. Before merging a pull request, verify the completed
+matching-head SonarCloud analysis has **zero unresolved current/new findings**
+(preserving historical `FIXED` evidence and prior authorized decisions separately).
+For final `main` release qualification, bind zero new/unresolved changed-scope
+findings to the exact qualified revision and reviewed base/new-code relation,
+without conflating unrelated historical `main` findings. Missing or pending
+analysis evidence cannot pass. Automated remote enforcement belongs to the
+upcoming v5 release-qualification work rather than being claimed automated here.
+
+Measured SDK line/branch coverage, complete 100% changed-file review coverage,
+actual exact-head Sonar issue counts and dated dependency advisory audits are four
+separate quantities; inspect each independently. Dependency advisories have their
+own audit and are not counted by the source-vulnerability badge.
 
 The former Codecov dashboard also retains the old identifier, but its public
 `main` report is historical. It is not used as a current-coverage badge. Current
@@ -20347,9 +20714,23 @@ and [point-in-time observations](point-in-time-observations.md).
 Problem._ Machine Learning 47, 235–256, 2002.**
 [Publisher and DOI](https://doi.org/10.1023/A:1013689704352).
 
-Read this for classical confidence-based exploration under its stated reward
-assumptions. The [policy guide](policies.md) distinguishes that theoretical setting
-from a particular CI history, reward transformation or implementation.
+Read this for classical confidence-based exploration (`UCB1`) under its stated
+bounded stochastic reward assumptions. The [policy guide](policies.md) and
+[discrete chosen-feedback guide](discrete-feedback.md) distinguish that
+theoretical setting from a particular CI history, reward transformation or
+implementation.
+
+**Auer, Cesa-Bianchi, Freund and Schapire. _The Nonstochastic Multiarmed Bandit
+Problem._ SIAM Journal on Computing 32(1), 48–77, 2002.**
+[Publisher and DOI](https://doi.org/10.1137/S0097539701398375).
+
+Read this for the nonstochastic chosen-feedback setting (`Exp3`) and importance-weighted
+loss estimation using actual logged selection probabilities. See
+[discrete chosen-feedback learning](discrete-feedback.md) and the
+[cross-domain trajectory benchmarks](cross-domain-benchmarks.md) for the
+implemented sampled `Exp3` reference and regime-reversal checks, and the
+[use-case gallery](use-case-gallery.md) for how primary literature maps to
+shipped vs planned v5.x research tracks.
 
 ## Full-information expert mixtures
 
@@ -23779,6 +24160,63 @@ live order, remote agent execution or extra effect engine is introduced here.
 
 
 
+### FILE: docs/use-case-gallery.md
+
+# Use-case gallery and research map
+
+COLEMAN connects shipped CI test prioritization, qualified v5.0 cross-domain
+reference workflows and a clearly bounded v5.x research expansion map. Each row
+below separates **implemented and qualified capabilities** from **planned
+research candidates** and links primary literature without borrowing upstream
+accuracy or speedup claims as COLEMAN results.
+
+## Shipped CI / TCPCI workflows
+
+| Use case | Primary literature & venue | Runnable COLEMAN route | Status |
+| --- | --- | --- | --- |
+| Adaptive CI test-case prioritization (37 bandit policies, RNFail / TimeRank) | Prado Lima & Vergilio, *IEEE Transactions on Software Engineering* 48(2), 2022 ([DOI](https://doi.org/10.1109/TSE.2020.2992428)) | [First experiment](getting-started.md), [Policies and rewards](policies.md), `coleman.api.run` | **Shipped** (`[ci]`) |
+| Highly configurable software prioritization (WTS / VTS) | Prado Lima et al., *SPLC* 2020 ([DOI](https://doi.org/10.1145/3382025.3414967)); *Empirical Software Engineering* 27, 2022 ([DOI](https://doi.org/10.1007/s10664-021-10093-3)) | [WTS / VTS guide](highly-configurable.md), [LibSSH ETL](hcs-parquet-etl.md) | **Shipped** (`[ci]`) |
+| Historical CI corpora (LRTS Karaf/ActiveMQ/Log4j, RTPTorrent HikariCP, Westermo) | Mattis et al., *MSR* 2020; Cheng et al., *ISSTA* 2024; Strandberg, 2022 | [Datasets](datasets.md), [Source admission](corpus-admission.md) | **Shipped** (`[ci]`) |
+| Controlled real-fault capture (Java JUnit, Python pytest, C Juliet) | Constructed paired fault-detection capture | [Controlled observations](controlled-faults.md) | **Shipped** (optional local runtimes) |
+| Durable experiment planning, recovery and optional MCP | Point-in-time & protected evaluation contracts | [Durable experiments](durable-experiments.md), [Application API](application-api.md) | **Shipped** (`[ci]`, `[mcp]`) |
+
+## Qualified v5.0 cross-domain references
+
+These six real-component families execute in the base wheel through
+`coleman.benchmarks.trajectory` (see [Cross-domain trajectory benchmarks](cross-domain-benchmarks.md)
+and [Eight journeys](journeys.md)). All six are public synthetic or constructed
+references; negative and inconclusive results remain valid outcomes.
+
+| Family | Problem structure | Primary literature & venue | Runnable route | Status |
+| --- | --- | --- | --- | --- |
+| **Typed TCPCI ranking & prefix** | Ranking → budgeted serial-work prefix, partial feedback | Prado Lima & Vergilio, *IEEE TSE* 2022 | [TCPCI problem mapping](tcpci-problems.md), `coleman.problems.tcpci` | **Qualified in v5.0 source** (base wheel) |
+| **Synthetic funded portfolio** | Causal clocks, expert/recipe mixture, constrained allocation, gross/net accounting | Freund & Schapire, *JCSS* 1997; Herbster & Warmuth, *ML* 1998 | [Synthetic portfolio](synthetic-portfolio.md), `examples/synthetic_portfolio/run.py` | **Qualified in v5.0 source** (base wheel) |
+| **Resource / subset acquisition** | Finite budgeted subset selection and successive halving | Chen, Wang & Yuan, *ICML* 2013 | [Subset acquisition](subset-acquisition.md), `coleman.acquisition` | **Qualified in v5.0 source** (base wheel) |
+| **Stationary UCB1** | Discrete chosen-only stochastic bandit | Auer, Cesa-Bianchi & Fischer, *Machine Learning* 47, 2002 | [Discrete feedback](discrete-feedback.md) | **Qualified in v5.0 source** (base wheel) |
+| **Reversal Exp3** | Nonstochastic chosen-only adversarial bandit with regime reversal | Auer, Cesa-Bianchi, Freund & Schapire, *SIAM J. Comput.* 32(1), 2002 | [Discrete feedback](discrete-feedback.md) | **Qualified in v5.0 source** (base wheel) |
+| **Fair i.i.d. negative control** | Uniform independent draws with zero predictable signal | Null-signal verification control (no adaptive win expected) | [Cross-domain benchmarks](cross-domain-benchmarks.md) | **Qualified in v5.0 source** (base wheel) |
+
+## Planned v5.x research candidates (not shipped in 5.0)
+
+The continuing v5.x research program evaluates **18 literature-motivated
+application families** (`E01`–`E18`) plus **3 historical-series/finance tracks**
+(`H01`–`H03`). None of these adapters is implemented in COLEMAN 5.0; each
+requires its own source admission, capability-gap check and independent
+qualification before shipping.
+
+| Batch / Track | Candidate families | Status |
+| --- | --- | --- |
+| **First-four pilot candidates** | `E01` Time-series forecasting ensembles, `E02` Algorithm / solver selection, `E03` Multi-fidelity hyperparameter tuning, `E04` LLM / model routing under cost-quality budgets | **Planned / Unimplemented** (v5.x pilot gate) |
+| **Operations & systems candidates** | `E05` Cloud / autoscaling resource allocation, `E06` Feature-flag & rollout gating, `E07` Caching / prefetching policy selection, `E08` Query-plan / index selection, `E09` Compiler / build-flag tuning, `E10` Alert / incident triage prioritization | **Planned / Unimplemented** (v5.x) |
+| **Scientific & allocation candidates** | `E11` Active experimental design, `E12` Clinical / adaptive trial design (research simulation only), `E13` Dynamic pricing / inventory simulation, `E14` Ad / content slate recommendation, `E15` Energy / grid dispatch scheduling, `E16` Network routing & congestion control, `E17` Robotics / simulation parameter search, `E18` Fuzzing / security-testing seed scheduling | **Planned / Unimplemented** (v5.x) |
+| **Historical series & finance tracks** | `H01` Public historical series ingestion, `H02` Historical own-book portfolio replay, `H03` Execution-aware intraday research adapter | **Planned / Unimplemented** (v5.x; research only, no live broker execution) |
+
+See [Cross-domain trajectory benchmarks](cross-domain-benchmarks.md)
+for the machine-readable ledger and explicit `required_for_v5_0 = False`
+accounting.
+
+
+
 ### FILE: docs/v5-architecture.md
 
 # Adaptive decision architecture
@@ -23790,36 +24228,31 @@ use a learner in a notebook, solve a finite allocation problem, or compose an
 experiment without constructing a CI environment.
 
 **Status:** this page specifies the v5 architecture. The v5 integration source
-now implements [generic decision contracts and direct-use protocols](decision-contracts.md)
-in a lightweight core, together with [explicit objective and loss mappings](objectives.md).
-It also provides [source-pinned native ranking semantics and explicit decision capture](native-policy-semantics.md)
-without changing the legacy policy mechanisms or automatically enriching runner output.
-The optional [causal replay layer](causal-replay.md) adds bounded delayed-feedback
-processing, explicit information/application frontiers and caller-owned typed
-continuation. The [owned-state and recovery foundation](state-recovery.md) adds
-pure concrete snapshots, opt-in bounded replay retention and a separate local
-acknowledgement adapter over complete component collections. It supplies no
-learner or external-effect executor. The separate [full-information learning layer](expert-mixtures.md)
-provides constant Hedge, current-rate cumulative anytime Hedge, excluding-origin
-Fixed Share and named controlled coefficient variants, including the joint L1
-movement output. These mathematical owners work without the optional direct,
-clock-plan, replay or persistence adapters.
-The [typed task execution route](typed-execution.md) adds explicit operator-approved
-installed executors over the same durable scheduler and work loop as native TCPCI.
-Its separately versioned task inputs/results and named work frontiers do not
-replace direct learner APIs or reinterpret native checkpoint counters.
-The [independent TCPCI problem mapping](tcpci-problems.md) now maps a complete
-ranking into an ordered affordable prefix using explicit estimated serial-work
-quotes. It reuses core feedback records and optional direct learners/solvers;
-mapping itself neither executes tests nor owns their learning or persistence.
-Other generic learning families, adapters and broader execution profiles below
-remain planned until individually qualified. The original implementation baseline
-is COLEMAN **4.20.0**, commit
-`1edbee874129aa85e26e592d9649826e85e1ac6b`. Examples explicitly identified as
-existing use that source. Proposed namespaces and call sequences below are design
-contracts to qualify in subsequent work, except for the explicitly linked
-implemented contract, objective, native-evidence, replay, state and expert-learning
-layers. No v5 release wheel has been published.
+now implements all required v5.0 capabilities in `release/v5` (package version
+remains **4.20.0** until the final v5 release gate publishes a qualified asset):
+[generic decision contracts and direct-use protocols](decision-contracts.md),
+[explicit objective and loss mappings](objectives.md),
+[source-pinned native ranking semantics](native-policy-semantics.md),
+[causal delayed-feedback replay](causal-replay.md),
+[owned state and local recovery](state-recovery.md),
+[registry lifecycle ownership](registry-lifecycle.md),
+[full-information expert mixtures](expert-mixtures.md),
+[discrete chosen-feedback bandits](discrete-feedback.md),
+[online ridge forecasting and continuous optimization](continuous-decisions.md),
+[subset actions and bounded acquisition](subset-acquisition.md),
+[independent TCPCI problem mapping](tcpci-problems.md),
+[synthetic funded portfolio reference](synthetic-portfolio.md),
+[frozen evaluation protocol](evaluation-protocol.md),
+[prequential comparisons and conservative fallback](prequential-comparisons.md),
+[typed durable task execution](typed-execution.md),
+[operational qualification](operational-qualification.md),
+[cross-domain trajectory benchmarks](cross-domain-benchmarks.md) and
+optional lazy Click CLI entrypoints (`[cli]`).
+Continuing v5.x literature expansion families (`E01`–`E18`) and historical
+finance tracks (`H01`–`H03`) remain planned and unimplemented; see the
+[use-case gallery](use-case-gallery.md). The original implementation baseline is
+COLEMAN **4.20.0**, commit `1edbee874129aa85e26e592d9649826e85e1ac6b`. No v5
+release wheel has been published.
 
 Read the [compatibility and migration policy](v5-compatibility.md) alongside this
 specification. Use the [current getting-started guide](getting-started.md) for the
@@ -24530,7 +24963,7 @@ execution attribution.
 | P07 | Native policy catalog and routes | **Retained.** Keep exact legacy mechanisms, names and routes. Moving to corrected generic semantics is a separate, intentionally breaking identity transition. Preserve 34 factory completions, 3 expected errors and 41 agent routes; FRRMAB single-trace reproducibility is unqualified. |
 | P08 | Rewards and evaluation exports | **Shimmed.** In the NAPFD native route, fitness is NAPFD and cost is APFDc: dimensionless and higher-is-better. APFDcMetric sets fitness=cost. Neither field is seconds, money or generic loss. |
 | P09 | Budgets, selection and input conventions | **Shimmed.** Ratio, fixed-time seconds and subset-size remain distinct. Preserve native null-duration coercion and HCS normalization; strict new mappings declare/refuse different input semantics. |
-| P10 | Native CLI and corpus commands | **Shimmed.** Keep six original coleman commands and eight corpus commands/exit behavior. Generic task scripts are separate; no migrate or legacy command exists. |
+| P10 | Native CLI and corpus commands | **Shimmed (optional lazy Click `[cli]`).** Keep six `coleman` subcommands, `coleman-task`, `coleman-mcp`, `coleman-task-mcp` and eight `coleman.corpus` commands. Base wheel stays Click-free; CLI invocation requires `[cli]`. See the Click CLI migration section below. |
 | P11 | Ephemeral application-v1 | **Retained.** Seven-command ephemeral registered native/finite-solver service. Restart is not resume; import rebinds a caller-owned evidence handle. Task application-v1 fixtures are a different namespace. |
 | P12 | Native workflow-v1 | **Retained.** Strict native workflow facade retains Random/UCB, RNFail, NAPFD/APFDc scope. Historical runtime1 reads do not admit execution; native reconnect filters only views, not shared resource accounting. |
 | P13 | Optional MCP tools | **Retained.** Original server has 7 tools; workflows adds 14 (total 21). The separate task server has 9. No tasks parameter is added to create_server and client prose supplies no authority. |
@@ -24674,6 +25107,46 @@ ClickHouse client mocks and telemetry NoOp/fake-stack tests preserve interfaces;
 they do not qualify live server commits, OTLP delivery or dashboards. NullSink
 and ClickHouse explicitly refuse domain-record operations. Never invent zero
 physical charges from missing instrumentation.
+
+## Click CLI migration guide
+
+All supported product console entrypoints (`coleman`, `coleman-task`,
+`coleman-mcp`, `coleman-task-mcp`), `python -m coleman.{benchmarks,corpus}`
+transports, `coleman.transports.*` ETL/capture CLIs and supported SDK example
+CLIs now use **Click (`click==8.1.8`)** via the optional `[cli]` extra.
+
+1. **Base wheel remains Click-free:** installing only the base wheel (`pydantic`
+   and `packaging`) never installs or imports `click`. Direct Python calls into
+   learners, bandits, solvers, contracts and problem adapters require no `[cli]`
+   extra. Invoking a CLI entrypoint without `[cli]` raises
+   `CapabilityUnavailableError` with explicit `[cli]` installation guidance and
+   creates no workspace or output files.
+2. **Deliberate `coleman sweep --grid` usage change:** Click accepts one
+   `key=values` expression per `--grid` option. Repeat `--grid` for multiple
+   keys instead of passing multiple space-separated tokens after one `--grid`:
+
+```bash
+# Legacy v4 argparse syntax (now exits with status 2 under Click):
+coleman sweep --config base.yaml --grid agent.seed=1,2 budget=0.5,1.0
+
+# v5 Click syntax (repeat --grid for each parameter):
+coleman sweep --config base.yaml --grid agent.seed=1,2 --grid budget=0.5,1.0
+```
+
+3. **Preserved CLI behavior:**
+   - Root `--packs-dir` placement (`coleman --packs-dir <dir> <subcommand>`),
+     `-h` / `--help` flags, subcommand names, option names and defaults
+     (including `--workers=0` falling back to `base.execution.parallel_pool_size`).
+   - Programmatic `main(argv)` returns `None` (or integer status code for
+     `python -m` transports) on normal completion, exits `0` on `--help` and
+     exits `2` on invalid arguments.
+   - Machine-readable JSON stdout and exit distinctions: `coleman application`
+     prints canonical JSON error envelopes to stdout and exits `2`;
+     `coleman-task` prints canonical `TaskFailure` JSON with exit `0` for
+     domain/not-found errors while refusing startup path escapes and oversized
+     bootstrap (>16 KiB) or stdin (>1 MiB) reads before workspace creation.
+   - `examples/composition/foreign_consumer.py` intentionally remains pure
+     Python standard-library `argparse` with zero COLEMAN SDK or Click imports.
 
 ## Act on a refusal
 

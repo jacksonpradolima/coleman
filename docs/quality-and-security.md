@@ -16,17 +16,36 @@ before relying on it for a particular revision.
 The **coverage gate 95%** badge describes the configured minimum, not a measured
 percentage. Open the test run's log for its actual combined line/branch coverage,
 passed tests and skips. The [coverage configuration](https://github.com/jacksonpradolima/coleman/blob/main/pyproject.toml)
-defines the threshold, included source and exclusions. Coverage.py evaluates
-the gate using its reporting precision; the current configuration uses the
-default whole-percent rounding. Inspect the measured result and configuration
-when a comparison requires finer precision.
+sets `fail_under = 95` and `precision = 8`, and the test workflow explicitly
+compares the raw unrounded combined percentage (`totals['percent_covered'] >= 95`)
+after running four xdist workers (`-n 4 --dist=loadfile`) and appending the two
+serial installed corpus modules (`tests/corpus/test_installed_public_ci.py` and
+`tests/corpus/test_installed_westermo.py`).
 
 Sonar badges report detected source vulnerabilities and a security rating in the
 [COLEMAN dashboard](https://sonarcloud.io/summary/overall?id=jacksonpradolima_coleman4hcs).
-The service retains `coleman4hcs` in its project identifier. This is the dashboard
-linked by current source-analysis checks; its analysis revision and date identify
-the code measured. Dependency advisories have their own audit and are not counted
-by the source-vulnerability badge.
+The service retains `coleman4hcs` in its project identifier. SonarCloud runs in
+**[Automatic Analysis](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/automatic-analysis.md)**
+mode (`sonar.autoscan.enabled=true`): it does not import CI coverage reports and
+ignores `sonar-project.properties`, using its supported `.sonarcloud.properties`
+and UI configuration instead. Do not interpret a Sonar `0.0%` coverage display as
+zero SDK testing, require unsupported non-`main` branch analysis, or add a second
+CI scanner without an explicit release-qualification mode decision.
+
+**Standing exact-head Sonar zero-findings requirement:** a green quality-gate
+rating alone is insufficient. Before merging a pull request, verify the completed
+matching-head SonarCloud analysis has **zero unresolved current/new findings**
+(preserving historical `FIXED` evidence and prior authorized decisions separately).
+For final `main` release qualification, bind zero new/unresolved changed-scope
+findings to the exact qualified revision and reviewed base/new-code relation,
+without conflating unrelated historical `main` findings. Missing or pending
+analysis evidence cannot pass. Automated remote enforcement belongs to the
+upcoming v5 release-qualification work rather than being claimed automated here.
+
+Measured SDK line/branch coverage, complete 100% changed-file review coverage,
+actual exact-head Sonar issue counts and dated dependency advisory audits are four
+separate quantities; inspect each independently. Dependency advisories have their
+own audit and are not counted by the source-vulnerability badge.
 
 The former Codecov dashboard also retains the old identifier, but its public
 `main` report is historical. It is not used as a current-coverage badge. Current

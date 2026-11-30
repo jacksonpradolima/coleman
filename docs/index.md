@@ -1,20 +1,21 @@
-# Make adaptive CI decisions you can explain
+# Make adaptive decisions you can explain
 
-**COLEMAN helps you learn which tests to run first under a limited CI budget.**
-Run adaptive policies against test histories, inspect what each decision knew,
-and evaluate the evidence before changing how your CI runs. The same platform
-supports ordinary test suites and highly configurable systems.
+**COLEMAN is a Python platform for modeling, executing, recovering and evaluating
+adaptive decisions — with CI test-case prioritization (TCPCI) as its first-class
+application and research lineage.**
 
-Choose among **37 policies**, including Random, UCB, FRRMAB, SlMAB, LinUCB,
-Thompson sampling and policy portfolios. Work from original-source data or known
-stress cases, retain reproducible outputs, and compare candidates under an explicit
-[policy and evidence protocol](policies.md).
+Use a single base-wheel component (full-information expert mixtures, chosen-feedback
+bandits, stateless finite/continuous solvers or online ridge prediction) without
+constructing a CI runner, or run full TCPCI experiments across **37 native
+policies**, RNFail/TimeRank rewards, WTS/VTS configurable systems, sweeps,
+resumable checkpoints and protected comparisons.
 
-Start with a complete local experiment, then follow the branch that matches your
-question. Each branch connects a practical workflow to its concepts, contracts
-and research background.
+Start with the short [COLEMAN in a nutshell](nutshell.md) overview, pick your
+depth in [Install the components you need](core-installation.md), trace all
+[eight input–cycle–output journeys](journeys.md), or run a complete local CI
+experiment immediately.
 
-[**Run your first experiment →**](getting-started.md)
+[**COLEMAN in a nutshell →**](nutshell.md) · [**Run your first CI experiment →**](getting-started.md)
 
 ## Engineering you can inspect
 
@@ -32,26 +33,29 @@ the platform.
 
 ```mermaid
 flowchart TD
-    C[COLEMAN]
-    C --> S[First experiment]
+    C[COLEMAN] --> N[COLEMAN in a nutshell]
+    N --> K[Install components]
+    N --> J[Eight journeys]
+    N --> S[First CI experiment]
+    J --> X[Model & decide]
+    S --> X
     C --> D[Test histories]
-    C --> E[Evaluation]
-    C --> I[Integration]
-    C --> P[Synthetic funded portfolio]
-    S --> X[Experiments]
     D --> X
-    X --> E
-    E --> I
-    P --> E
-    I --> W[Durable experiments and MCP]
+    X --> E[Evaluation & benchmarks]
+    E --> I[Integration & recovery]
+    I --> W[Durable experiments & MCP]
+    C --> G[Use-case gallery]
     C --> R[Research]
-    click S "getting-started/" "Run your first experiment"
+    click N "nutshell/" "COLEMAN in a nutshell"
+    click K "core-installation/" "Install the components you need"
+    click J "journeys/" "Eight input-cycle-output journeys"
+    click S "getting-started/" "Run your first CI experiment"
     click D "datasets/" "Choose a source and workflow"
     click X "experiments/" "Configure experiments"
     click E "evaluation-guide/" "Evaluate evidence"
     click I "integration-guide/" "Explore integration"
-    click P "synthetic-portfolio/" "Compose learning with funded allocation"
     click W "durable-experiments/" "Plan, tune and recover an experiment"
+    click G "use-case-gallery/" "Use-case gallery and research map"
     click R "research/" "Read the research"
 ```
 
@@ -59,14 +63,15 @@ The links below provide the same routes as the graph, including keyboard access.
 
 | Your question | Start here | Continue with |
 | --- | --- | --- |
-| What does COLEMAN actually do? | [Core concepts](concepts.md) | [A complete first run](getting-started.md) |
+| What does COLEMAN do in 2 minutes? | [COLEMAN in a nutshell](nutshell.md) | [Eight input–cycle–output journeys](journeys.md) |
+| How do I use one learner or solver without a runner? | [Install the components you need](core-installation.md) | [Describe a decision](decision-contracts.md), [Objectives](objectives.md) |
+| How do I run a first CI experiment? | [First experiment](getting-started.md) | [Core concepts](concepts.md), [Policies and rewards](policies.md) |
 | How do I prepare a suite or history? | [Datasets and evidence types](datasets.md) | [Native input format](input-data.md) |
-| How do I choose policies and budgets? | [Experiment guide](experiments.md) | [Policies and rewards](policies.md), [configuration](configuration.md) |
-| How do I study configurations? | [WTS and VTS explained](highly-configurable.md) | [LibSSH source workflow](hcs-parquet-etl.md) |
-| Can I trust a comparison? | [Evaluation guide](evaluation-guide.md) | [Baselines](comparable-baselines.md), [protected evaluation](protected-evaluation.md) |
-| How would this enter a CI pipeline? | [Integration guide](integration-guide.md) | [Operational accounting](operational-pilot.md), [shadow evaluation](prospective-shadow.md) |
-| How do learning and funded allocation connect? | [Synthetic portfolio input → cycle → output](synthetic-portfolio.md) | [Expert mixtures](expert-mixtures.md), [forecasting and continuous allocation](continuous-decisions.md) |
-| Where is a particular symbol or term? | [API reference](api-reference.md) | [Glossary](glossary.md), [architecture](setup.md) |
+| How do I study configurable systems? | [WTS and VTS explained](highly-configurable.md) | [LibSSH source workflow](hcs-parquet-etl.md) |
+| How do learning and funded allocation connect? | [Synthetic portfolio input → cycle → output](synthetic-portfolio.md) | [Expert mixtures](expert-mixtures.md), [Forecasting and continuous allocation](continuous-decisions.md) |
+| Can I trust a comparison or cross-domain benchmark? | [Evaluation guide](evaluation-guide.md) | [Cross-domain trajectory benchmarks](cross-domain-benchmarks.md), [Protected evaluation](protected-evaluation.md) |
+| What is shipped vs planned v5.x research? | [Use-case gallery](use-case-gallery.md) | [Research and citations](research.md), [Architecture](v5-architecture.md) |
+| How do I migrate v4 experiments or CLI scripts? | [Moving existing experiments to v5](v5-compatibility.md) | [Integration guide](integration-guide.md), [API reference](api-reference.md) |
 
 ## What you can build with COLEMAN
 

@@ -9,7 +9,6 @@ Only explicit ``--fetch`` performs anonymous HTTPS to the fixed GitHub API origi
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import time
@@ -654,29 +653,36 @@ def _capture_locked(request: Request, runtime: InstalledRuntime, example: str, r
     return root, read_capture(root)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Expose explicit fetch or offline verification; printing never uploads artifacts or creates decisions."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repository", required=True)
-    parser.add_argument("--run-id", type=int, required=True)
-    parser.add_argument("--capture-id", required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--fetch", action="store_true", help="Explicit anonymous read-only public metadata requests")
-    args = parser.parse_args()
-    request = Request(schema_version=1, repository=args.repository, run_id=args.run_id, capture_id=args.capture_id)
-    root, snapshot = capture(request, args.output, fetch=args.fetch)
-    print(
-        json.dumps(
-            {
-                "capture": str(root),
-                "logical_run_attempt": snapshot.logical_id,
-                "semantic_fingerprint": snapshot.semantic_fingerprint,
-                "reported_jobs": len(snapshot.jobs),
-                "conclusion": snapshot.conclusion,
-            },
-            sort_keys=True,
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(help=__doc__, context_settings=HELP_OPTIONS)
+    @click.option("--repository", required=True)
+    @click.option("--run-id", type=int, required=True)
+    @click.option("--capture-id", required=True)
+    @click.option("--output", type=path_param, required=True)
+    @click.option("--fetch", is_flag=True, default=False, help="Explicit anonymous read-only public metadata requests")
+    def _command(repository: str, run_id: int, capture_id: str, output: Path, fetch: bool) -> None:
+        request = Request(schema_version=1, repository=repository, run_id=run_id, capture_id=capture_id)
+        root, snapshot = capture(request, output, fetch=fetch)
+        print(
+            json.dumps(
+                {
+                    "capture": str(root),
+                    "logical_run_attempt": snapshot.logical_id,
+                    "semantic_fingerprint": snapshot.semantic_fingerprint,
+                    "reported_jobs": len(snapshot.jobs),
+                    "conclusion": snapshot.conclusion,
+                },
+                sort_keys=True,
+            )
         )
-    )
+
+    run_click_command(_command, argv=argv)
 
 
 if __name__ == "__main__":

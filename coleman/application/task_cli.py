@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
+from typing import cast
 
-from coleman.application.task_commands import MAXIMUM_REQUEST_BYTES, OPERATIONS, TaskCommands
+from coleman.application.task_commands import MAXIMUM_REQUEST_BYTES, OPERATIONS, TaskCommands, TaskOperation
 from coleman.application.tasks import TaskService
 from coleman.tasks.identity import HostBootstrapProfile
 
@@ -95,23 +95,53 @@ def open_task_service(workspace: Path, *, bootstrap: Path | None, owner: str) ->
     return TaskService(workspace, owner=owner, bootstrap_profile=profile)
 
 
-def main() -> None:
-    """Run one bounded task command; generic execution stays in shared services."""
-    parser = argparse.ArgumentParser(description="COLEMAN opt-in trusted generic task host")
-    parser.add_argument("--workspace", required=True, type=Path, help="Trusted persistent local workspace")
-    parser.add_argument("--bootstrap", type=Path, help="Trusted operator approval file; never a tool argument")
-    parser.add_argument("--owner", default="local-workspace", help="Trusted local process principal")
-    parser.add_argument(
-        "operation",
-        choices=OPERATIONS,
+def main(argv: list[str] | None = None) -> None:
+    """Run one bounded task command; generic execution stays in shared services.
+
+    Parameters
+    ----------
+    argv : list[str] | None, default=None
+        Explicit argument vector, or ``None`` to read ``sys.argv[1:]``.
+    """
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(
+        name="coleman-task",
+        help="COLEMAN opt-in trusted generic task host.",
+        context_settings=HELP_OPTIONS,
     )
-    parser.add_argument("--request", help="Complete versioned JSON, or '-' to read at most 1 MiB from stdin")
-    args = parser.parse_args()
-    service = open_task_service(args.workspace, bootstrap=args.bootstrap, owner=args.owner)
-    payload = args.request
-    if payload == "-":
-        payload = sys.stdin.buffer.read(MAXIMUM_REQUEST_BYTES + 1).decode("utf-8")
-    print(TaskCommands(service).invoke(args.operation, payload))
+    @click.option("--workspace", required=True, type=path_param, help="Trusted persistent local workspace")
+    @click.option(
+        "--bootstrap",
+        type=path_param,
+        default=None,
+        help="Trusted operator approval file; never a tool argument",
+    )
+    @click.option("--owner", default="local-workspace", help="Trusted local process principal")
+    @click.argument("operation", type=click.Choice(OPERATIONS))
+    @click.option(
+        "--request",
+        default=None,
+        help="Complete versioned JSON, or '-' to read at most 1 MiB from stdin",
+    )
+    def _command(
+        workspace: Path,
+        bootstrap: Path | None,
+        owner: str,
+        operation: str,
+        request: str | None,
+    ) -> None:
+        """Dispatch one bounded generic task command."""
+        service = open_task_service(workspace, bootstrap=bootstrap, owner=owner)
+        payload = request
+        if payload == "-":
+            payload = sys.stdin.buffer.read(MAXIMUM_REQUEST_BYTES + 1).decode("utf-8")
+        print(TaskCommands(service).invoke(cast(TaskOperation, operation), payload))
+
+    run_click_command(_command, argv=argv, prog_name="coleman-task")
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ class InstallationCapability:
 _CAPABILITIES = (
     InstallationCapability("ci", ("duckdb", "numpy", "polars", "pyarrow", "pyyaml")),
     InstallationCapability("analytics", ("duckdb", "numpy", "polars", "pyarrow", "scipy", "scikit-posthocs")),
+    InstallationCapability("cli", ("click",)),
     InstallationCapability("mcp", ("mcp",)),
     InstallationCapability(
         "telemetry", ("opentelemetry-api", "opentelemetry-sdk", "opentelemetry-exporter-otlp-proto-http")

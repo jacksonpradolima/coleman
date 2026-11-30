@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import sys
 import tempfile
 from pathlib import Path
@@ -106,30 +105,50 @@ def create_server(
     return server
 
 
-def main() -> None:
-    """Start local stdio tools; stdout is exclusively MCP protocol traffic."""
-    parser = argparse.ArgumentParser(description="COLEMAN optional local MCP stdio tools")
-    parser.add_argument(
-        "--workspace", type=Path, help="Trusted persistent workflow workspace; initialize using coleman workflow"
-    )
-    args = parser.parse_args()
-    require_capability("mcp")
-    require_capability("ci")
-    workflows = None
-    if args.workspace is not None:
-        from coleman.application.workflows import WorkflowService
+def main(argv: list[str] | None = None) -> None:
+    """Start local stdio tools; stdout is exclusively MCP protocol traffic.
 
-        workflows = WorkflowService(args.workspace)
-        workflows.reconnect()
-    with (
-        tempfile.TemporaryDirectory(prefix="coleman-mcp-") as directory,
-        ApplicationService(default_registry(), root=Path(directory)) as service,
-    ):
-        try:
-            create_server(service, caller=Caller(subject="local-stdio"), workflows=workflows).run(transport="stdio")
-        except ImportError as exc:
-            print(str(exc), file=sys.stderr)
-            raise SystemExit(2) from exc
+    Parameters
+    ----------
+    argv : list[str] | None, default=None
+        Explicit argument vector, or ``None`` to read ``sys.argv[1:]``.
+    """
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+
+    @click.command(
+        name="coleman-mcp",
+        help="COLEMAN optional local MCP stdio tools.",
+        context_settings=HELP_OPTIONS,
+    )
+    @click.option(
+        "--workspace",
+        type=path_type(click),
+        default=None,
+        help="Trusted persistent workflow workspace; initialize using coleman workflow",
+    )
+    def _command(workspace: Path | None) -> None:
+        """Run the local MCP stdio server."""
+        require_capability("mcp")
+        require_capability("ci")
+        workflows = None
+        if workspace is not None:
+            from coleman.application.workflows import WorkflowService
+
+            workflows = WorkflowService(workspace)
+            workflows.reconnect()
+        with (
+            tempfile.TemporaryDirectory(prefix="coleman-mcp-") as directory,
+            ApplicationService(default_registry(), root=Path(directory)) as service,
+        ):
+            try:
+                create_server(service, caller=Caller(subject="local-stdio"), workflows=workflows).run(transport="stdio")
+            except ImportError as exc:
+                print(str(exc), file=sys.stderr)
+                raise SystemExit(2) from exc
+
+    run_click_command(_command, argv=argv, prog_name="coleman-mcp")
 
 
 if __name__ == "__main__":
