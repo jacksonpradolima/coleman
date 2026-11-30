@@ -6,7 +6,7 @@ research expansion map. Each row below separates **implemented and qualified
 capabilities** from **planned research candidates** and links primary literature
 without borrowing upstream accuracy or speedup claims as COLEMAN results.
 
-## Shipped CI / TCPCI workflows
+## CI / TCPCI workflows
 
 | Use case | Primary literature & venue | Runnable COLEMAN route | Status |
 | --- | --- | --- | --- |
