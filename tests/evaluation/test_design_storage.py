@@ -131,8 +131,9 @@ def test_complete_wire_exact_byte_limit_and_utf8_limit_plus_one(tmp_path):
     original = '{"meaning":"cost-Δ","value":0}\n'.encode()
     path.write_bytes(original)
     assert read_bounded(path, len(original)) == original
+    _arg_0 = len(original) - 1
     with pytest.raises(ProtocolCapacityError):
-        read_bounded(path, len(original) - 1)
+        read_bounded(path, _arg_0)
 
 
 def test_temporary_and_foreign_names_count_toward_scan_capacity(tmp_path):
@@ -141,8 +142,9 @@ def test_temporary_and_foreign_names_count_toward_scan_capacity(tmp_path):
     assert bounded_paths(tmp_path, capacity()) == []
     extra = tmp_path / "foreign-9.bin"
     extra.write_bytes(b"x")
+    _arg_0 = capacity()
     with pytest.raises(ProtocolCapacityError, match="entry capacity"):
-        bounded_paths(tmp_path, capacity())
+        bounded_paths(tmp_path, _arg_0)
     assert extra.read_bytes() == b"x"
 
 
@@ -161,8 +163,9 @@ def test_known_final_and_temporary_name_headroom_refuses_before_ack(tmp_path):
 def test_scope_directory_byte_guard_counts_foreign_content_without_reading_it(tmp_path):
     foreign = tmp_path / "unrelated.bin"
     foreign.write_bytes(b"x" * 16385)
+    _arg_0 = capacity()
     with pytest.raises(ProtocolCapacityError, match="directory byte capacity"):
-        bounded_paths(tmp_path, capacity())
+        bounded_paths(tmp_path, _arg_0)
     assert foreign.stat().st_size == 16385
 
 
@@ -173,14 +176,16 @@ def test_links_and_subdirectories_are_unsupported_acquisition(tmp_path):
     directory.mkdir()
     link = directory / "000000000001.json"
     link.symlink_to(target)
+    _arg_0 = capacity()
     with pytest.raises(OSError, match="regular files"):
-        bounded_paths(directory, capacity())
+        bounded_paths(directory, _arg_0)
     with pytest.raises(OSError, match="symbolic links"):
         read_bounded(link, 2048)
     link.unlink()
     (directory / "nested").mkdir()
+    _arg_0 = capacity()
     with pytest.raises(OSError, match="regular files"):
-        bounded_paths(directory, capacity())
+        bounded_paths(directory, _arg_0)
 
 
 @pytest.mark.parametrize("changes", [{"receipts": True}, {"directory_entries": 3}, {"directory_bytes": 8191}])

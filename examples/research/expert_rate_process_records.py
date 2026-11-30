@@ -210,9 +210,8 @@ class StudyReport(Record):
     def _work(self) -> Self:
         """Reserve all declared calls, retaining unknown physical outcomes."""
         for attempt in self.attempts:
-            expected_calls = (
-                0 if attempt.status == "not_started" else 1512 * (1 if attempt.family == "fixed-uniform" else 4)
-            )
+            slots = 1 if attempt.family == "fixed-uniform" else 4
+            expected_calls = 0 if attempt.status == "not_started" else 1512 * slots
             if attempt.reserved_calls != expected_calls:
                 raise ValueError("Each launched family must reserve its entire original declared workload")
         return self

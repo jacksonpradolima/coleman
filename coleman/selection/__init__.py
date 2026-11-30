@@ -22,16 +22,18 @@ if TYPE_CHECKING:
     from coleman.selection.results import CoverageCheckpoint, CoverageResult
     from coleman.selection.solver import solve_coverage
 
+_CONTRACTS_MOD = "coleman.selection.contracts"
+
 _EXPORTS = {
-    "CoverageCandidate": ("coleman.selection.contracts", "CoverageCandidate"),
+    "CoverageCandidate": (_CONTRACTS_MOD, "CoverageCandidate"),
     "CoverageCheckpoint": ("coleman.selection.results", "CoverageCheckpoint"),
-    "CoverageConstraints": ("coleman.selection.contracts", "CoverageConstraints"),
-    "CoverageOutcome": ("coleman.selection.contracts", "CoverageOutcome"),
-    "CoverageProblem": ("coleman.selection.contracts", "CoverageProblem"),
+    "CoverageConstraints": (_CONTRACTS_MOD, "CoverageConstraints"),
+    "CoverageOutcome": (_CONTRACTS_MOD, "CoverageOutcome"),
+    "CoverageProblem": (_CONTRACTS_MOD, "CoverageProblem"),
     "CoverageResult": ("coleman.selection.results", "CoverageResult"),
-    "Quantity": ("coleman.selection.contracts", "Quantity"),
+    "Quantity": (_CONTRACTS_MOD, "Quantity"),
     "SearchLimits": ("coleman.selection.resources", "SearchLimits"),
-    "UnitSemantics": ("coleman.selection.contracts", "UnitSemantics"),
+    "UnitSemantics": (_CONTRACTS_MOD, "UnitSemantics"),
     "coverage_record": ("coleman.selection.artifacts", "coverage_record"),
     "publish_coverage_result": ("coleman.selection.artifacts", "publish_coverage_result"),
     "solve_coverage": ("coleman.selection.solver", "solve_coverage"),

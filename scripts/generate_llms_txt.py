@@ -82,9 +82,7 @@ def _build_consolidated() -> str:
             chunks.append("(missing)\n")
             continue
 
-        chunks.append(f"\n### FILE: {rel}\n")
-        chunks.append(_read_text(path))
-        chunks.append("\n")
+        chunks.extend([f"\n### FILE: {rel}\n", _read_text(path), "\n"])
 
     return "\n".join(chunks)
 

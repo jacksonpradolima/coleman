@@ -124,8 +124,9 @@ def test_logical_identity_does_not_hide_a_changed_retry_or_implementation():
         with pytest.raises(ValueError):
             deduplicate_decisions(attempts)
     for value in ([], (original,) * 4097):
+        _arg_0 = cast(tuple[Decision, ...], value)
         with pytest.raises(ValueError):
-            deduplicate_decisions(cast(tuple[Decision, ...], value))
+            deduplicate_decisions(_arg_0)
 
 
 def test_request_set_order_is_canonical_but_input_content_and_signed_zero_are_not_erased():
@@ -140,8 +141,9 @@ def test_request_set_order_is_canonical_but_input_content_and_signed_zero_are_no
         with pytest.raises(ValueError):
             request(inputs=invalid)
     for member in (ref("a", "v2"), ref("outside")):
+        _kw_0 = (MemberInputs(member=member, values=(x,)),)
         with pytest.raises(ValueError):
-            request(member_inputs=(MemberInputs(member=member, values=(x,)),))
+            request(member_inputs=_kw_0)
 
 
 def test_nested_input_is_copied_and_unchecked_replacements_are_revalidated():
@@ -165,8 +167,9 @@ def test_proposal_requires_the_exact_space_including_its_semantic_version():
         space=ChoiceSpace(members=(ref("a"), ref("b")), feasible_set=ref("two-alternatives", "v2")),
         chosen=ref("a"),
     )
+    _kw_0 = sampling(other)
     with pytest.raises(ValueError):
-        decision(action=other, sampling=sampling(other))
+        decision(action=other, sampling=_kw_0)
 
 
 @pytest.mark.parametrize(
@@ -184,8 +187,9 @@ def test_sampling_evidence_states_do_not_coerce_into_one_another(status, extras)
     validate_sampling(action, record)
     assert record.status == status
     for invalid in ({"probability": 0.0}, {"probability": True}, {"probability": float("nan")}):
+        _arg_0 = record.model_dump(mode="python") | invalid
         with pytest.raises(ValueError):
-            SamplingRecord.model_validate(record.model_dump(mode="python") | invalid)
+            SamplingRecord.model_validate(_arg_0)
 
 
 def test_sampling_mass_does_not_become_a_mixture_weight_or_continuous_density():
@@ -195,11 +199,13 @@ def test_sampling_mass_does_not_become_a_mixture_weight_or_continuous_density():
         space=space,
         weights=(Weight(member=ref("a"), value=0.25), Weight(member=ref("b"), value=0.75)),
     )
+    _arg_0 = sampling(action, probability=0.25)
     with pytest.raises(ValueError):
-        validate_sampling(action, sampling(action, probability=0.25))
+        validate_sampling(action, _arg_0)
     validate_sampling(action, sampling(action, status="not_required", probability=None))
+    _arg_0 = decision().action
     with pytest.raises(ValueError):
-        sampling(decision().action, mechanism="deterministic", probability=0.5)
+        sampling(_arg_0, mechanism="deterministic", probability=0.5)
 
 
 def test_execution_override_must_bind_actual_content_and_disclose_sampling_loss():
@@ -255,6 +261,7 @@ def test_preserved_sampling_requires_equal_bytes_even_when_the_action_did_not_ch
         sampling=proposal.sampling,
     )
     assert same.action == proposal.action
+    _kw_0 = sampling(proposal.action, probability=0.25)
     with pytest.raises(ValueError):
         ExecutedDecision(
             schema_version=1,
@@ -262,7 +269,7 @@ def test_preserved_sampling_requires_equal_bytes_even_when_the_action_did_not_ch
             action=proposal.action,
             mapping="unchanged",
             sampling_disposition="preserved",
-            sampling=sampling(proposal.action, probability=0.25),
+            sampling=_kw_0,
         )
 
 
@@ -333,8 +340,9 @@ def test_explicit_execution_mapping_can_change_shape_and_universe_without_relabe
     assert executed.proposal.request.task == proposal.request.task
     assert executed.fingerprint != proposal.fingerprint
     assert ExecutedDecision.from_json(executed.to_json()) == executed
+    _arg_0 = executed.model_dump(mode="python") | {"sampling": proposal.sampling}
     with pytest.raises(ValueError):
-        ExecutedDecision.model_validate(executed.model_dump(mode="python") | {"sampling": proposal.sampling})
+        ExecutedDecision.model_validate(_arg_0)
 
 
 def _conformance_inputs(kind: Literal["full_panel", "chosen"]) -> tuple[Capability, tuple[ConformanceCase, ...]]:
@@ -481,7 +489,9 @@ def test_shared_conformance_checks_actual_host_updates_and_owned_rng_restore_wit
     decider: Decider[DecisionRequest, Decision] = component
     updater: Updater[FeedbackBatch, None] = component
     stateful: Stateful[_HostState] = component
-    assert callable(decider.decide) and callable(updater.update) and callable(stateful.export_state)
+    assert callable(decider.decide)
+    assert callable(updater.update)
+    assert callable(stateful.export_state)
     report = check_decision_contracts(factory, capability, cases)
     assert len(report.decisions) == len(report.feedback) == 4
     assert len(instances) == 6
@@ -515,12 +525,15 @@ def test_conformance_preflights_all_cases_before_calling_host_code():
         raise AssertionError("Incompatible declarations must not call host code")
 
     for invalid in ([], cases[:1], cases * 17, (cases[0], cases[0])):
+        _arg_0 = cast(tuple[ConformanceCase, ...], invalid)
         with pytest.raises(ValueError):
-            check_decision_contracts(forbidden, capability, cast(tuple[ConformanceCase, ...], invalid))
+            check_decision_contracts(forbidden, capability, _arg_0)
+    _arg_0 = capability.model_copy(update={"action_kinds": ("mixture",)})
     with pytest.raises(ValueError, match="Incompatible"):
-        check_decision_contracts(forbidden, capability.model_copy(update={"action_kinds": ("mixture",)}), cases)
+        check_decision_contracts(forbidden, _arg_0, cases)
+    _arg_0 = capability.model_copy(update={"requires_known_receipt": True})
     with pytest.raises(ValueError, match="receipt"):
-        check_decision_contracts(forbidden, capability.model_copy(update={"requires_known_receipt": True}), cases)
+        check_decision_contracts(forbidden, _arg_0, cases)
 
 
 def test_conformance_rejects_reused_instances_and_incomplete_state_restoration():
@@ -535,8 +548,11 @@ def test_conformance_rejects_reused_instances_and_incomplete_state_restoration()
             self.updates = state.updates
             # Deliberate bug: owned RNG state is omitted from restoration.
 
+    def _make_incomplete():
+        return IncompleteRestore("chosen")
+
     with pytest.raises(ValueError, match="restored/continued"):
-        check_decision_contracts(lambda: IncompleteRestore("chosen"), capability, cases)
+        check_decision_contracts(_make_incomplete, capability, cases)
 
 
 def test_conformance_rejects_changed_requests_and_uncopyable_host_snapshots():
@@ -546,8 +562,11 @@ def test_conformance_rejects_changed_requests_and_uncopyable_host_snapshots():
         def decide(self, context):
             return super().decide(context.model_copy(update={"decision_id": "host-replaced-identity"}))
 
+    def _make_changed():
+        return ChangedRequest("chosen")
+
     with pytest.raises(ValueError, match="changed the supplied request"):
-        check_decision_contracts(lambda: ChangedRequest("chosen"), capability, cases)
+        check_decision_contracts(_make_changed, capability, cases)
 
     class Uncopyable:
         def __deepcopy__(self, memo):
@@ -557,8 +576,11 @@ def test_conformance_rejects_changed_requests_and_uncopyable_host_snapshots():
         def export_state(self):
             return Uncopyable()
 
+    def _make_uncopyable():
+        return UncopyableConsumer("chosen")
+
     with pytest.raises(ValueError, match="deepcopy"):
-        check_decision_contracts(lambda: UncopyableConsumer("chosen"), capability, cases)
+        check_decision_contracts(_make_uncopyable, capability, cases)
 
 
 def test_conformance_oracle_cannot_fabricate_missing_members_units_origins_or_duplicates():
@@ -578,8 +600,9 @@ def test_conformance_oracle_cannot_fabricate_missing_members_units_origins_or_du
             original.outcomes[1],
         ),
     ):
+        _arg_0 = original.model_dump(mode="python") | {"outcomes": outcomes}
         with pytest.raises(ValueError):
-            ConformanceCase.model_validate(original.model_dump(mode="python") | {"outcomes": outcomes})
+            ConformanceCase.model_validate(_arg_0)
 
 
 def test_conformance_case_is_canonical_and_explicitly_rejects_unsupported_delivery_modes():
@@ -595,14 +618,14 @@ def test_conformance_case_is_canonical_and_explicitly_rejects_unsupported_delive
         {"feedback_kind": "aggregate"},
         {"receipt_status": "known"},
     ):
+        _arg_0 = original.model_dump(mode="python") | {"problem": original.problem.model_copy(update=changes)}
         with pytest.raises(ValueError):
-            ConformanceCase.model_validate(
-                original.model_dump(mode="python") | {"problem": original.problem.model_copy(update=changes)}
-            )
+            ConformanceCase.model_validate(_arg_0)
     assert isinstance(original.problem.space, ChoiceSpace)
     changed_space = ChoiceSpace(members=original.problem.space.members, feasible_set=ref("different-feasibility"))
+    _arg_0 = original.model_dump(mode="python") | {"request": request(space=changed_space)}
     with pytest.raises(ValueError, match="spaces differ"):
-        ConformanceCase.model_validate(original.model_dump(mode="python") | {"request": request(space=changed_space)})
+        ConformanceCase.model_validate(_arg_0)
 
 
 def test_conformance_rejects_undeclared_actual_evidence_even_when_the_consumer_does_not_require_it():
@@ -615,15 +638,20 @@ def test_conformance_rejects_undeclared_actual_evidence_even_when_the_consumer_d
         )
         for case in cases
     )
+
+    def _make_host():
+        return _HostConsumer("chosen")
+
     with pytest.raises(ValueError, match="undeclared sampling"):
-        check_decision_contracts(lambda: _HostConsumer("chosen"), relaxed, declared)
+        check_decision_contracts(_make_host, relaxed, declared)
 
 
 def test_conformance_report_rejects_mismatched_counts_instead_of_silently_dropping_feedback():
     capability, cases = _conformance_inputs("chosen")
     report = check_decision_contracts(lambda: _HostConsumer("chosen"), capability, cases)
+    _arg_0 = report.model_dump(mode="python") | {"feedback": report.feedback[:-1]}
     with pytest.raises(ValueError, match="equal lengths"):
-        ConformanceReport.model_validate(report.model_dump(mode="python") | {"feedback": report.feedback[:-1]})
+        ConformanceReport.model_validate(_arg_0)
 
 
 @pytest.mark.parametrize(
@@ -652,8 +680,9 @@ def test_independently_frozen_ci_contracts_have_exact_v1_bytes_and_sha256(filena
             changed.pop("schema_version")
         else:
             changed["schema_version"] = version
+        _arg_0 = json.dumps(changed)
         with pytest.raises(ValueError):
-            model.from_json(json.dumps(changed))
+            model.from_json(_arg_0)
     with pytest.raises(ValueError):
         model.from_json(wire[:-1] + b',"unexpected":null}')
     with pytest.raises(ValueError):

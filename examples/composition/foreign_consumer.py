@@ -27,6 +27,11 @@ def _unique(pairs):
     return result
 
 
+def _reject_constant(value):
+    """Reject non-finite JSON constants (NaN, Infinity)."""
+    raise ValueError("Non-finite JSON: " + value)
+
+
 def _read(path, expected):
     """Bound bytes before JSON parsing and verify a separately retained wire pin."""
     with Path(path).open("rb") as stream:
@@ -39,7 +44,7 @@ def _read(path, expected):
         wire.decode("utf-8"),
         object_pairs_hook=_unique,
         parse_float=Decimal,
-        parse_constant=lambda value: (_ for _ in ()).throw(ValueError("Non-finite JSON: " + value)),
+        parse_constant=_reject_constant,
     )
 
 

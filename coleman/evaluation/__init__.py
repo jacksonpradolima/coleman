@@ -41,16 +41,18 @@ if TYPE_CHECKING:
         ReciprocalRankAtKMetric,
     )
 
+_TOPK_MOD = "coleman.evaluation.topk"
+
 _EXPORTS = {
     "EvaluationMetric": ("coleman.evaluation.base", "EvaluationMetric"),
     "NAPFDMetric": ("coleman.evaluation.napfd", "NAPFDMetric"),
     "NAPFDVerdictMetric": ("coleman.evaluation.napfd", "NAPFDVerdictMetric"),
     "APFDcMetric": ("coleman.evaluation.apfdc", "APFDcMetric"),
-    "PrecisionAtKMetric": ("coleman.evaluation.topk", "PrecisionAtKMetric"),
-    "RecallAtKMetric": ("coleman.evaluation.topk", "RecallAtKMetric"),
-    "AveragePrecisionAtKMetric": ("coleman.evaluation.topk", "AveragePrecisionAtKMetric"),
-    "ReciprocalRankAtKMetric": ("coleman.evaluation.topk", "ReciprocalRankAtKMetric"),
-    "NDCGAtKMetric": ("coleman.evaluation.topk", "NDCGAtKMetric"),
+    "PrecisionAtKMetric": (_TOPK_MOD, "PrecisionAtKMetric"),
+    "RecallAtKMetric": (_TOPK_MOD, "RecallAtKMetric"),
+    "AveragePrecisionAtKMetric": (_TOPK_MOD, "AveragePrecisionAtKMetric"),
+    "ReciprocalRankAtKMetric": (_TOPK_MOD, "ReciprocalRankAtKMetric"),
+    "NDCGAtKMetric": (_TOPK_MOD, "NDCGAtKMetric"),
 }
 
 __all__ = [

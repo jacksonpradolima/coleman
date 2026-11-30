@@ -64,8 +64,9 @@ def test_unknown_missing_and_coerced_outer_versions_reject(filename, version):
     else:
         payload["schema_version"] = version
     decoder = decode_request if filename.endswith("request.json") else decode_response
+    _arg_0 = json.dumps(payload)
     with pytest.raises(ValueError):
-        decoder(json.dumps(payload))
+        decoder(_arg_0)
 
 
 @pytest.mark.parametrize("filename", ["coverage-request.json", "learning_only-request.json", "feedback-request.json"])
@@ -73,16 +74,19 @@ def test_future_nested_versions_unknown_operations_and_fields_reject(filename):
     payload = json.loads((GOLDEN / filename).read_text())
     nested = {"coverage": "problem", "decision": "request", "feedback": "batch"}[payload["input"]["kind"]]
     payload["input"][nested]["schema_version"] = 2
+    _arg_0 = json.dumps(payload)
     with pytest.raises(ValueError):
-        decode_request(json.dumps(payload))
+        decode_request(_arg_0)
     payload = json.loads((GOLDEN / filename).read_text())
     payload["input"]["kind"] = "execute_python"
+    _arg_0 = json.dumps(payload)
     with pytest.raises(ValueError):
-        decode_request(json.dumps(payload))
+        decode_request(_arg_0)
     payload = json.loads((GOLDEN / filename).read_text())
     payload["unexpected"] = "import os"
+    _arg_0 = json.dumps(payload)
     with pytest.raises(ValueError):
-        decode_request(json.dumps(payload))
+        decode_request(_arg_0)
 
 
 @pytest.mark.parametrize("digest_field", ["request_fingerprint", "input_fingerprint", "reply_fingerprint"])
@@ -106,15 +110,17 @@ def test_acceptance_compares_actual_retained_request_not_echoed_digests(coverage
         "input": request.input.model_copy(update={"limits": SearchLimits(max_work=1, deadline_seconds=None)}),
     }
     changed = InterchangeRequest.model_validate(request.model_copy(update={field: replacements[field]}))
+    _kw_0 = datetime.fromisoformat("2026-01-01T10:02:00Z")
     with pytest.raises(ValueError, match="another request"):
-        accept_response(changed, response, received_at=datetime.fromisoformat("2026-01-01T10:02:00Z"))
+        accept_response(changed, response, received_at=_kw_0)
 
 
 @pytest.mark.parametrize("produced", ["2026-01-01T09:59:59Z", "2026-01-01T10:05:01Z", None])
 def test_production_outside_request_bounds_or_unknown_reject(coverage_pair, produced):
     _, response = coverage_pair
+    _arg_0 = response.model_copy(update={"produced_at": produced})
     with pytest.raises(ValueError, match="production time"):
-        InterchangeResponse.model_validate(response.model_copy(update={"produced_at": produced}))
+        InterchangeResponse.model_validate(_arg_0)
 
 
 @pytest.mark.parametrize("receipt", [None, "2026-01-01T10:00:59Z", "2026-01-01T10:05:01Z", "2026-01-01T10:02:00"])
@@ -130,24 +136,28 @@ def test_inclusive_clock_boundaries_are_not_ambient_time(coverage_pair, respond)
         produced = respond(request, response.reply, produced_at=instant)
         assert accept_response(request, produced, received_at=instant) == produced
     assert accept_response(request, response, received_at=request.expires_at) == response
+    _arg_0 = cast(Any, None)
     with pytest.raises(TypeError):
-        accept_response(request, cast(Any, None), received_at=request.expires_at)
+        accept_response(request, _arg_0, received_at=request.expires_at)
 
 
 @pytest.mark.parametrize("clock", ["created_at", "expires_at"])
 def test_partial_clocks_reject(coverage_pair, clock):
     request, _ = coverage_pair
+    _arg_0 = request.model_copy(update={clock: None})
     with pytest.raises(ValueError, match="both"):
-        InterchangeRequest.model_validate(request.model_copy(update={clock: None}))
+        InterchangeRequest.model_validate(_arg_0)
 
 
 def test_untimed_exchange_requires_explicit_null_receipt_and_production():
     response = decode_response((GOLDEN / "learning_only-response.json").read_bytes())
     assert accept_response(response.request, response, received_at=None) == response
+    _kw_0 = datetime.fromisoformat("2026-01-01T10:00:00Z")
     with pytest.raises(ValueError, match="null receipt"):
-        accept_response(response.request, response, received_at=datetime.fromisoformat("2026-01-01T10:00:00Z"))
+        accept_response(response.request, response, received_at=_kw_0)
+    _arg_0 = response.model_copy(update={"produced_at": "2026-01-01T10:00:00Z"})
     with pytest.raises(ValueError, match="production clock"):
-        InterchangeResponse.model_validate(response.model_copy(update={"produced_at": "2026-01-01T10:00:00Z"}))
+        InterchangeResponse.model_validate(_arg_0)
 
 
 @pytest.mark.parametrize("change", ["problem", "method", "limits"])
@@ -163,15 +173,17 @@ def test_actual_coverage_output_bound_to_problem_method_and_limits(coverage_pair
         result = solve_coverage(
             call.problem, method=call.method, limits=SearchLimits(max_work=1, deadline_seconds=None)
         )
+    _arg_0 = CoverageReply(result=result)
     with pytest.raises(ValueError, match="problem/method/limits"):
-        respond(request, CoverageReply(result=result), produced_at=response.produced_at)
+        respond(request, _arg_0, produced_at=response.produced_at)
 
 
 def test_wrong_units_do_not_become_a_new_numeric_interpretation():
     payload = json.loads((GOLDEN / "coverage-request.json").read_text())
     payload["input"]["problem"]["constraints"]["budget"]["semantics"]["unit"] = "ms"
+    _arg_0 = json.dumps(payload)
     with pytest.raises(ValueError):
-        decode_request(json.dumps(payload))
+        decode_request(_arg_0)
 
 
 @pytest.mark.parametrize("field", ["task", "implementation", "state"])
@@ -183,24 +195,23 @@ def test_inner_task_actual_implementation_and_state_codecs_are_not_inferred(fiel
         with pytest.raises(ValueError, match="task differs"):
             InterchangeRequest.model_validate(broken)
     elif field == "implementation":
+        _arg_0 = response.model_copy(update={"implementation": Reference(id="other", version="v1")})
         with pytest.raises(ValueError, match="implementation"):
-            InterchangeResponse.model_validate(
-                response.model_copy(update={"implementation": Reference(id="other", version="v1")})
-            )
+            InterchangeResponse.model_validate(_arg_0)
     else:
         state = StateBinding(codec=Reference(id="other-codec", version="v1"), digest=response.state.digest)
+        _arg_0 = response.model_copy(update={"state": state})
         with pytest.raises(ValueError, match="state codec"):
-            InterchangeResponse.model_validate(response.model_copy(update={"state": state}))
+            InterchangeResponse.model_validate(_arg_0)
 
 
 def test_feedback_binding_does_not_validate_or_execute_a_consumer_policy():
     request = decode_request((GOLDEN / "feedback-request.json").read_bytes())
     assert isinstance(request.input, FeedbackCall)
     broken_batch = request.input.batch.model_copy(update={"decision_fingerprint": fingerprint({"wrong": "execution"})})
+    _arg_0 = request.model_copy(update={"input": request.input.model_copy(update={"batch": broken_batch})})
     with pytest.raises(ValueError, match="exact executed decision"):
-        InterchangeRequest.model_validate(
-            request.model_copy(update={"input": request.input.model_copy(update={"batch": broken_batch})})
-        )
+        InterchangeRequest.model_validate(_arg_0)
 
 
 def test_ignored_and_unavailable_outputs_cannot_claim_changed_state(respond):
@@ -242,12 +253,14 @@ def test_core_numeric_guards_survive_outer_codec(token):
 
 def test_duplicate_keys_unknown_fields_and_non_executable_state():
     wire = (GOLDEN / "mab_only-request.json").read_text()
+    _arg_0 = wire.replace('"schema_version":1', '"schema_version":1,"schema_version":1', 1)
     with pytest.raises(ValueError):
-        decode_request(wire.replace('"schema_version":1', '"schema_version":1,"schema_version":1', 1))
+        decode_request(_arg_0)
     payload = json.loads(wire)
     payload["state"]["pickle"] = "execute-me"
+    _arg_0 = json.dumps(payload)
     with pytest.raises(ValueError):
-        decode_request(json.dumps(payload))
+        decode_request(_arg_0)
 
 
 def test_wire_bytes_and_typed_canonical_identity_are_distinct(coverage_pair):
@@ -257,8 +270,9 @@ def test_wire_bytes_and_typed_canonical_identity_are_distinct(coverage_pair):
     assert wire_fingerprint(plain) != wire_fingerprint(spaced)
     assert decode_response(plain).fingerprint == decode_response(spaced).fingerprint
     assert decode_response(spaced, expected_wire_fingerprint=wire_fingerprint(spaced)) == response
+    _kw_0 = wire_fingerprint(plain)
     with pytest.raises(ValueError, match="wire digest"):
-        decode_response(spaced, expected_wire_fingerprint=wire_fingerprint(plain))
+        decode_response(spaced, expected_wire_fingerprint=_kw_0)
     assert decode_request(request.to_json()).attempt_identity == request.attempt_identity
 
 
@@ -278,8 +292,9 @@ def test_wire_str_prebound_and_quoted_braces_do_not_count_as_depth():
     with pytest.raises(ValueError):
         decode_request("é" * (MAXIMUM_WIRE_BYTES // 2 + 1))
     for payload in ([], bytearray(b"{}"), object()):
+        _arg_0 = cast(Any, payload)
         with pytest.raises(TypeError):
-            decode_request(cast(Any, payload))
+            decode_request(_arg_0)
     assert wire_fingerprint('"' + "[" * 100 + '\\"' + "]" * 100 + '"').startswith("sha256:")
 
 
@@ -324,19 +339,22 @@ def test_stateless_stateful_and_explicit_solver_identity_are_independent(coverag
     with pytest.raises(ValueError, match="Stateless exchange"):
         respond(request, response.reply, produced_at=response.produced_at, state=opaque)
     for replacement in ({"state": opaque}, {"implementation": Reference(id="branch_bound_v1", version="coverage-v2")}):
+        _arg_0 = request.model_copy(update=replacement)
         with pytest.raises(ValueError, match="exact stateless solver"):
-            InterchangeRequest.model_validate(request.model_copy(update=replacement))
+            InterchangeRequest.model_validate(_arg_0)
     stateful = decode_response((GOLDEN / "mab_only-response.json").read_bytes())
     with pytest.raises(ValueError, match="state codec"):
         respond(stateful.request, stateful.reply, state=None)
+    _arg_0 = FeedbackReply(disposition="applied")
     with pytest.raises(ValueError, match="operation differs"):
-        respond(stateful.request, FeedbackReply(disposition="applied"), state=stateful.state)
+        respond(stateful.request, _arg_0, state=stateful.state)
     # A declared new codec does not execute it, import it, or recover supplier state.
     changed = InterchangeRequest.model_validate(stateful.request.model_copy(update={"state": opaque}))
     assert changed.state is not None
     assert changed.state.codec.version == "v9"
+    _arg_0 = request.model_copy(update={"expires_at": "2026-01-01T09:59:00Z"})
     with pytest.raises(ValueError, match="expires before creation"):
-        InterchangeRequest.model_validate(request.model_copy(update={"expires_at": "2026-01-01T09:59:00Z"}))
+        InterchangeRequest.model_validate(_arg_0)
 
 
 def test_canonical_signed_zero_search_input_difference_is_not_python_equality(coverage_pair, respond):
@@ -350,8 +368,9 @@ def test_canonical_signed_zero_search_input_difference_is_not_python_equality(co
         )
     )
     result = solve_coverage(request.input.problem, method=request.input.method, limits=positive)
+    _arg_0 = CoverageReply(result=result)
     with pytest.raises(ValueError, match="problem/method/limits"):
-        respond(changed, CoverageReply(result=result), produced_at=response.produced_at)
+        respond(changed, _arg_0, produced_at=response.produced_at)
 
 
 def test_wire_guard_does_not_erase_signed_zero_feedback_values():

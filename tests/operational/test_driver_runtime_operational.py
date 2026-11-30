@@ -106,5 +106,6 @@ def test_driver_identity_rejects_incompatible_versions_and_wrong_base_binding(re
         next(item for item in driver["distributions"] if item["name"] == "coleman")["version"] = "wrong-base"
     values["driver_runtime"] = driver
     encoded = canonical(values)
+    _target_0 = type(report)
     with pytest.raises(ValueError):
-        type(report).from_json(encoded)
+        _target_0.from_json(encoded)

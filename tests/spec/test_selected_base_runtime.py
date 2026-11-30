@@ -23,7 +23,7 @@ def test_declared_join_preserves_original_golden_bytes_and_digests():
     base, selected = records()
     before = base.to_json(), selected.to_json()
     assert selected.require_base(base, extras=("ci",), pins=(("numpy", "2.4.6"),)) is None
-    assert (base.to_json(), selected.to_json()) == before
+    assert before == (base.to_json(), selected.to_json())
     for record, name in ((base, "runtime-v1.json"), (selected, "runtime-v2.json")):
         expected = (FIXTURES / name).read_text().strip()
         assert record.to_json() == expected

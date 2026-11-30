@@ -196,7 +196,8 @@ def test_disjoint_train_and_test_rows_in_the_same_complete_manifest_remain_eligi
         member for member in manifest.members if manifest.source_plan.decide(member.metadata).partition == "train"
     )
     protected = manifest.protected_members
-    assert len(train) == 1 and len(protected) == 2
+    assert len(train) == 1
+    assert len(protected) == 2
     assert {member.metadata.observation_id for member in train}.isdisjoint(
         member.metadata.observation_id for member in protected
     )
@@ -206,7 +207,8 @@ def test_disjoint_train_and_test_rows_in_the_same_complete_manifest_remain_eligi
 
     assert report.source_receipt.request.partition_manifest_fingerprint == manifest.fingerprint
     assert report.source_reasons == ()
-    assert report.confirmatory_eligible and report.family.confirmatory_eligible
+    assert report.confirmatory_eligible
+    assert report.family.confirmatory_eligible
     assert report.family.access.purpose == "confirmatory"
     assert report.family.results[0].conclusion == "insufficient_evidence"
 
@@ -238,7 +240,8 @@ def test_reclassified_report_uses_real_legacy_markers_and_cached_view_preserves_
     assert tuple(receipt.purpose for receipt in before_view) == ("development", "verification")
     assert viewed.original.fingerprint == original_fingerprint
     assert viewed.original.to_json() == original_wire
-    assert not viewed.original.confirmatory_eligible and not viewed.original.family.confirmatory_eligible
+    assert not viewed.original.confirmatory_eligible
+    assert not viewed.original.family.confirmatory_eligible
     assert not viewed.new_confirmation
     assert viewed.access.purpose == "verification"
     assert viewed.source_receipt.request.report_fingerprint == original_fingerprint

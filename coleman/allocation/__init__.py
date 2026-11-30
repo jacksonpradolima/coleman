@@ -35,32 +35,36 @@ if TYPE_CHECKING:
     from coleman.allocation.results import AllocationCheckpoint, AllocationResult
     from coleman.allocation.solver import select_allocation
 
+_CONTRACTS_MOD = "coleman.allocation.contracts"
+_FORECASTS_MOD = "coleman.allocation.forecasts"
+_QUANTITIES_MOD = "coleman.allocation.quantities"
+
 _EXPORTS = {
-    "ActionEvaluation": ("coleman.allocation.forecasts", "ActionEvaluation"),
-    "ActionForecast": ("coleman.allocation.forecasts", "ActionForecast"),
+    "ActionEvaluation": (_FORECASTS_MOD, "ActionEvaluation"),
+    "ActionForecast": (_FORECASTS_MOD, "ActionForecast"),
     "AllocationCheckpoint": ("coleman.allocation.results", "AllocationCheckpoint"),
     "AllocationLimits": ("coleman.allocation.resources", "AllocationLimits"),
-    "AllocationProblem": ("coleman.allocation.contracts", "AllocationProblem"),
+    "AllocationProblem": (_CONTRACTS_MOD, "AllocationProblem"),
     "AllocationResult": ("coleman.allocation.results", "AllocationResult"),
-    "CurrentAllocation": ("coleman.allocation.contracts", "CurrentAllocation"),
-    "DiscreteAllocation": ("coleman.allocation.contracts", "DiscreteAllocation"),
-    "ExactPayoff": ("coleman.allocation.quantities", "ExactPayoff"),
-    "HoldingDefinition": ("coleman.allocation.contracts", "HoldingDefinition"),
-    "JointScenario": ("coleman.allocation.contracts", "JointScenario"),
-    "NamedAmount": ("coleman.allocation.contracts", "NamedAmount"),
-    "NonnegativeMoment": ("coleman.allocation.quantities", "NonnegativeMoment"),
-    "ProbabilityEvidence": ("coleman.allocation.contracts", "ProbabilityEvidence"),
-    "ResourceCapacity": ("coleman.allocation.contracts", "ResourceCapacity"),
-    "RiskConstraints": ("coleman.allocation.contracts", "RiskConstraints"),
-    "ScenarioPayoff": ("coleman.allocation.contracts", "ScenarioPayoff"),
-    "SignedPayoff": ("coleman.allocation.quantities", "SignedPayoff"),
-    "UtilitySpec": ("coleman.allocation.contracts", "UtilitySpec"),
+    "CurrentAllocation": (_CONTRACTS_MOD, "CurrentAllocation"),
+    "DiscreteAllocation": (_CONTRACTS_MOD, "DiscreteAllocation"),
+    "ExactPayoff": (_QUANTITIES_MOD, "ExactPayoff"),
+    "HoldingDefinition": (_CONTRACTS_MOD, "HoldingDefinition"),
+    "JointScenario": (_CONTRACTS_MOD, "JointScenario"),
+    "NamedAmount": (_CONTRACTS_MOD, "NamedAmount"),
+    "NonnegativeMoment": (_QUANTITIES_MOD, "NonnegativeMoment"),
+    "ProbabilityEvidence": (_CONTRACTS_MOD, "ProbabilityEvidence"),
+    "ResourceCapacity": (_CONTRACTS_MOD, "ResourceCapacity"),
+    "RiskConstraints": (_CONTRACTS_MOD, "RiskConstraints"),
+    "ScenarioPayoff": (_CONTRACTS_MOD, "ScenarioPayoff"),
+    "SignedPayoff": (_QUANTITIES_MOD, "SignedPayoff"),
+    "UtilitySpec": (_CONTRACTS_MOD, "UtilitySpec"),
     "allocation_record": ("coleman.allocation.artifacts", "allocation_record"),
-    "evaluate_allocation_action": ("coleman.allocation.forecasts", "evaluate_allocation_action"),
-    "penalty_semantics": ("coleman.allocation.quantities", "penalty_semantics"),
+    "evaluate_allocation_action": (_FORECASTS_MOD, "evaluate_allocation_action"),
+    "penalty_semantics": (_QUANTITIES_MOD, "penalty_semantics"),
     "publish_allocation_result": ("coleman.allocation.artifacts", "publish_allocation_result"),
     "select_allocation": ("coleman.allocation.solver", "select_allocation"),
-    "variance_semantics": ("coleman.allocation.quantities", "variance_semantics"),
+    "variance_semantics": (_QUANTITIES_MOD, "variance_semantics"),
 }
 
 __all__ = [

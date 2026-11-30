@@ -79,15 +79,17 @@ def test_explicit_null_provenance_and_reason_are_not_silently_omitted():
 )
 def test_original_record_cannot_be_reassigned_to_another_candidate_member_or_seed(changes):
     cell = cell_for(producer_record())
+    _arg_0 = cell.model_copy(update=changes)
     with pytest.raises(ValueError, match="declared repetition cell"):
-        RawCell.model_validate(cell.model_copy(update=changes))
+        RawCell.model_validate(_arg_0)
 
 
 @pytest.mark.parametrize("seed", [True, -1, 2**64, 1.5, "11"])
 def test_cell_seed_is_a_strict_unsigned_coordinate(seed):
     cell = cell_for(producer_record())
+    _arg_0 = cell.model_copy(update={"seed": seed})
     with pytest.raises(ValueError):
-        RawCell.model_validate(cell.model_copy(update={"seed": seed}))
+        RawCell.model_validate(_arg_0)
 
 
 def test_raw_body_provenance_growth_is_not_mistaken_for_header_bytes():
