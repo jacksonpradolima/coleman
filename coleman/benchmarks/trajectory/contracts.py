@@ -10,15 +10,15 @@ adapters into mandatory v5.0 delivery.
 
 from __future__ import annotations
 
-from datetime import datetime
 from fractions import Fraction
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from coleman.benchmarks.contracts import ExactFraction
 from coleman.benchmarks.report import BenchmarkEnvironment
 from coleman.core.base import CoreContract, CoreImmutable
+from coleman.core.numeric import Binary64
 from coleman.core.primitives import Fingerprint, Identifier, canonical_json, fingerprint
 
 MechanicsStatus = Literal["passed", "failed", "unverified", "not_applicable"]
@@ -434,6 +434,9 @@ class TrajectoryManifest(CoreContract):
             planned_outcomes += self.reversal_exp3.worlds * self.reversal_exp3.rounds * 3
             planned_updates += self.reversal_exp3.worlds * self.reversal_exp3.rounds
             planned_draws += self.reversal_exp3.worlds * self.reversal_exp3.rounds * len(self.reversal_exp3.arm_ids)
+        if "fair_iid_negative_control" in self.families:
+            planned_outcomes += self.fair_draw.observed_worlds * self.fair_draw.rounds * 2
+            planned_draws += self.fair_draw.observed_worlds * self.fair_draw.rounds
         if planned_outcomes > self.work_budget.max_chosen_outcomes:
             raise ValueError("Planned bandit chosen outcomes exceed declared work_budget.max_chosen_outcomes")
         if planned_updates > self.work_budget.max_learner_updates:
@@ -506,11 +509,11 @@ class BanditMethodSummary(CoreImmutable):
     method: Literal["ucb1", "exp3", "fixed_arm_a", "uniform"]
     worlds: PositiveInt
     rounds: PositiveInt
-    mean_total_reward: float
-    min_total_reward: float
-    max_total_reward: float
-    mean_pseudo_regret_vs_expected_best: float
-    mean_realized_gap_vs_hindsight_best: float
+    mean_total_reward: Binary64
+    min_total_reward: Binary64
+    max_total_reward: Binary64
+    mean_pseudo_regret_vs_expected_best: Binary64
+    mean_realized_gap_vs_hindsight_best: Binary64
     chosen_outcomes: NonNegativeInt
     learner_updates: NonNegativeInt
 
@@ -541,7 +544,7 @@ class BanditPairComparison(CoreImmutable):
     adaptive_candidate_id: Identifier
     baseline_candidate_id: Identifier
     paired_worlds: PositiveInt
-    mean_difference: float
+    mean_difference: Binary64
     adaptive_wins: NonNegativeInt
     ties: NonNegativeInt
     baseline_wins: NonNegativeInt
@@ -641,7 +644,7 @@ class FamilyOutcome(CoreImmutable):
     mechanics_checks: tuple[MechanicsCheckOutcome, ...] = ()
     edge_cases_verified: tuple[Identifier, ...] = ()
     elapsed_ns: NonNegativeInt = 0
-    notes: Identifier = ""
+    notes: Identifier
 
 
 class TrajectoryAttemptFailure(CoreImmutable):
@@ -664,7 +667,7 @@ class TrajectoryAttemptFailure(CoreImmutable):
     attempt_index: NonNegativeInt
     family: FamilyKind
     reason: Identifier
-    recorded_at: datetime
+    recorded_at: AwareDatetime
     work: WorkAccounting
 
 
@@ -731,6 +734,13 @@ class TrajectoryReport(CoreContract):
     prior_failures: tuple[TrajectoryAttemptFailure, ...] = ()
     mathematical_identity: Fingerprint
 
+    def _summed_work(self) -> WorkAccounting:
+        """Sum observed work across completed families and recorded failures."""
+        total = WorkAccounting()
+        for item in (*self.family_outcomes, *self.prior_failures):
+            total = total.add(item.work)
+        return total
+
     @model_validator(mode="after")
     def _validate_report(self) -> Self:
         """Verify mathematical identity, work-budget compliance and family prefix."""
@@ -739,6 +749,8 @@ class TrajectoryReport(CoreContract):
             raise ValueError("TrajectoryReport mathematical_identity does not match its content")
         if not self.total_work.within(self.manifest.work_budget):
             raise ValueError("TrajectoryReport total_work exceeds declared manifest work_budget")
+        if self.total_work != self._summed_work():
+            raise ValueError("TrajectoryReport total_work does not match summed family and failure work")
         expected_prefix = self.manifest.families[: len(self.family_outcomes)]
         if tuple(item.family for item in self.family_outcomes) != expected_prefix:
             raise ValueError("TrajectoryReport family_outcomes must match an exact prefix of manifest.families")

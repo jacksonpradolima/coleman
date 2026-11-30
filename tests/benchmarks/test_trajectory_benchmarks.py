@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import sysconfig
+from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 
@@ -16,14 +17,19 @@ from coleman.artifacts import ArtifactWriter
 from coleman.benchmarks.report import collect_environment
 from coleman.benchmarks.trajectory import (
     BanditCaseSpec,
+    BanditMethodSummary,
+    BanditPairComparison,
     ExpansionFamilyRecord,
     ExpansionLedger,
     FairDrawCaseSpec,
+    FamilyOutcome,
     QualificationStatuses,
+    TrajectoryAttemptFailure,
     TrajectoryCheckpoint,
     TrajectoryManifest,
     TrajectoryReport,
     TrajectoryRunError,
+    WorkAccounting,
     WorkBudget,
     default_expansion_ledger,
     default_trajectory_manifest,
@@ -475,6 +481,82 @@ def test_additional_validation_and_error_branches(tmp_path):
     (writer.run_root / "trajectory-benchmark-reports").symlink_to(target_dir)
     with pytest.raises(ValueError, match="symlink"):
         publish_trajectory_report(zero_partial, writer)
+
+
+def test_review_regressions_nonfinite_naive_dt_budget_work_and_truncation(monkeypatch):
+    manifest = default_trajectory_manifest()
+    # 1. FamilyOutcome requires explicit non-empty notes
+    with pytest.raises(ValueError):
+        FamilyOutcome(
+            family="tcpci",
+            case_id="x",
+            statuses=QualificationStatuses(
+                mechanics="passed", compatibility="passed", operational="passed", empirical_efficacy="not_qualified"
+            ),
+            work=WorkAccounting(),
+            notes="",
+        )
+    # 2. Nonfinite floats rejected on BanditMethodSummary and BanditPairComparison
+    with pytest.raises(ValueError):
+        BanditMethodSummary(
+            candidate_id="c::ucb1",
+            method="ucb1",
+            worlds=1,
+            rounds=2,
+            mean_total_reward=float("nan"),
+            min_total_reward=0.0,
+            max_total_reward=1.0,
+            mean_pseudo_regret_vs_expected_best=0.0,
+            mean_realized_gap_vs_hindsight_best=0.0,
+            chosen_outcomes=2,
+            learner_updates=2,
+        )
+    with pytest.raises(ValueError):
+        BanditPairComparison(
+            adaptive_candidate_id="c::ucb1",
+            baseline_candidate_id="c::uniform",
+            paired_worlds=1,
+            mean_difference=float("inf"),
+            adaptive_wins=1,
+            ties=0,
+            baseline_wins=0,
+        )
+    # 3. Naive datetime rejected on TrajectoryAttemptFailure
+    with pytest.raises(ValueError):
+        TrajectoryAttemptFailure(
+            attempt_index=0,
+            family="tcpci",
+            reason="boom",
+            recorded_at=datetime(2026, 1, 1, 12, 0, 0),
+            work=WorkAccounting(),
+        )
+    # 4. Pre-flight WorkBudget includes fair_iid_negative_control outcomes/draws
+    with pytest.raises(ValueError, match="max_chosen_outcomes"):
+        TrajectoryManifest(
+            schema_version=1,
+            families=("fair_iid_negative_control",),
+            stationary_ucb1=manifest.stationary_ucb1,
+            reversal_exp3=manifest.reversal_exp3,
+            fair_draw=manifest.fair_draw,
+            work_budget=WorkBudget(max_chosen_outcomes=10),
+            expansion_ledger=manifest.expansion_ledger,
+        )
+    # 5. TrajectoryReport rejects mismatched total_work vs summed family work
+    small_manifest = manifest.model_copy(update={"families": ("tcpci",)})
+    report = run_trajectory_benchmarks(small_manifest)
+    tampered = json.loads(report.to_json())
+    tampered["total_work"]["oracle_checks"] = 0
+    with pytest.raises(ValueError, match="does not match summed family and failure work"):
+        TrajectoryReport.from_json(json.dumps(tampered))
+
+    # 6. Truncating exception reason at 240 chars strips trailing space cleanly
+    def _trailing_space_boom(_family, _manifest):
+        raise RuntimeError("a" * 224 + " tail")
+
+    monkeypatch.setattr("coleman.benchmarks.trajectory.runner._execute_family", _trailing_space_boom)
+    with pytest.raises(TrajectoryRunError) as exc_info:
+        run_trajectory_benchmarks(small_manifest)
+    assert not exc_info.value.report.prior_failures[0].reason.endswith(" ")
 
 
 def test_cold_import_boundary_keeps_optional_dependencies_out():

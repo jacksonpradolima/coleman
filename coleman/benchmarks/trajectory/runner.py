@@ -230,7 +230,7 @@ def run_trajectory_benchmarks(
             if not candidate_work.within(checked_manifest.work_budget):
                 raise ValueError(f"Family {family} exceeded declared manifest work_budget")
         except Exception as exc:
-            reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:240]
+            reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:240].rstrip()
             failure = TrajectoryAttemptFailure(
                 attempt_index=len(failures),
                 family=family,
