@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 from coleman.core.base import CoreContract, CoreImmutable
 from coleman.core.identity import Reference, ordered_references
 from coleman.core.numeric import Binary64, Scalar, ScalarSpec
-from coleman.core.primitives import Fingerprint
+from coleman.core.primitives import Fingerprint, canonical_json
 from coleman.core.temporal import Timestamp
 from coleman.objectives.bindings import DefinitionLineage
 
@@ -184,9 +184,14 @@ class PreferenceStatePayload(CoreContract):
 
     @model_validator(mode="after")
     def _validate_width(self) -> Self:
-        """Keep fitted coefficient vector aligned with configured attributes."""
+        """Keep fitted coefficients, query budget and seen_judgment_keys coherent."""
         if len(self.coefficients) != len(self.config.attributes):
             raise ValueError("PreferenceStatePayload coefficients width differs from configured attributes")
+        if len(self.judgments) > self.config.query_budget:
+            raise ValueError("PreferenceStatePayload judgments exceed configured query_budget")
+        expected_keys = tuple(canonical_json([j.judgment.id, j.judgment.version]) for j in self.judgments)
+        if self.seen_judgment_keys != expected_keys or len(set(expected_keys)) != len(expected_keys):
+            raise ValueError("PreferenceStatePayload seen_judgment_keys must match unique admitted judgments")
         return self
 
 

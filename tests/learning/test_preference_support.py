@@ -308,6 +308,81 @@ def test_causal_cutoff_late_lineage_isolation_and_separate_reporting():
     with pytest.raises(ValueError, match="did not converge"):
         tight_owner.admit(j_hard)
 
+    # Small positive weights (1e-15) still pick strictly dominating alternative (no 1e-12 cutoff bias)
+    tiny_rp = ReferencePointSpec(
+        schema_version=1,
+        reference=_ref("rp-tiny"),
+        attributes=specs,
+        aspirations=(
+            Scalar(spec=specs[0].spec, value=1.0, status="observed"),
+            Scalar(spec=specs[1].spec, value=0.9, status="observed"),
+        ),
+        weights=(1e-15, 1e-15),
+        augmentation=0.01,
+    )
+    tiny_res = select_reference_point_alternative(tiny_rp, (_alt("worse", 4.0, 0.3), _alt("better", 1.0, 0.9)))
+    assert tiny_res.selected == _ref("better")
+
+    # Held-out judgment with unseen alternative scores actual displayed attributes without KeyError
+    unseen_left = _alt("unseen-fast", 0.8, 0.95)
+    unseen_right = _alt("unseen-slow", 6.0, 0.1)
+    unseen_j = _judgment("j-unseen", unseen_left, unseen_right, "prefer_left", recorded_hour=8, available_hour=9)
+    unseen_rep = evaluate_preference_protocol(
+        _config(query_budget=5),
+        rp,
+        alts,
+        judgments=[*judgments[:2], unseen_j],
+        cutoff=cutoff_t,
+        lineage=lin_ref,
+        direct_weights=(-0.5, 2.0),
+        domain_objectives=(0.9, 0.6, 0.2),
+    )
+    unseen_methods = {row.method: row for row in unseen_rep.comparisons}
+    assert unseen_methods["inferred_pairwise"].held_out_judgment_accuracy == 1.0
+    assert unseen_methods["no_preference"].held_out_judgment_accuracy is None
+
+    # '@' delimiter collision regression: (id='a@b', version='c') != (id='a', version='b@c')
+    at_owner = PreferenceLearnerOwner(_config(query_budget=5), owner=_ref("at-own"))
+    j_at1 = HumanJudgment.model_validate(
+        {
+            **_judgment("x", alts[0], alts[1], "prefer_left").model_dump(mode="python"),
+            "judgment": Reference(id="a@b", version="c"),
+        }
+    )
+    j_at2 = HumanJudgment.model_validate(
+        {
+            **_judgment("y", alts[0], alts[1], "prefer_left").model_dump(mode="python"),
+            "judgment": Reference(id="a", version="b@c"),
+        }
+    )
+    at_owner.admit(j_at1)
+    at_owner.admit(j_at2)
+    assert at_owner.burden.queries_used == 2
+
+    # Duplicate candidates and NaN weights rejected explicitly
+    with pytest.raises(ValueError):
+        evaluate_preference_protocol(
+            bad_cfg,
+            rp,
+            (alts[0], alts[0]),
+            judgments=[],
+            cutoff=cutoff_t,
+            lineage=lin_ref,
+            direct_weights=(-0.5, 2.0),
+            domain_objectives=(0.9, 0.6),
+        )
+    with pytest.raises(ValueError, match="finite"):
+        evaluate_preference_protocol(
+            bad_cfg,
+            rp,
+            alts,
+            judgments=[],
+            cutoff=cutoff_t,
+            lineage=lin_ref,
+            direct_weights=(float("nan"), 2.0),
+            domain_objectives=(0.9, 0.6, 0.2),
+        )
+
 
 def test_query_budget_duplicate_unit_mismatch_checkpoint_and_cold_import(tmp_path: Path):
     """Enforce query budget, duplicate rejection, unit mismatch, checkpoint restore and cold import."""

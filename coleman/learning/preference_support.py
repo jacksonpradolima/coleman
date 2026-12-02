@@ -9,10 +9,10 @@ and domain objective separately.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
-from coleman.core.identity import Reference
-from coleman.core.primitives import fingerprint
+from coleman.core.identity import Reference, ordered_references
+from coleman.core.primitives import canonical_json, fingerprint
 from coleman.core.temporal import Timestamp
 from coleman.learning.preference_support_contracts import (
     DisplayedAlternative,
@@ -45,8 +45,8 @@ PREFERENCE_IMPLEMENTATION = DefinitionBinding(
 
 
 def _judgment_key(ref: Reference) -> str:
-    """Return canonical stable string key for a versioned judgment Reference."""
-    return f"{ref.id}@{ref.version}"
+    """Return unambiguous collision-free canonical key for a versioned Reference."""
+    return canonical_json([ref.id, ref.version])
 
 
 def _sigmoid(z: float) -> float:
@@ -175,13 +175,16 @@ def _fit_bradley_terry_l2(
             return tuple(theta)
         step = _solve_spd(hess, grad)
         theta = _damped_step(theta, step, grad, pairs, regularization)
+    final_grad, _ = _gradient_and_hessian(theta, pairs, regularization)
+    if max(abs(g) for g in final_grad) <= tolerance:
+        return tuple(theta)
     raise ValueError("Preference damped Newton solver did not converge within max_iterations")
 
 
-def _canonical_pair_vote(item: HumanJudgment) -> tuple[tuple[str, str], int]:
-    """Return canonical unordered pair key and oriented decisive vote (+1 / -1)."""
-    left_key = f"{item.left.alternative.id}@{item.left.alternative.version}"
-    right_key = f"{item.right.alternative.id}@{item.right.alternative.version}"
+def _canonical_pair_vote(item: HumanJudgment) -> tuple[tuple[tuple[str, str], tuple[str, str]], int]:
+    """Return collision-free canonical unordered pair key and oriented decisive vote (+1 / -1)."""
+    left_key = (item.left.alternative.id, item.left.alternative.version)
+    right_key = (item.right.alternative.id, item.right.alternative.version)
     direction = 1 if item.outcome == "prefer_left" else -1
     if left_key < right_key:
         return (left_key, right_key), direction
@@ -209,7 +212,7 @@ def compute_respondent_burden(
     decisive = 0
     ties = 0
     abstains = 0
-    pair_votes: dict[tuple[str, str], set[int]] = {}
+    pair_votes: dict[tuple[tuple[str, str], tuple[str, str]], set[int]] = {}
     for item in judgments:
         if item.outcome == "tie":
             ties += 1
@@ -510,7 +513,7 @@ def select_reference_point_alternative(
             any_aspiration_met = True
         weighted = [w * g for w, g in zip(checked.weights, gaps, strict=True)]
         score = max(weighted) + checked.augmentation * math.fsum(weighted)
-        if score < best_score - 1e-12:
+        if score < best_score:
             best_score = score
             best_alt = alt
 
@@ -526,60 +529,75 @@ def select_reference_point_alternative(
 
 
 def _held_out_accuracy(
-    scorer: dict[tuple[str, str], float],
+    scorer: Callable[[DisplayedAlternative], float | None],
     held_out: Sequence[HumanJudgment],
 ) -> float | None:
-    """Compute order-symmetric held-out accuracy over decisive pairwise judgments."""
+    """Compute order-symmetric held-out accuracy on actual displayed alternatives."""
     decisive = [j for j in held_out if j.outcome in {"prefer_left", "prefer_right"}]
     if not decisive:
         return None
     correct = 0.0
+    evaluated = 0
     for item in decisive:
-        l_score = scorer[(item.left.alternative.id, item.left.alternative.version)]
-        r_score = scorer[(item.right.alternative.id, item.right.alternative.version)]
+        l_score = scorer(item.left)
+        r_score = scorer(item.right)
+        if l_score is None or r_score is None:
+            continue
+        evaluated += 1
         if math.isclose(l_score, r_score, rel_tol=0.0, abs_tol=1e-12):
             correct += 0.5
         elif (l_score > r_score and item.outcome == "prefer_left") or (
             r_score > l_score and item.outcome == "prefer_right"
         ):
             correct += 1.0
-    return correct / len(decisive)
+    return (correct / evaluated) if evaluated > 0 else None
 
 
 def _compare_scored_method(
     method: str,
-    scores: dict[tuple[str, str], float],
+    scorer: Callable[[DisplayedAlternative], float | None],
     feasible_items: Sequence[tuple[int, DisplayedAlternative, float]],
     held_out: Sequence[HumanJudgment],
 ) -> PreferenceMethodComparison:
-    """Build one PreferenceMethodComparison from per-alternative scores."""
-    choice = (
-        max(feasible_items, key=lambda row: scores[(row[1].alternative.id, row[1].alternative.version)])
-        if feasible_items
-        else None
-    )
+    """Build one PreferenceMethodComparison using the actual alternative scorer."""
+    scored_feasible = [(row, scorer(row[1])) for row in feasible_items]
+    valid = [(row, val) for row, val in scored_feasible if val is not None]
+    choice = max(valid, key=lambda pair: pair[1])[0] if valid else None
     return PreferenceMethodComparison(
         method=method,  # type: ignore[arg-type]
         selected_alternative=choice[1].alternative if choice else None,
-        held_out_judgment_accuracy=_held_out_accuracy(scores, held_out),
+        held_out_judgment_accuracy=_held_out_accuracy(scorer, held_out),
         domain_objective_value=choice[2] if choice else None,
         feasible=choice is not None,
     )
 
 
-def _reference_point_scores(
-    spec: ReferencePointSpec,
-    alternatives: Sequence[DisplayedAlternative],
-) -> dict[tuple[str, str], float]:
-    """Return negated Wierzbicki achievement scores so higher is better."""
-    result: dict[tuple[str, str], float] = {}
-    for alt in alternatives:
-        gaps = _directed_gaps(spec, alt)
-        weighted = [w * g for w, g in zip(spec.weights, gaps, strict=True)]
-        result[(alt.alternative.id, alt.alternative.version)] = -(
-            max(weighted) + spec.augmentation * math.fsum(weighted)
-        )
-    return result
+def _reference_point_score(spec: ReferencePointSpec, alt: DisplayedAlternative) -> float:
+    """Return negated Wierzbicki achievement score for one alternative (higher is better)."""
+    gaps = _directed_gaps(spec, alt)
+    weighted = [w * g for w, g in zip(spec.weights, gaps, strict=True)]
+    return -(max(weighted) + spec.augmentation * math.fsum(weighted))
+
+
+def _check_finite_sequence(values: Sequence[float], label: str) -> None:
+    """Reject booleans and nonfinite values in numeric protocol inputs."""
+    for val in values:
+        if type(val) is bool or not math.isfinite(val):  # pylint: disable=unidiomatic-typecheck
+            raise ValueError(f"{label} must contain only finite non-boolean floats")
+
+
+def _direct_score(
+    config: PreferenceInferenceConfig,
+    direct_weights: Sequence[float],
+    alt: DisplayedAlternative,
+) -> float:
+    """Score one displayed alternative using direct linear weights with schema check."""
+    expected = tuple(item.spec for item in config.attributes)
+    if tuple(s.spec for s in alt.attributes) != expected:
+        raise ValueError("Alternative attributes differ from configured attribute schemas/units")
+    return math.fsum(
+        w * float(s.value) for w, s in zip(direct_weights, alt.attributes, strict=True) if s.value is not None
+    )
 
 
 def evaluate_preference_protocol(
@@ -604,7 +622,7 @@ def evaluate_preference_protocol(
     reference_point : ReferencePointSpec
         Multiobjective aspiration point and weights.
     alternatives : sequence of DisplayedAlternative
-        Candidate multiobjective alternatives.
+        Candidate multiobjective alternatives (unique references required).
     judgments : sequence of HumanJudgment
         All available human judgments; only judgments matching ``lineage`` with
         ``available_at <= cutoff`` enter training. Later judgments are evaluated
@@ -615,10 +633,10 @@ def evaluate_preference_protocol(
         Active preference lineage; judgments from other lineages are excluded
         from training.
     direct_weights : sequence of float
-        Explicit direct-utility linear weights for the direct-specification
+        Explicit finite direct-utility linear weights for the direct-specification
         baseline.
     domain_objectives : sequence of float
-        Separate domain objective values (higher is better) aligned with
+        Separate finite domain objective values (higher is better) aligned with
         ``alternatives``.
     feasible_flags : sequence of bool or None, optional
         Feasibility mask aligned with ``alternatives``.
@@ -635,6 +653,9 @@ def evaluate_preference_protocol(
         raise ValueError("direct_weights length must match configured attributes")
     if len(domain_objectives) != len(alternatives):
         raise ValueError("domain_objectives length must match alternatives")
+    _check_finite_sequence(direct_weights, "direct_weights")
+    _check_finite_sequence(domain_objectives, "domain_objectives")
+    ordered_references(tuple(a.alternative for a in alternatives))
     flags = (True,) * len(alternatives) if feasible_flags is None else tuple(feasible_flags)
     if len(flags) != len(alternatives):
         raise ValueError("feasible_flags length must match alternatives length")
@@ -649,25 +670,29 @@ def evaluate_preference_protocol(
     alt_map = {(a.alternative.id, a.alternative.version): domain_objectives[i] for i, a in enumerate(alternatives)}
     feasible_items = [(i, a, domain_objectives[i]) for i, a in enumerate(alternatives) if flags[i]]
 
-    direct_scores = {
-        (a.alternative.id, a.alternative.version): math.fsum(
-            w * float(s.value) for w, s in zip(direct_weights, a.attributes, strict=True) if s.value is not None
-        )
-        for a in alternatives
-    }
-    inferred_scores = {(a.alternative.id, a.alternative.version): owner.score(a) for a in alternatives}
+    def _no_pref_scorer(alt: DisplayedAlternative) -> float | None:
+        """Return candidate domain objective or None for unseen alternatives."""
+        return alt_map.get((alt.alternative.id, alt.alternative.version))
+
+    def _direct_scorer(alt: DisplayedAlternative) -> float:
+        """Return direct linear utility score for one displayed alternative."""
+        return _direct_score(config, direct_weights, alt)
+
+    def _rp_scorer(alt: DisplayedAlternative) -> float:
+        """Return negated Wierzbicki achievement score for one displayed alternative."""
+        return _reference_point_score(reference_point, alt)
+
     rp_decision = select_reference_point_alternative(reference_point, alternatives, feasible_flags=flags)
-    rp_scores = _reference_point_scores(reference_point, alternatives)
     rp_obj = alt_map[(rp_decision.selected.id, rp_decision.selected.version)] if rp_decision.selected else None
 
     comparisons = (
-        _compare_scored_method("no_preference", alt_map, feasible_items, held_out),
-        _compare_scored_method("direct_utility", direct_scores, feasible_items, held_out),
-        _compare_scored_method("inferred_pairwise", inferred_scores, feasible_items, held_out),
+        _compare_scored_method("no_preference", _no_pref_scorer, feasible_items, held_out),
+        _compare_scored_method("direct_utility", _direct_scorer, feasible_items, held_out),
+        _compare_scored_method("inferred_pairwise", owner.score, feasible_items, held_out),
         PreferenceMethodComparison(
             method="reference_point",
             selected_alternative=rp_decision.selected,
-            held_out_judgment_accuracy=_held_out_accuracy(rp_scores, held_out),
+            held_out_judgment_accuracy=_held_out_accuracy(_rp_scorer, held_out),
             domain_objective_value=rp_obj,
             feasible=rp_decision.selected is not None,
         ),
