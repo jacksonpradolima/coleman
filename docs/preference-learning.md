@@ -3,7 +3,7 @@
 COLEMAN separates explicit preference controls (`InitialPrior` and declared
 target mixtures in `coleman.objectives.preferences` and
 `coleman.objectives.controls`) from optional preference inference and
-reference-point search (`coleman.objectives.preference_support`). No-preference
+reference-point search (`coleman.learning.preference_support`). No-preference
 and direct-utility modes remain operational in every run.
 
 ## Ordinal pairwise inference vs. cardinal utility

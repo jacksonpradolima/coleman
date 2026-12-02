@@ -14,8 +14,7 @@ from collections.abc import Sequence
 from coleman.core.identity import Reference
 from coleman.core.primitives import fingerprint
 from coleman.core.temporal import Timestamp
-from coleman.objectives.bindings import DefinitionBinding
-from coleman.objectives.preference_support_contracts import (
+from coleman.learning.preference_support_contracts import (
     DisplayedAlternative,
     EvidenceDisposition,
     HumanJudgment,
@@ -27,6 +26,7 @@ from coleman.objectives.preference_support_contracts import (
     ReferencePointSpec,
     RespondentBurden,
 )
+from coleman.objectives.bindings import DefinitionBinding
 from coleman.state.contracts import AlgorithmState, StateBinding
 
 PREFERENCE_CODEC = Reference(id="ordinal-pairwise-preference-state", version="1")
@@ -138,6 +138,26 @@ def _damped_step(
     raise ValueError("Preference damped Newton line search failed to find a descent step")
 
 
+def _gradient_and_hessian(
+    theta: Sequence[float],
+    pairs: Sequence[tuple[tuple[float, ...], float]],
+    regularization: float,
+) -> tuple[list[float], list[list[float]]]:
+    """Compute exact L2-regularized Bradley-Terry gradient and SPD Hessian."""
+    dim = len(theta)
+    grad = [regularization * theta[i] for i in range(dim)]
+    hess = [[regularization if i == j else 0.0 for j in range(dim)] for i in range(dim)]
+    for diff, sign in pairs:
+        margin = math.fsum(theta[i] * diff[i] for i in range(dim))
+        prob_wrong = _sigmoid(-sign * margin)
+        weight = prob_wrong * (1.0 - prob_wrong)
+        for i in range(dim):
+            grad[i] -= sign * prob_wrong * diff[i]
+            for j in range(dim):
+                hess[i][j] += weight * diff[i] * diff[j]
+    return grad, hess
+
+
 def _fit_bradley_terry_l2(
     dim: int,
     pairs: Sequence[tuple[tuple[float, ...], float]],
@@ -150,16 +170,7 @@ def _fit_bradley_terry_l2(
         return (0.0,) * dim
     theta = [0.0] * dim
     for _ in range(max_iterations):
-        grad = [regularization * theta[i] for i in range(dim)]
-        hess = [[regularization if i == j else 0.0 for j in range(dim)] for i in range(dim)]
-        for diff, sign in pairs:
-            margin = math.fsum(theta[i] * diff[i] for i in range(dim))
-            prob_wrong = _sigmoid(-sign * margin)
-            weight = prob_wrong * (1.0 - prob_wrong)
-            for i in range(dim):
-                grad[i] -= sign * prob_wrong * diff[i]
-                for j in range(dim):
-                    hess[i][j] += weight * diff[i] * diff[j]
+        grad, hess = _gradient_and_hessian(theta, pairs, regularization)
         if max(abs(g) for g in grad) <= tolerance:
             return tuple(theta)
         step = _solve_spd(hess, grad)

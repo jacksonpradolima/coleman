@@ -16,14 +16,13 @@ from coleman.core.identity import Reference
 from coleman.core.numeric import Scalar, ScalarSpec
 from coleman.core.primitives import fingerprint
 from coleman.core.units import UnitSemantics
-from coleman.objectives.bindings import DefinitionLineage
-from coleman.objectives.preference_support import (
+from coleman.learning.preference_support import (
     PreferenceLearnerOwner,
     compute_respondent_burden,
     evaluate_preference_protocol,
     select_reference_point_alternative,
 )
-from coleman.objectives.preference_support_contracts import (
+from coleman.learning.preference_support_contracts import (
     DisplayedAlternative,
     HumanJudgment,
     JudgmentOutcome,
@@ -32,6 +31,7 @@ from coleman.objectives.preference_support_contracts import (
     PreferenceStatePayload,
     ReferencePointSpec,
 )
+from coleman.objectives.bindings import DefinitionLineage
 from coleman.state.codec import read_algorithm_state
 
 _EMPTY_LINEAGE = DefinitionLineage(source=None, source_fingerprint=None, declared_at=None, supersedes=None)
@@ -363,7 +363,7 @@ def test_query_budget_duplicate_unit_mismatch_checkpoint_and_cold_import(tmp_pat
 
     # Cold-import boundary: no optional scientific/CLI backends imported
     probe = (
-        "import sys; import coleman.objectives.preference_support; "
+        "import sys; import coleman.learning.preference_support; "
         "bad = [m for m in ('numpy', 'polars', 'scipy', 'click', 'duckdb') if m in sys.modules]; "
         "assert not bad, bad"
     )
@@ -412,13 +412,13 @@ def test_noneditable_installed_wheel_outside_checkout(tmp_path: Path):
     script = (
         "import sys; from datetime import UTC, datetime; from pathlib import Path; "
         "sys.path.append(sys.argv[1]); "
-        "import coleman.objectives.preference_support as ps; "
+        "import coleman.learning.preference_support as ps; "
         "from coleman.core.identity import Reference; "
         "from coleman.core.numeric import Scalar, ScalarSpec; "
         "from coleman.core.primitives import fingerprint; "
         "from coleman.core.units import UnitSemantics; "
         "from coleman.objectives.bindings import DefinitionLineage; "
-        "from coleman.objectives.preference_support_contracts import ("
+        "from coleman.learning.preference_support_contracts import ("
         "DisplayedAlternative, HumanJudgment, ObjectiveAttributeSpec, PreferenceInferenceConfig); "
         "mod_path = Path(ps.__file__).resolve(); "
         "assert mod_path.is_relative_to(Path(sys.argv[2]).resolve()), mod_path; "
