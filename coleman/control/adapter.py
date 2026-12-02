@@ -140,6 +140,31 @@ def _rng_digest(seed: int, draws: int) -> str:
     return fingerprint({"rng_seed": seed, "rng_draws": draws})
 
 
+def _resolve_intervention(
+    proposed_action: Reference,
+    constraint_override: tuple[Reference, str] | None,
+) -> tuple[Reference, ActionIntervention]:
+    """Validate proposed/override actions and build the ActionIntervention record."""
+    if proposed_action not in _VALID_ACTIONS:
+        raise ValueError(f"Unknown control action: {proposed_action.id}@{proposed_action.version}")
+    if constraint_override is None:
+        return proposed_action, ActionIntervention(
+            proposed_action=proposed_action,
+            executed_action=proposed_action,
+            intervened=False,
+            intervention_reason=None,
+        )
+    executed_action, reason = constraint_override
+    if executed_action not in _VALID_ACTIONS:
+        raise ValueError(f"Unknown override action: {executed_action.id}@{executed_action.version}")
+    return executed_action, ActionIntervention(
+        proposed_action=proposed_action,
+        executed_action=executed_action,
+        intervened=True,
+        intervention_reason=reason,
+    )
+
+
 class InventoryControlEnv:
     """Deterministic finite-state controlled inventory environment with owned RNG.
 
@@ -327,27 +352,7 @@ class InventoryControlEnv:
         prev = self._state.payload
         if prev.terminated or prev.truncated:
             raise ValueError("Cannot step a terminated or truncated episode; call reset() first")
-        if proposed_action not in _VALID_ACTIONS:
-            raise ValueError(f"Unknown control action: {proposed_action.id}@{proposed_action.version}")
-
-        if constraint_override is not None:
-            executed_action, reason = constraint_override
-            if executed_action not in _VALID_ACTIONS:
-                raise ValueError(f"Unknown override action: {executed_action.id}@{executed_action.version}")
-            intervention = ActionIntervention(
-                proposed_action=proposed_action,
-                executed_action=executed_action,
-                intervened=True,
-                intervention_reason=reason,
-            )
-        else:
-            executed_action = proposed_action
-            intervention = ActionIntervention(
-                proposed_action=proposed_action,
-                executed_action=executed_action,
-                intervened=False,
-                intervention_reason=None,
-            )
+        executed_action, intervention = _resolve_intervention(proposed_action, constraint_override)
 
         rng = _rng_at(prev.rng_seed, prev.rng_draws)
         noise = (rng.random() - 0.5) * 2.0 * self._config.noise_scale if self._config.noise_scale > 0.0 else 0.0
