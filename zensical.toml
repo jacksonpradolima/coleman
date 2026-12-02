@@ -155,6 +155,7 @@ nav = [
       { "External ecosystem assessment" = "ecosystem-interoperability.md" },
       { "When to add an expert method" = "adaptive-expert-feasibility.md" },
       { "Hierarchical task pooling" = "hierarchical-pooling.md" },
+      { "Preference learning and multiobjective support" = "preference-learning.md" },
       { "Integration and release" = "v5-release-integration.md" }
     ] },
     { "Compatibility archive" = [
