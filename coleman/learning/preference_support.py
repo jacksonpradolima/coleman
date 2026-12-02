@@ -178,6 +178,16 @@ def _fit_bradley_terry_l2(
     raise ValueError("Preference damped Newton solver did not converge within max_iterations")
 
 
+def _canonical_pair_vote(item: HumanJudgment) -> tuple[tuple[str, str], int]:
+    """Return canonical unordered pair key and oriented decisive vote (+1 / -1)."""
+    left_key = _judgment_key(item.left.alternative)
+    right_key = _judgment_key(item.right.alternative)
+    prefer_left = item.outcome == "prefer_left"
+    if left_key < right_key:
+        return (left_key, right_key), (1 if prefer_left else -1)
+    return (right_key, left_key), (-1 if prefer_left else 1)
+
+
 def compute_respondent_burden(
     judgments: Sequence[HumanJudgment],
     query_budget: int,
@@ -207,14 +217,7 @@ def compute_respondent_burden(
             abstains += 1
         else:
             decisive += 1
-            left_key = _judgment_key(item.left.alternative)
-            right_key = _judgment_key(item.right.alternative)
-            if left_key < right_key:
-                canon = (left_key, right_key)
-                vote = 1 if item.outcome == "prefer_left" else -1
-            else:
-                canon = (right_key, left_key)
-                vote = -1 if item.outcome == "prefer_left" else 1
+            canon, vote = _canonical_pair_vote(item)
             pair_votes.setdefault(canon, set()).add(vote)
     inconsistent = sum(1 for votes in pair_votes.values() if len(votes) > 1)
     return RespondentBurden(
