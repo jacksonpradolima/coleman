@@ -22825,9 +22825,8 @@ Continue with the [state API](api/state.md),
 
 When an action changes future inventory, cache contents, fuzzing corpus state,
 or reachable observations, independent contextual replay is no longer valid.
-`coleman.control` specifies an optional Gymnasium-comparable stateful control
-adapter that marks this boundary explicitly instead of implying bandit
-guarantees.
+`coleman.control` defines an optional Gymnasium-comparable stateful control
+adapter that makes this boundary explicit.
 
 ## Problem regimes and replay admissibility
 
@@ -22846,17 +22845,17 @@ regime.
 
 ## Why identical instantaneous rewards diverge
 
-`InventoryControlEnv` provides a finite-state controlled inventory environment
-with two actions (`preserve` and `consume_high`), owned deterministic RNG, and
+`InventoryControlEnv` models a finite-state controlled inventory problem with
+two actions (`preserve` and `consume_high`), owned deterministic RNG, and
 separate `terminated` and `truncated` flags matching the
-[Gymnasium environment API](https://gymnasium.farama.org/api/env/):
+[Gymnasium environment API](https://gymnasium.farama.org/api/env/).
 
-- Starting from `inventory = 2` with `horizon = 2`, both `preserve` and
-  `consume_high` return instantaneous reward `1.0` at step 0.
-- `consume_high` depletes inventory from `2` to `0`, triggering
-  `terminated = True` and yielding total return `1.0` (cost `0.25`).
-- `preserve` keeps inventory at `2`, reaches step 2 with `truncated = True`,
-  and yields total return `2.0` (cost `0.20`).
+Starting from `inventory = 2` with `horizon = 2`, both `preserve` and
+`consume_high` return instantaneous reward `1.0` at step 0. `consume_high`
+depletes inventory from `2` to `0`, sets `terminated = True`, and ends with
+total return `1.0` and cost `0.25`. `preserve` keeps inventory at `2`, reaches
+step 2 with `truncated = True`, and ends with total return `2.0` and cost
+`0.20`.
 
 ```mermaid
 stateDiagram-v2
@@ -22869,28 +22868,30 @@ stateDiagram-v2
 
 ## Gymnasium comparison and scope limits
 
-COLEMAN keeps `coleman.control` dependency-free (`pydantic` and stdlib only)
-instead of bundling a reinforcement-learning stack:
+`coleman.control` depends only on `pydantic` and the Python standard library.
+It matches Gymnasium's explicit `reset(seed=...)`, `step(...)`, separate
+`terminated` and `truncated` flags, and deterministic owned RNG state.
 
-- **Gymnasium alignment:** explicit `reset(seed=...)`, `step(...)`, separate
-  `terminated` vs. `truncated` flags, and deterministic owned RNG state.
-- **Added audit contracts:** `ActionIntervention` records proposed vs. executed
-  actions and constraint override reasons; `ControlTransition` records
-  instantaneous reward separately from path-level `step_cost`;
-  `commit_state_atomically` and `load_latest_committed_state` persist
-  checkpoints via `os.replace` while ignoring unrenamed `.tmp` crash files.
-- **No RL framework by default:** PPO, GRPO, deep RL stacks, and hosted
-  execution remain out of scope.
+On top of that interface, `ActionIntervention` logs proposed vs. executed
+actions and constraint override reasons, and `ControlTransition` records
+instantaneous reward separately from path-level `step_cost`.
+`commit_state_atomically` writes each checkpoint to a unique staging file and
+publishes it immutably with `os.link` (refusing to overwrite existing
+generations), while `load_latest_committed_state` selects the highest integer
+generation and ignores unrenamed `.tmp` crash artifacts. PPO, GRPO, deep RL
+stacks, and hosted execution remain out of scope.
 
 ## Simulator mechanics vs. external side effects
 
-- **Simulator provenance:** `TransitionSource = "modeled_simulator"` verifies
-  state transitions, accounting, and crash recovery only. Simulator mechanics
-  do not establish real-world causal validity.
-- **No exactly-once physical execution:** local checkpointing cannot prove an
-  external system executed an action exactly once. Live trading, cache
-  mutation, or laboratory automation remains a host adapter responsibility with
-  explicit `EffectReconciliationStatus` reconciliation.
+`InventoryEnvConfig` restricts `source` to `"modeled_simulator"` so local
+synthetic runs cannot be serialized as external observations. Simulator
+mechanics test transitions, accounting, and crash recovery only; they do not
+establish real-world causal validity.
+
+Local checkpointing cannot prove an external system executed an action exactly
+once. Live trading, cache mutation, and laboratory automation remain host
+adapter responsibilities with explicit `EffectReconciliationStatus`
+reconciliation.
 
 ## Primary references
 
