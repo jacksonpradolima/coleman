@@ -17071,11 +17071,11 @@ conditions under which a score is meaningful.
 
 # Preference learning and multiobjective decision support
 
-COLEMAN separates explicit preference controls (`InitialPrior` and declared
-target mixtures in `coleman.objectives.preferences` and
-`coleman.objectives.controls`) from optional preference inference and
-reference-point search (`coleman.learning.preference_support`). No-preference
-and direct-utility modes remain operational in every run.
+COLEMAN keeps explicit preference controls (`InitialPrior` and declared target
+mixtures in `coleman.objectives.preferences` and `coleman.objectives.controls`)
+separate from optional preference inference and reference-point search in
+`coleman.learning.preference_support`. No-preference and direct-utility modes
+remain operational in every run.
 
 ## Ordinal pairwise inference vs. cardinal utility
 
@@ -17089,27 +17089,31 @@ $$
 + \frac{\lambda}{2}\|\theta\|_2^2
 $$
 
-Pairwise votes define an ordinal ranking score and never become monetary
-expected utility. Ties and abstentions are recorded in `RespondentBurden` and
-excluded from binary vote updates instead of being coerced to zero.
+Pairwise votes produce an ordinal ranking score, never monetary expected
+utility. `RespondentBurden` records ties and abstentions separately and
+excludes them from binary vote updates without coercing them to zero.
 
 ## Wierzbicki reference-point search
 
-`select_reference_point_alternative` evaluates feasible multiobjective
-alternatives against a declared aspiration vector $z^*$ (`ReferencePointSpec`),
-positive weights $w$, and augmentation $\rho > 0$:
+`select_reference_point_alternative` ranks feasible multiobjective alternatives
+against a declared aspiration vector $z^*$ (`ReferencePointSpec`), positive
+weights $w$, and augmentation $\rho > 0$:
 
 $$
 s(x; z^*, w, \rho) = \max_{j} w_j\,d_j(x_j, z^*_j) + \rho \sum_{j} w_j\,d_j(x_j, z^*_j)
 $$
 
-where $d_j = x_j - z^*_j$ for minimized attributes and $d_j = z^*_j - x_j$ for
-maximized attributes. If no feasible alternative meets every aspiration
+Here $d_j = x_j - z^*_j$ for minimized attributes and $d_j = z^*_j - x_j$ for
+maximized attributes. When no feasible alternative meets every aspiration
 coordinate, the result sets `aspiration_feasible=False` and returns
-`status="impossible_aspiration_projected"` instead of fabricating an infeasible
-point.
+`status="impossible_aspiration_projected"` so callers see the projection
+directly and never receive an infeasible point.
 
 ## Causal judgment flow and state separation
+
+Human preference state stays separate from outcome feedback. Late preference
+updates (`available_at > cutoff`) and judgments from another lineage never
+alter earlier decisions.
 
 ```mermaid
 flowchart LR
@@ -17121,16 +17125,13 @@ flowchart LR
     Search --> Report
 ```
 
-Human preference state stays separate from outcome feedback. Late preference
-updates (`available_at > cutoff`) or judgments from another lineage never alter
-earlier decisions.
+## Separate reporting and evidence limits
 
-## Separate reporting and honest evidence limits
+`evaluate_preference_protocol` reports four quantities separately so callers
+can inspect tradeoffs without collapsing them into one score:
 
-`evaluate_preference_protocol` reports four quantities separately without
-collapsing them into one score:
-
-1. Held-out decisive judgment accuracy (`held_out_judgment_accuracy`).
+1. Held-out decisive judgment accuracy (`held_out_judgment_accuracy`) scored on
+   each judgment's actual displayed alternatives.
 2. Respondent query burden (`queries_used`, `query_budget`, ties, abstentions,
    and contradictory pairs).
 3. Constraint feasibility (`feasible`, `aspiration_feasible`).
