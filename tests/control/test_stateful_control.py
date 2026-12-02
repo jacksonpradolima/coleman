@@ -174,9 +174,13 @@ def test_crash_around_transition_commit_owned_rng_and_intervention_logging(tmp_p
     assert env_restarted.export_state().to_json() == env_live.export_state().to_json()
 
     # Commit generation 1_000_000 and verify numeric sort selects 1_000_000 over 999_999
-    commit_state_atomically(ckpt_dir, 1_000_000, env_live.export_state())
+    final_state = env_live.export_state()
+    commit_state_atomically(ckpt_dir, 1_000_000, final_state)
     latest_after = load_latest_committed_state(ckpt_dir, expected_binding=env_live.binding)
     assert latest_after.payload.step == 2
+    # Duplicate generation commit rejected immutably (concurrent writer safety)
+    with pytest.raises(FileExistsError):
+        commit_state_atomically(ckpt_dir, 1_000_000, final_state)
 
 
 def test_missing_state_bad_intervention_future_version_and_cold_import():
@@ -222,6 +226,14 @@ def test_missing_state_bad_intervention_future_version_and_cold_import():
     bad_state_data = {**env_check.export_state().payload.model_dump(mode="python"), "inventory_level": 99}
     with pytest.raises(ValueError, match="max_inventory"):
         payload_cls.model_validate(bad_state_data)
+
+    bad_draws_data = {**env_check.export_state().payload.model_dump(mode="python"), "rng_draws": 100}
+    with pytest.raises(ValueError, match="rng_draws"):
+        payload_cls.model_validate(bad_draws_data)
+
+    bad_source_cfg = {**cfg.model_dump(mode="python"), "source": "observed_external"}
+    with pytest.raises(ValueError):
+        InventoryEnvConfig.model_validate(bad_source_cfg)
     bad_ver = json.loads(cfg.to_json())
     bad_ver["schema_version"] = 99
     with pytest.raises(ValueError):

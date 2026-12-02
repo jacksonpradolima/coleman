@@ -14,6 +14,7 @@ import math
 import os
 import random
 import re
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -437,12 +438,15 @@ class InventoryControlEnv:
         self._state = checked
 
 
+_MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024
+
+
 def commit_state_atomically(
     directory: Path,
     generation: int,
     state: AlgorithmState[ControlAdapterState],
 ) -> Path:
-    """Persist one control state generation atomically via ``os.replace``.
+    """Persist one control state generation immutably via unique staging and hard-link publish.
 
     Parameters
     ----------
@@ -457,14 +461,27 @@ def commit_state_atomically(
     -------
     pathlib.Path
         Committed checkpoint path ``step-<generation>.json``.
+
+    Raises
+    ------
+    ValueError
+        If ``generation`` is not a positive integer or encoded state exceeds 16 MiB.
+    FileExistsError
+        If ``generation`` was already committed by another writer.
     """
     if type(generation) is not int or generation < 1:  # pylint: disable=unidiomatic-typecheck
         raise ValueError("Checkpoint generation must be a positive integer >= 1")
+    encoded = state.to_json().encode("utf-8")
+    if len(encoded) > _MAX_CHECKPOINT_BYTES:
+        raise ValueError("Control checkpoint exceeds 16 MiB reader ceiling")
     directory.mkdir(parents=True, exist_ok=True)
-    staged = directory / f"step-{generation:06d}.json.tmp"
+    staged = directory / f".step-{generation:06d}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
     committed = directory / f"step-{generation:06d}.json"
-    staged.write_text(state.to_json(), encoding="utf-8")
-    os.replace(staged, committed)
+    staged.write_bytes(encoded)
+    try:
+        os.link(staged, committed)
+    finally:
+        staged.unlink(missing_ok=True)
     return committed
 
 
@@ -490,7 +507,7 @@ def load_latest_committed_state(
     Raises
     ------
     ValueError
-        If no committed checkpoint exists or validation fails.
+        If no committed checkpoint exists, file exceeds 16 MiB, or validation fails.
     """
     candidates: list[tuple[int, Path]] = []
     for path in directory.glob("step-*.json"):
@@ -500,6 +517,8 @@ def load_latest_committed_state(
     if not candidates:
         raise ValueError("No committed control checkpoint found")
     _, latest_path = max(candidates, key=lambda pair: pair[0])
+    if latest_path.stat().st_size > _MAX_CHECKPOINT_BYTES:
+        raise ValueError("Committed control checkpoint exceeds 16 MiB reader ceiling")
     return read_algorithm_state(
         latest_path.read_text(encoding="utf-8"),
         payload_type=ControlAdapterState,

@@ -8,6 +8,7 @@ reconciliation explicitly without claiming exactly-once physical execution.
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
@@ -194,7 +195,7 @@ class InventoryEnvConfig(CoreContract):
         default_factory=lambda: UnitSemantics(unit="1", meaning="step-operational-cost-v1")
     )
     noise_scale: Annotated[Binary64, Field(ge=0.0, le=1.0)] = 0.0
-    source: TransitionSource = "modeled_simulator"
+    source: Literal["modeled_simulator"] = "modeled_simulator"
 
     @model_validator(mode="after")
     def _validate_bounds(self) -> Self:
@@ -202,6 +203,40 @@ class InventoryEnvConfig(CoreContract):
         if self.initial_inventory > self.max_inventory:
             raise ValueError("initial_inventory cannot exceed max_inventory")
         return self
+
+
+def _validate_transition_chain(state: ControlAdapterState) -> None:
+    """Verify initial state, transition continuity, totals and terminal/horizon flags."""
+    if not state.transitions:
+        if state.inventory_level != state.config.initial_inventory:
+            raise ValueError("Step-0 ControlAdapterState inventory_level must equal initial_inventory")
+        if not math.isclose(state.cumulative_reward, 0.0, abs_tol=1e-12) or not math.isclose(
+            state.cumulative_cost, 0.0, abs_tol=1e-12
+        ):
+            raise ValueError("Step-0 ControlAdapterState cumulative totals must be 0.0")
+        return
+
+    first = state.transitions[0]
+    if first.before_state.step != 0 or first.before_state.inventory.value != float(state.config.initial_inventory):
+        raise ValueError("First transition must start at step 0 with config.initial_inventory")
+    for idx, trans in enumerate(state.transitions):
+        if trans.before_state.step != idx:
+            raise ValueError("Transition history steps must be contiguous from 0")
+        if idx > 0:
+            prev = state.transitions[idx - 1]
+            if prev.terminated or prev.truncated:
+                raise ValueError("Transition history cannot continue after a terminated or truncated step")
+            if trans.before_state != prev.after_state:
+                raise ValueError("Transition history before_state must equal previous after_state")
+    if state.transitions[-1].after_state != state.current_state:
+        raise ValueError("Final transition after_state must equal current_state")
+
+    exp_reward = math.fsum(float(t.instantaneous_reward.value or 0.0) for t in state.transitions)
+    exp_cost = math.fsum(float(t.step_cost.value or 0.0) for t in state.transitions)
+    if not math.isclose(state.cumulative_reward, exp_reward, rel_tol=1e-11, abs_tol=1e-12):
+        raise ValueError("ControlAdapterState cumulative_reward differs from transition sum")
+    if not math.isclose(state.cumulative_cost, exp_cost, rel_tol=1e-11, abs_tol=1e-12):
+        raise ValueError("ControlAdapterState cumulative_cost differs from transition sum")
 
 
 class ControlAdapterState(CoreContract):
@@ -250,15 +285,27 @@ class ControlAdapterState(CoreContract):
 
     @model_validator(mode="after")
     def _validate_state_invariants(self) -> Self:
-        """Keep persisted control state cross-field invariants coherent."""
+        """Keep persisted control state cross-field invariants, RNG draws and history coherent."""
+        if self.regime != "stateful_sequential":
+            raise ValueError("ControlAdapterState requires regime='stateful_sequential'")
         if self.inventory_level > self.config.max_inventory:
             raise ValueError("ControlAdapterState inventory_level cannot exceed config.max_inventory")
+        if self.step > self.config.horizon:
+            raise ValueError("ControlAdapterState step cannot exceed config.horizon")
         if self.cumulative_cost < 0.0:
             raise ValueError("ControlAdapterState cumulative_cost must be non-negative")
         if self.current_state.step != self.step or len(self.transitions) != self.step:
             raise ValueError("ControlAdapterState step, current_state.step and len(transitions) must agree")
         if self.current_state.inventory.value != float(self.inventory_level):
             raise ValueError("ControlAdapterState current_state.inventory must match inventory_level")
+        expected_draws = self.step if self.config.noise_scale > 0.0 else 0
+        if self.rng_draws != expected_draws:
+            raise ValueError("ControlAdapterState rng_draws must match step when noise_scale > 0 else 0")
+        expected_terminated = self.inventory_level == 0
+        expected_truncated = (not expected_terminated) and (self.step >= self.config.horizon)
+        if self.terminated != expected_terminated or self.truncated != expected_truncated:
+            raise ValueError("ControlAdapterState terminated/truncated flags contradict inventory and horizon")
+        _validate_transition_chain(self)
         return self
 
 
