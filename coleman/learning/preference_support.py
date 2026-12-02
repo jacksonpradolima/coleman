@@ -180,12 +180,12 @@ def _fit_bradley_terry_l2(
 
 def _canonical_pair_vote(item: HumanJudgment) -> tuple[tuple[str, str], int]:
     """Return canonical unordered pair key and oriented decisive vote (+1 / -1)."""
-    left_key = _judgment_key(item.left.alternative)
-    right_key = _judgment_key(item.right.alternative)
-    prefer_left = item.outcome == "prefer_left"
+    left_key = f"{item.left.alternative.id}@{item.left.alternative.version}"
+    right_key = f"{item.right.alternative.id}@{item.right.alternative.version}"
+    direction = 1 if item.outcome == "prefer_left" else -1
     if left_key < right_key:
-        return (left_key, right_key), (1 if prefer_left else -1)
-    return (right_key, left_key), (-1 if prefer_left else 1)
+        return (left_key, right_key), direction
+    return (right_key, left_key), -direction
 
 
 def compute_respondent_burden(
