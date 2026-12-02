@@ -205,29 +205,39 @@ class InventoryEnvConfig(CoreContract):
         return self
 
 
+def _validate_step0_state(state: ControlAdapterState) -> None:
+    """Verify step-0 inventory and zero cumulative totals."""
+    if state.inventory_level != state.config.initial_inventory:
+        raise ValueError("Step-0 ControlAdapterState inventory_level must equal initial_inventory")
+    if not math.isclose(state.cumulative_reward, 0.0, abs_tol=1e-12) or not math.isclose(
+        state.cumulative_cost, 0.0, abs_tol=1e-12
+    ):
+        raise ValueError("Step-0 ControlAdapterState cumulative totals must be 0.0")
+
+
+def _validate_transition_links(transitions: tuple[ControlTransition, ...]) -> None:
+    """Verify contiguous step indices, state linkage, and no post-terminal continuation."""
+    for idx, trans in enumerate(transitions):
+        if trans.before_state.step != idx:
+            raise ValueError("Transition history steps must be contiguous from 0")
+        if idx == 0:
+            continue
+        prev = transitions[idx - 1]
+        if prev.terminated or prev.truncated:
+            raise ValueError("Transition history cannot continue after a terminated or truncated step")
+        if trans.before_state != prev.after_state:
+            raise ValueError("Transition history before_state must equal previous after_state")
+
+
 def _validate_transition_chain(state: ControlAdapterState) -> None:
     """Verify initial state, transition continuity, totals and terminal/horizon flags."""
     if not state.transitions:
-        if state.inventory_level != state.config.initial_inventory:
-            raise ValueError("Step-0 ControlAdapterState inventory_level must equal initial_inventory")
-        if not math.isclose(state.cumulative_reward, 0.0, abs_tol=1e-12) or not math.isclose(
-            state.cumulative_cost, 0.0, abs_tol=1e-12
-        ):
-            raise ValueError("Step-0 ControlAdapterState cumulative totals must be 0.0")
+        _validate_step0_state(state)
         return
-
     first = state.transitions[0]
     if first.before_state.step != 0 or first.before_state.inventory.value != float(state.config.initial_inventory):
         raise ValueError("First transition must start at step 0 with config.initial_inventory")
-    for idx, trans in enumerate(state.transitions):
-        if trans.before_state.step != idx:
-            raise ValueError("Transition history steps must be contiguous from 0")
-        if idx > 0:
-            prev = state.transitions[idx - 1]
-            if prev.terminated or prev.truncated:
-                raise ValueError("Transition history cannot continue after a terminated or truncated step")
-            if trans.before_state != prev.after_state:
-                raise ValueError("Transition history before_state must equal previous after_state")
+    _validate_transition_links(state.transitions)
     if state.transitions[-1].after_state != state.current_state:
         raise ValueError("Final transition after_state must equal current_state")
 
