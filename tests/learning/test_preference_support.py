@@ -359,6 +359,21 @@ def test_causal_cutoff_late_lineage_isolation_and_separate_reporting():
     at_owner.admit(j_at2)
     assert at_owner.burden.queries_used == 2
 
+    # Same alternative IDs with different displayed attribute values are distinct presentations, not contradictions
+    pres_a1 = _alt("alt-x", 1.0, 0.9)
+    pres_b1 = _alt("alt-y", 5.0, 0.2)
+    pres_a2 = _alt("alt-x", 5.0, 0.2)
+    pres_b2 = _alt("alt-y", 1.0, 0.9)
+    pres_burden = compute_respondent_burden(
+        [
+            _judgment("pres-1", pres_a1, pres_b1, "prefer_left"),
+            _judgment("pres-2", pres_a2, pres_b2, "prefer_right"),
+        ],
+        query_budget=5,
+    )
+    assert pres_burden.decisive_count == 2
+    assert pres_burden.inconsistent_pair_count == 0
+
     # Duplicate candidates and NaN weights rejected explicitly
     with pytest.raises(ValueError):
         evaluate_preference_protocol(
