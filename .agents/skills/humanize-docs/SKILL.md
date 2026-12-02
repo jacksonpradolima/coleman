@@ -140,8 +140,10 @@ passage before rewriting.
 - **No chatbot residue or document meta-narration:** remove chat wrappers,
   first sentences that merely repeat the heading above them, and meta-narration
   (`"was added to replace"`, `"the table below compares"`, `"this section is
-  organized by"`). Mention prior versions only in changelogs, release notes, and
-  migration guides.
+  organized by"`). Keep release-history narration in changelogs, release notes,
+  and migration guides, while retaining version references in ordinary guides
+  when needed for compatibility, support boundaries, artifact reading, or
+  execution/continuation limits.
 
 ## 5. Self-contained sections (`llms.txt` and human scannability)
 
