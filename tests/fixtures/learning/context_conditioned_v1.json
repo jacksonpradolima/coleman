@@ -64,7 +64,7 @@
     "regularization": 2.0,
     "schema_version": 1
   },
-  "expected_report_fingerprint": "sha256:c94b334683d30e86ed1c7362520707af41ea792c4767cac21c590c493a7b2ab9",
+  "expected_report_fingerprint": "sha256:bff458954d9dfcad7523cecaa8ce575a7cc703cd93d9b28c81130448aea8709e",
   "report": {
     "arms": [
       {
@@ -92,7 +92,7 @@
       {
         "arm_id": "context_free_hedge",
         "context_free_fallback_steps": 4,
-        "cumulative_operational_cost_flops": 24,
+        "cumulative_operational_cost_flops": 60,
         "effective_context_used_steps": 0,
         "evaluated_steps": 4,
         "mean_predictive_mse": 0.17500000000000004,

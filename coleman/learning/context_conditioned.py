@@ -378,18 +378,21 @@ class ContextConditionedLearner:
                 f"Retroactive prediction rejected: fit_cutoff ({self._fit_cutoff.isoformat()}) "
                 f"exceeds decision_cutoff ({snapshot.decision_cutoff.isoformat()})"
             )
-        phi, used, missing, reduced, enc_flops = _encode_snapshot(
+        phi, used, missing, _, enc_flops = _encode_snapshot(
             self.config.hypothesis.feature_specs,
             self.config.hypothesis.scaling_mode,
             tuple(self._scalers),
             snapshot,
         )
         phi = self._cache_pending_encoding(step_id, snapshot, phi)
-        reduced = all(math.isclose(c, 0.0, abs_tol=0.0) for c in phi[1:])
         pred_losses, solve_flops = self._predict_all_actions(phi)
         total_flops = enc_flops + solve_flops
         actions = self.config.hypothesis.action_space
         uncond_losses = self.unconditional_mean_losses()
+        query_zero = all(math.isclose(c, 0.0, abs_tol=0.0) for c in phi[1:])
+        reduced = query_zero and all(
+            math.isclose(p, u, rel_tol=0.0, abs_tol=1e-12) for p, u in zip(pred_losses, uncond_losses, strict=True)
+        )
         self._model_ops_count += total_flops
         return ContextDecision(
             schema_version=1,

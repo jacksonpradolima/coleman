@@ -202,7 +202,7 @@ def _run_hedge_baseline(
         observed_outcome_steps=len(sel_losses),
         mean_selected_loss=(math.fsum(sel_losses) / len(sel_losses)) if sel_losses else None,
         mean_predictive_mse=(sq_err_total / mse_count) if mse_count > 0 else None,
-        cumulative_operational_cost_flops=len(steps) * len(actions) * 3,
+        cumulative_operational_cost_flops=learner.model_ops_count + len(steps) * len(actions) * 3,
         effective_context_used_steps=0,
         context_free_fallback_steps=len(steps),
     )

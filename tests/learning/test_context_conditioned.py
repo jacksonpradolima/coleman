@@ -1234,3 +1234,38 @@ def test_codex_round2_snapshot_binding_arrival_order_and_duplicate_step_rejectio
     retry_learner.observe(pending)
     after_fast = next(s for s in retry_learner.to_payload().action_states if s.action == ACT_FAST).rhs_vector[1]
     assert math.isclose(after_fast - before_fast, 0.1 * (1.5 / math.sqrt(0.5)), rel_tol=0.0, abs_tol=1e-12)
+
+
+def test_codex_round3_nonzero_history_reduction_flag_and_hedge_flops() -> None:
+    """Regressions for Codex P2 findings: fitted-history reduction check and Hedge FLOPs accounting."""
+    # 1. Nonzero training history (x=1, y=0) and (x=2, y=1): query x=0 does NOT equal unconditional mean 0.5
+    cfg_raw = _make_config(scaling_mode="raw", regularization=1.0)
+    learner = ContextConditionedLearner(cfg_raw)
+    learner.observe(_full_info_step(0, queue_val=1.0, fast_loss=0.0, deep_loss=1.0))
+    learner.observe(_full_info_step(1, queue_val=2.0, fast_loss=1.0, deep_loss=0.0))
+    snap_zero = ContextSnapshot(
+        schema_version=1,
+        snapshot_id=Reference(id="q-zero-hist", version="1"),
+        decision_cutoff=_ts(20),
+        features=(
+            ContextFeatureValue(
+                feature=FEAT_QUEUE,
+                unit_semantics=QUEUE_UNIT,
+                status="observed",
+                value=0.0,
+                source_available_at=_ts(19),
+                received_at=_ts(20),
+            ),
+        ),
+    )
+    dec = learner.predict(snap_zero, Reference(id="s-zero-hist", version="1"))
+    assert dec.reduced_to_context_free is False
+
+    # 2. Hedge baseline FLOPs includes actual flushed update work (immediate > all-pending)
+    immediate_steps = [_full_info_step(i, queue_val=0.0, delay_minutes=0) for i in range(6)]
+    pending_steps = [_full_info_step(i, queue_val=0.0, delay_minutes=1000) for i in range(6)]
+    rep_imm = evaluate_context_prequential(_make_config(minimum_evidence_steps=1), immediate_steps)
+    rep_pend = evaluate_context_prequential(_make_config(minimum_evidence_steps=1), pending_steps)
+    hedge_imm = next(arm for arm in rep_imm.arms if arm.arm_id == "context_free_hedge")
+    hedge_pend = next(arm for arm in rep_pend.arms if arm.arm_id == "context_free_hedge")
+    assert hedge_imm.cumulative_operational_cost_flops > hedge_pend.cumulative_operational_cost_flops
