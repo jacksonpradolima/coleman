@@ -1,0 +1,333 @@
+{
+  "config": {
+    "forgetting_factor": 1.0,
+    "hedge_learning_rate": 1.0,
+    "hypothesis": {
+      "action_space": [
+        {
+          "id": "action-deep-suite",
+          "version": "1"
+        },
+        {
+          "id": "action-fast-suite",
+          "version": "1"
+        }
+      ],
+      "context_free_reduction_rule": "zero_context_equals_exact_unconditional_mean",
+      "feature_specs": [
+        {
+          "allow_negative": true,
+          "feature": {
+            "id": "ci-queue-depth",
+            "version": "1"
+          },
+          "missingness_policy": "explicit_indicator_and_zero_centered",
+          "origin": "pre_decision_observable",
+          "schema_version": 1,
+          "unit_semantics": {
+            "meaning": "ci-queue-depth-normalized-v1",
+            "unit": "1"
+          }
+        }
+      ],
+      "feedback_mode": "full_information",
+      "hypothesis": {
+        "id": "hyp-golden-v1",
+        "version": "1"
+      },
+      "lineage": {
+        "declared_at": "2026-06-01T12:00:00Z",
+        "source": {
+          "id": "coleman-public-tests",
+          "version": "1"
+        },
+        "source_fingerprint": "sha256:29713dee7d59dc500fd4ca0edc7751d2dcea0371bc3c37746ecb7094ef96e7b2",
+        "supersedes": null
+      },
+      "outcome_semantics": {
+        "meaning": "bounded-ci-latency-loss-v1",
+        "unit": "1"
+      },
+      "parameter_sharing": "per_action_disjoint",
+      "predictive_loss": "squared_error_bounded_01",
+      "propensity_required": false,
+      "scaling_mode": "raw",
+      "schema_version": 1,
+      "statement": "ci-queue-depth-predicts-suite-loss"
+    },
+    "minimum_evidence_steps": 4,
+    "propensity_clip_min": 0.05,
+    "reference": {
+      "id": "cfg-golden-v1",
+      "version": "1"
+    },
+    "regularization": 2.0,
+    "schema_version": 1
+  },
+  "expected_report_fingerprint": "sha256:bff458954d9dfcad7523cecaa8ce575a7cc703cd93d9b28c81130448aea8709e",
+  "report": {
+    "arms": [
+      {
+        "arm_id": "context_conditioned",
+        "context_free_fallback_steps": 0,
+        "cumulative_operational_cost_flops": 444,
+        "effective_context_used_steps": 4,
+        "evaluated_steps": 4,
+        "mean_predictive_mse": 0.12547193877551024,
+        "mean_selected_loss": 0.5,
+        "observed_outcome_steps": 4,
+        "schema_version": 1
+      },
+      {
+        "arm_id": "context_free_unconditional",
+        "context_free_fallback_steps": 4,
+        "cumulative_operational_cost_flops": 62,
+        "effective_context_used_steps": 0,
+        "evaluated_steps": 4,
+        "mean_predictive_mse": 0.17500000000000004,
+        "mean_selected_loss": 0.8,
+        "observed_outcome_steps": 4,
+        "schema_version": 1
+      },
+      {
+        "arm_id": "context_free_hedge",
+        "context_free_fallback_steps": 4,
+        "cumulative_operational_cost_flops": 60,
+        "effective_context_used_steps": 0,
+        "evaluated_steps": 4,
+        "mean_predictive_mse": 0.17500000000000004,
+        "mean_selected_loss": 0.5436968918677386,
+        "observed_outcome_steps": 4,
+        "schema_version": 1
+      }
+    ],
+    "comparable_outcome_steps": 4,
+    "config_fingerprint": "sha256:7e628dd150c35fdec5e180419d118a157241face69f428a2ea2941a44b9260eb",
+    "delta_vs_unconditional_loss": -0.30000000000000004,
+    "evaluated_steps": 4,
+    "evidence_disposition": "context_improved",
+    "feedback_mode": "full_information",
+    "fit_cutoff_audit_passed": true,
+    "hypothesis_fingerprint": "sha256:5e2c25ba4f92e0a2297dc7dcead951c317925bc6698ecb60912d033b7c4d37bf",
+    "max_fit_cutoff": "2026-06-01T12:20:00Z",
+    "schema_version": 1
+  },
+  "steps": [
+    {
+      "context": {
+        "decision_cutoff": "2026-06-01T12:00:00Z",
+        "features": [
+          {
+            "feature": {
+              "id": "ci-queue-depth",
+              "version": "1"
+            },
+            "received_at": "2026-06-01T12:00:00Z",
+            "source_available_at": "2026-06-01T11:59:00Z",
+            "status": "observed",
+            "unit_semantics": {
+              "meaning": "ci-queue-depth-normalized-v1",
+              "unit": "1"
+            },
+            "value": 1.0
+          }
+        ],
+        "schema_version": 1,
+        "snapshot_id": {
+          "id": "golden-snap-0",
+          "version": "1"
+        }
+      },
+      "decision_cutoff": "2026-06-01T12:00:00Z",
+      "executed_action": null,
+      "feedback": [
+        {
+          "action": {
+            "id": "action-deep-suite",
+            "version": "1"
+          },
+          "loss": 0.8,
+          "status": "observed"
+        },
+        {
+          "action": {
+            "id": "action-fast-suite",
+            "version": "1"
+          },
+          "loss": 0.2,
+          "status": "observed"
+        }
+      ],
+      "feedback_available_at": "2026-06-01T12:00:00Z",
+      "feedback_mode": "full_information",
+      "logged_propensity": null,
+      "schema_version": 1,
+      "step_id": {
+        "id": "golden-step-0",
+        "version": "1"
+      }
+    },
+    {
+      "context": {
+        "decision_cutoff": "2026-06-01T12:10:00Z",
+        "features": [
+          {
+            "feature": {
+              "id": "ci-queue-depth",
+              "version": "1"
+            },
+            "received_at": "2026-06-01T12:10:00Z",
+            "source_available_at": "2026-06-01T12:09:00Z",
+            "status": "observed",
+            "unit_semantics": {
+              "meaning": "ci-queue-depth-normalized-v1",
+              "unit": "1"
+            },
+            "value": -1.0
+          }
+        ],
+        "schema_version": 1,
+        "snapshot_id": {
+          "id": "golden-snap-1",
+          "version": "1"
+        }
+      },
+      "decision_cutoff": "2026-06-01T12:10:00Z",
+      "executed_action": null,
+      "feedback": [
+        {
+          "action": {
+            "id": "action-deep-suite",
+            "version": "1"
+          },
+          "loss": 0.2,
+          "status": "observed"
+        },
+        {
+          "action": {
+            "id": "action-fast-suite",
+            "version": "1"
+          },
+          "loss": 0.8,
+          "status": "observed"
+        }
+      ],
+      "feedback_available_at": "2026-06-01T12:10:00Z",
+      "feedback_mode": "full_information",
+      "logged_propensity": null,
+      "schema_version": 1,
+      "step_id": {
+        "id": "golden-step-1",
+        "version": "1"
+      }
+    },
+    {
+      "context": {
+        "decision_cutoff": "2026-06-01T12:20:00Z",
+        "features": [
+          {
+            "feature": {
+              "id": "ci-queue-depth",
+              "version": "1"
+            },
+            "received_at": "2026-06-01T12:20:00Z",
+            "source_available_at": "2026-06-01T12:19:00Z",
+            "status": "observed",
+            "unit_semantics": {
+              "meaning": "ci-queue-depth-normalized-v1",
+              "unit": "1"
+            },
+            "value": 1.0
+          }
+        ],
+        "schema_version": 1,
+        "snapshot_id": {
+          "id": "golden-snap-2",
+          "version": "1"
+        }
+      },
+      "decision_cutoff": "2026-06-01T12:20:00Z",
+      "executed_action": null,
+      "feedback": [
+        {
+          "action": {
+            "id": "action-deep-suite",
+            "version": "1"
+          },
+          "loss": 0.8,
+          "status": "observed"
+        },
+        {
+          "action": {
+            "id": "action-fast-suite",
+            "version": "1"
+          },
+          "loss": 0.2,
+          "status": "observed"
+        }
+      ],
+      "feedback_available_at": "2026-06-01T12:20:00Z",
+      "feedback_mode": "full_information",
+      "logged_propensity": null,
+      "schema_version": 1,
+      "step_id": {
+        "id": "golden-step-2",
+        "version": "1"
+      }
+    },
+    {
+      "context": {
+        "decision_cutoff": "2026-06-01T12:30:00Z",
+        "features": [
+          {
+            "feature": {
+              "id": "ci-queue-depth",
+              "version": "1"
+            },
+            "received_at": "2026-06-01T12:30:00Z",
+            "source_available_at": "2026-06-01T12:29:00Z",
+            "status": "observed",
+            "unit_semantics": {
+              "meaning": "ci-queue-depth-normalized-v1",
+              "unit": "1"
+            },
+            "value": -1.0
+          }
+        ],
+        "schema_version": 1,
+        "snapshot_id": {
+          "id": "golden-snap-3",
+          "version": "1"
+        }
+      },
+      "decision_cutoff": "2026-06-01T12:30:00Z",
+      "executed_action": null,
+      "feedback": [
+        {
+          "action": {
+            "id": "action-deep-suite",
+            "version": "1"
+          },
+          "loss": 0.2,
+          "status": "observed"
+        },
+        {
+          "action": {
+            "id": "action-fast-suite",
+            "version": "1"
+          },
+          "loss": 0.8,
+          "status": "observed"
+        }
+      ],
+      "feedback_available_at": "2026-06-01T12:30:00Z",
+      "feedback_mode": "full_information",
+      "logged_propensity": null,
+      "schema_version": 1,
+      "step_id": {
+        "id": "golden-step-3",
+        "version": "1"
+      }
+    }
+  ]
+}

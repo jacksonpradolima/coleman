@@ -157,6 +157,7 @@ nav = [
       { "Hierarchical task pooling" = "hierarchical-pooling.md" },
       { "Preference learning and multiobjective support" = "preference-learning.md" },
       { "Stateful control and adapter limits" = "stateful-control.md" },
+      { "Context-conditioned learning" = "context-conditioned-learning.md" },
       { "Integration and release" = "v5-release-integration.md" }
     ] },
     { "Compatibility archive" = [
