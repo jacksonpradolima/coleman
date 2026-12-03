@@ -171,7 +171,7 @@ jobs:
           pattern: coverage-shard-*
           path: coverage-shards
           merge-multiple: true
-      - name: Combine shard coverage, merge JUnit XML, and complete installed corpus tests
+      - name: Combine shard coverage and merge JUnit XML
         run: |
           shopt -s nullglob
           SHARD_COV=(coverage-shards/coverage-shard-*.dat)
@@ -196,6 +196,8 @@ jobs:
           ET.ElementTree(root).write('junit.xml', encoding='utf-8', xml_declaration=True)
           PY
           uv run --frozen --no-sync --no-build coverage combine "${SHARD_COV[@]}"
+      - name: Complete installed corpus tests and enforce combined coverage
+        run: |
           uv run --frozen --no-sync --no-build python -m pytest \
             tests/corpus/test_installed_public_ci.py \
             tests/corpus/test_installed_westermo.py \
