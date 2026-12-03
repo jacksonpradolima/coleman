@@ -81,6 +81,19 @@ def _deterministic_missing_support(
     return any(not math.isclose(r.target_probability, 1.0, rel_tol=0.0, abs_tol=1e-12) for r in dataset.records)
 
 
+def _check_dr_provenance(protocol: OffPolicyProtocol) -> list[str]:
+    """Validate DR direct-model fitting provenance against the uncertainty procedure."""
+    prov = protocol.lineage.direct_model_provenance
+    if prov == "in_sample_fitted":
+        return ["dr_in_sample_direct_model_unsupported"]
+    if prov == "cross_fitted":
+        if protocol.uncertainty_method == "anytime_cs_martingale_v1":
+            return ["dr_cross_fitted_not_predictable_for_martingale_cs"]
+        if protocol.uncertainty_method == "empirical_bernstein_fixed_v1":
+            return ["dr_cross_fitted_violates_iid_empirical_bernstein"]
+    return []
+
+
 def _check_support_gates(
     protocol: OffPolicyProtocol,
     dataset: OffPolicyDataset,
@@ -88,13 +101,7 @@ def _check_support_gates(
     audit: WeightAudit,
 ) -> list[str]:
     """Collect overlap, observation, propensity-support and DR provenance failures."""
-    reasons: list[str] = []
-    if estimator == "dr":
-        prov = protocol.lineage.direct_model_provenance
-        if prov == "in_sample_fitted":
-            reasons.append("dr_in_sample_direct_model_unsupported")
-        elif prov == "cross_fitted" and protocol.uncertainty_method == "anytime_cs_martingale_v1":
-            reasons.append("dr_cross_fitted_not_predictable_for_martingale_cs")
+    reasons = _check_dr_provenance(protocol) if estimator == "dr" else []
     if estimator == "dm":
         return reasons
     if not protocol.overlap_declared:
@@ -231,6 +238,8 @@ def _collect_caution_notes(
         notes.append("unbounded_estimated_propensity_no_promotion")
     if estimator == "dr" and protocol.lineage.direct_model_provenance == "unspecified":
         notes.append("dr_direct_model_provenance_unspecified_no_promotion")
+    if estimator == "dr" and protocol.lineage.direct_model_provenance == "cross_fitted":
+        notes.append("dr_cross_fitted_dependence_no_promotion")
     return notes
 
 
@@ -249,6 +258,7 @@ def _classify_disposition(
         "unbounded_clipping_bias_no_promotion",
         "unbounded_estimated_propensity_no_promotion",
         "dr_direct_model_provenance_unspecified_no_promotion",
+        "dr_cross_fitted_dependence_no_promotion",
     }
     if any(tag in approx_tags for tag in notes):
         return "supported_approximate_no_promotion", notes

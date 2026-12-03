@@ -803,6 +803,26 @@ def test_estimator_aware_clipping_propensity_bounds_snips_eb_and_deterministic_s
     assert cross_cs_est.status == "unsupported"
     assert "dr_cross_fitted_not_predictable_for_martingale_cs" in cross_cs_est.reasons
 
+    cross_eb_proto = _protocol(
+        lineage=_lineage(direct_model_provenance="cross_fitted"),
+        propensity_floor=0.5,
+        uncertainty_method="empirical_bernstein_fixed_v1",
+    )
+    cross_eb_est = evaluate_off_policy(cross_eb_proto, dr_ds, estimator="dr")
+    assert cross_eb_est.status == "unsupported"
+    assert "dr_cross_fitted_violates_iid_empirical_bernstein" in cross_eb_est.reasons
+
+    cross_wald_proto = _protocol(
+        lineage=_lineage(direct_model_provenance="cross_fitted"),
+        direction="minimize",
+        baseline_value=0.9,
+        uncertainty_method="normal_wald_iid_v1",
+    )
+    cross_wald_est = evaluate_off_policy(cross_wald_proto, dr_ds, estimator="dr")
+    assert cross_wald_est.status == "supported"
+    assert cross_wald_est.disposition == "supported_approximate_no_promotion"
+    assert "dr_cross_fitted_dependence_no_promotion" in cross_wald_est.reasons
+
 
 class _StubExternalAdapter:
     """Minimal external OPE adapter stub for testing COLEMAN contract boundaries."""
