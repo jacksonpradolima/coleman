@@ -32,9 +32,14 @@ def _reject_constant(value):
     raise ValueError("Non-finite JSON: " + value)
 
 
-def _read(path, expected):
+def _read(path, expected, *, base_dir=None):
     """Bound bytes before JSON parsing and verify a separately retained wire pin."""
-    with Path(path).open("rb") as stream:
+    target = Path(path).resolve(strict=True)
+    if base_dir is not None:
+        root = Path(base_dir).resolve(strict=True)
+        if not target.is_relative_to(root):
+            raise ValueError("Foreign-host file path escapes allowed base directory")
+    with target.open("rb") as stream:
         wire = stream.read(_LIMIT + 1)
     if not wire or len(wire) > _LIMIT:
         raise ValueError("Foreign host accepts one through 8 MiB of JSON")
@@ -77,7 +82,7 @@ def _version(contract):
         raise ValueError("Unsupported foreign-host coverage schema")
 
 
-def consume(arguments):
+def consume(arguments, *, base_dir=None):
     """Read one pinned finite result, preserving declared units and explicit time.
 
     This consumer checks the retained request and producer declarations. It does
@@ -85,8 +90,8 @@ def consume(arguments):
     SDK validates that typed result, and a different foreign host can implement
     additional mathematical verification for its own admitted schema.
     """
-    request = _read(arguments.request, arguments.request_wire)
-    response = _read(arguments.response, arguments.response_wire)
+    request = _read(arguments.request, arguments.request_wire, base_dir=base_dir)
+    response = _read(arguments.response, arguments.response_wire, base_dir=base_dir)
     _version(request)
     _version(response)
     if not _equal(response["request"], request):
@@ -139,7 +144,8 @@ def main():
         "received-at",
     ):
         parser.add_argument("--" + name, required=True)
-    print(json.dumps(consume(parser.parse_args())))
+    base_dir = Path.cwd().resolve(strict=True)
+    print(json.dumps(consume(parser.parse_args(), base_dir=base_dir)))
 
 
 if __name__ == "__main__":

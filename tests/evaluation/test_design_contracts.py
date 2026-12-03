@@ -349,10 +349,11 @@ def test_new_evidence_checks_unparsed_typed_values_before_old_float_reader(route
         supplied = OriginalRecordEvidence.model_construct(
             record_key=clean.logical_key, record_digest=clean.digest, record=unchecked
         )
-    with pytest.raises(ValueError):
-        if route == "from_record":
+    if route == "from_record":
+        with pytest.raises(ValueError):
             OriginalRecordEvidence.from_record(unchecked)
-        else:
+    else:
+        with pytest.raises(ValueError):
             OriginalRecordEvidence.model_validate(supplied)
 
 

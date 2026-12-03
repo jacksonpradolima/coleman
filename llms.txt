@@ -21115,77 +21115,90 @@ reproducible pipeline, not an algorithm effectiveness or production-savings clai
 
 ### FILE: docs/releases/5.0.0.md
 
-# COLEMAN 5.0.0 — Modular decision lifecycle, inspectable evidence, flagship TCPCI
+# COLEMAN 5.0.0: Modular decision lifecycle, inspectable evidence, and flagship TCPCI
 
 COLEMAN 5.0.0 generalizes the library into a modular, typed decision-lifecycle
 platform while preserving **Test Case Prioritization in Continuous Integration
-(TCPCI)** as its first-class flagship application. Install only the base wheel
-(`pydantic` and `packaging`) for standalone learners, solvers, and online ridge
-forecasting, or add optional extras for Click CLI commands, native TCPCI
-workflows, statistical analytics, MCP tools, and telemetry.
+(TCPCI)** as its flagship application. Install the minimal base wheel
+(`pydantic` and `packaging` only) for standalone learners, solvers, online
+forecasting, and off-policy evaluation, or add explicit extras for Click CLI
+commands, native TCPCI workflows, statistical analytics, MCP tools, and
+telemetry.
 
-## Breaking changes and migration from 4.20.0
+## Install 5.0.0
 
-- **Minimal base wheel:** Installing `coleman` now pulls only `pydantic` and
-  `packaging`. Workflows that previously relied on transitive dependencies must
-  select explicit extras:
-  - `coleman[cli]` for Click console entry points (`coleman ...`).
-  - `coleman[ci]` for native TCPCI replay, Parquet/DuckDB storage, and datasets.
-  - `coleman[analytics]` for SciPy statistical comparisons.
-  - `coleman[mcp]` for stdio Model Context Protocol tools.
-  - `coleman[telemetry]` and `coleman[clickhouse]` for live observability.
-- **Standardized CLI entry points:** All 21 supported CLI commands run through
-  lazy Click dispatch under `coleman[cli]`. Parameter sweeps use explicit
-  `--grid` options rather than legacy positional grids.
-- **Python 3.14+ requirement:** COLEMAN 5.0.0 requires Python 3.14 or newer.
-- **Strict contract validation:** Versioned v5 contracts reject unknown future
-  `schema_version` values, nonfinite numbers, unit mismatches, duplicate JSON
-  keys, and silent coercion between zero, null, unknown, unavailable, and
-  not-applicable states.
-- **Native TCPCI compatibility:** Existing native TCPCI policies (37 policies),
-  RNFail and TimeRank reward definitions, WTS/VTS configurable-system
-  workflows, and legacy native artifact schemas retain their documented
-  meanings.
+Choose only the runtime footprint your workflow needs:
+
+```bash
+# Minimal core SDK (pydantic + packaging only; requires Python 3.14+)
+uv add coleman
+
+# Add optional extras as needed
+uv add "coleman[cli]"        # 21 lazy Click console commands
+uv add "coleman[ci]"         # Native TCPCI replay, Parquet/DuckDB storage, datasets
+uv add "coleman[analytics]"  # SciPy statistical comparisons
+uv add "coleman[mcp]"        # Stdio Model Context Protocol tools
+uv add "coleman[telemetry]"  # OpenTelemetry tracing and Prometheus metrics
+uv add "coleman[clickhouse]" # ClickHouse telemetry exporter
+```
 
 ## What ships in 5.0.0
 
 | Area | Shipped capability | Qualification boundary |
 | --- | --- | --- |
-| Typed contracts (`coleman.core`) | Explicit units, missingness, permitted negatives, deterministic SHA-256 content fingerprints, and separation of proposed vs. executed actions | Deterministic content identity only; no cryptographic source authentication |
+| Typed contracts (`coleman.core`) | Explicit units, missingness (`0`, `null`, `unknown`, `unavailable`, `not_applicable`), permitted negatives, deterministic SHA-256 content fingerprints, and separation of proposed vs. executed actions | Deterministic content identity only; no cryptographic source authentication |
 | Reference learners (`coleman.learning`) | Constant `Hedge`, `AnytimeHedge`, and `FixedShare` plus chosen-feedback bandit wrappers | Direct updates are non-idempotent; hosts own delivery deduplication and external effects |
-| Causal volatility & controls (`coleman.objectives`, `coleman.optimization`) | Past-only rolling-SD signed-volatility loss transform and simplex/box L1-penalized projection | Mechanical coefficient movement is separate from executed holdings, turnover, or paid fees |
+| Causal volatility and controls (`coleman.objectives`, `coleman.optimization`) | Past-only rolling-SD signed-volatility loss transform and simplex/box L1-penalized projection | Mechanical coefficient movement stays separate from executed holdings, turnover, or paid fees |
 | Online forecasting (`coleman.prediction`) | `AppendOnlyRidge` with fixed ordered features, binary64 Cholesky solves, and atomic numerical refusals | Zero implicit intercept; no forgetting; forecasts are linear scores, not calibrated probabilities |
 | Finite solvers (`coleman.selection`) | Bounded greedy-density and branch-and-bound coverage/knapsack solvers | Limited or infeasible outcomes return explicitly without claiming optimality |
-| Isolated interchange (`coleman.interchange`) | Closed JSON request/reply codecs for running learners or solvers in an isolated local process | Fail-closed digest and version checks; no remote RPC or multi-tenant isolation |
-| Durable execution & recovery (`coleman.state`, `coleman.tasks`) | Atomic checkpoint continuation, 37-component composed recovery, and protected train/validation/test splits | Local POSIX storage and trusted host registration; no silent cross-version state migration |
-| Native TCPCI flagship | 37 policies, durable experiments, parameter sweeps, and optional CLI/MCP interfaces | Preserves TSE (2020), SPLC (2019), and EMSE (2021) empirical foundations |
+| Context-conditioned learning (`coleman.learning.context_contracts`) | Chronological point-in-time feature contracts separating full-information conditional ridge from selected-action IPS contextual bandits | Rejects retrospective labels, post-decision timestamps, whole-sample scaling, and mismatched propensity declarations |
+| Hierarchical task pooling (`coleman.learning.pooling`) | Explicit `separate`, `pooled`, and `partially_pooled` expert-mixture regimes with per-task priors and deduplicated shared evidence | Keeps task preferences, outcome scales, and independent evidence counts inspectable |
+| Preference learning and multiobjective support (`coleman.learning.preference_support`) | L2-regularized Bradley-Terry pairwise preference inference (`PreferenceLearnerOwner`) and Wierzbicki reference-point search | Pairwise votes yield ordinal ranking scores, never monetary utility; ties and abstentions stay separate |
+| Stateful control and adapter limits (`coleman.control`) | Gymnasium-comparable stateful control adapter, `InventoryControlEnv`, and `check_replay_admissibility` | Explicitly rejects one-step OPE and independent replay when actions alter future state or leave unreconciled external effects |
+| Optional off-policy evaluation (`coleman.evaluation.off_policy`) | `ipw`, `snips`, `dr`, and `dm` estimators with Kish ESS diagnostics, clipping/propensity bias bounds, fixed-sample Wald and Maurer-Pontil empirical Bernstein confidence intervals, normal-mixture martingale confidence sequences, and protected-exposure external adapter checks | Deterministic support gaps, unverified observational propensities, stateful trajectories, and mismatched uncertainty regimes return `status="unsupported"` |
+| Isolated interchange (`coleman.interchange`) | Closed JSON request/reply codecs (`<= 8 MiB`, depth `<= 64`, duplicate-key rejection) and stdlib-only `examples/composition/foreign_consumer.py` | Fail-closed digest, version, and working-directory path checks; no remote RPC or multi-tenant isolation |
+| Durable execution and recovery (`coleman.state`, `coleman.tasks`) | Atomic checkpoint continuation, 37-component composed recovery, and protected train/validation/test splits | Local POSIX storage and trusted host registration; no silent cross-version state migration |
+| Native TCPCI flagship (`coleman[ci]`, `coleman[cli]`, `coleman[mcp]`) | 37 policies, `RNFail` and `TimeRank` rewards, WTS/VTS configurable-system workflows, durable experiments, `--grid` sweeps, 21 CLI commands, and stdio MCP tools | Preserves TSE (2020), SPLC (2019), and EMSE (2021) empirical foundations |
+
+## Breaking changes and migration from 4.20.0
+
+| Change | 4.20.0 behavior | 5.0.0 behavior | Migration step |
+| --- | --- | --- | --- |
+| Base wheel dependencies | Base install pulled CLI, data, and scientific stacks transitively | Base `coleman` installs only `pydantic` and `packaging` | Install explicit extras (`coleman[cli]`, `coleman[ci]`, `coleman[analytics]`, `coleman[mcp]`, `coleman[telemetry]`, `coleman[clickhouse]`) |
+| Python runtime | Supported older Python 3.x releases | Requires **Python 3.14 or newer** | Upgrade runtime environments to Python 3.14+ |
+| CLI dispatch and sweeps | Mixed command entry points and legacy positional grids | All 21 supported commands run through lazy Click dispatch under `coleman[cli]`; sweeps use explicit `--grid` options | Install `coleman[cli]` and pass `--grid` for parameter sweeps |
+| Contract validation | Permissive coercion in legacy helpers | Versioned v5 contracts reject unknown future `schema_version` values, nonfinite numbers, unit mismatches, duplicate JSON keys, and silent missingness coercion | Supply explicit schema versions, units, and typed missingness states |
+| Native TCPCI semantics | 37 native policies, `RNFail`/`TimeRank`, WTS/VTS, and legacy native artifacts | Preserved unchanged under `coleman[ci]` | Select `coleman[ci]` and keep existing native policy configurations |
+
+Read the full [v5 Compatibility and Migration Guide](https://jacksonpradolima.github.io/coleman/v5-compatibility/)
+and [v5 Architecture](https://jacksonpradolima.github.io/coleman/v5-architecture/)
+for complete upgrade procedures.
 
 ## Honest capability boundaries and deferred tracks
 
 - **No transferred regret guarantees:** Reference regret bounds for idealized
-  full-information learners do not automatically hold under delayed feedback,
-  movement penalties, or costly actions.
-- **Negative and inconclusive results stay valid:** Protected comparisons report
-  insufficient evidence and conservative baselines honestly without requiring an
-  adaptive win.
-- **Deferred v5.x expansions:** Post-5.0 expansion families (`E01`–`E18`) and
-  exploratory research tracks remain tracked separately on the public roadmap
-  and are not part of 5.0.0.
+  full-information learners do not transfer automatically to delayed feedback,
+  movement penalties, stateful transitions, or costly actions.
+- **Negative and inconclusive results remain valid:** Protected comparisons and
+  off-policy audits report insufficient evidence, unsupported regimes, and
+  conservative baselines honestly without requiring an adaptive win.
+- **Deferred v5.x expansions:** Post-5.0 expansion families (`E01`–`E18`) remain
+  tracked separately on the public roadmap and are not part of 5.0.0.
 
 ## Security, packaging, and release verification
 
 - **Whole-lock advisory audit:** Every locked runtime, optional, and
-  development dependency in `uv.lock` is audited with `pip-audit` (zero skipped
-  packages, zero known unpatched advisories at qualification time, including
+  development dependency in `uv.lock` passes `pip-audit` with zero skipped
+  packages and zero known unpatched advisories at qualification time (including
   pinned Soup Sieve 4.0, OpenTelemetry 1.45.2, and Tornado 6.6.1).
 - **Verified-draft publication:** The release workflow builds wheel and source
-  distributions with `uv build --no-build-isolation`, checks metadata with
+  distributions with `uv build --no-build-isolation`, verifies metadata with
   `twine check`, generates a CycloneDX SBOM (`sbom.json`), signs distributions
   with Sigstore (`.sigstore.json`), uploads all artifacts alongside `uv.lock`
   to a non-prerelease draft release, verifies every non-empty asset, and
   publishes atomically.
-- **Inspectable documentation:** Human guides follow the
-  [generic decision lifecycle](https://jacksonpradolima.github.io/coleman/nutshell/)
+- **Inspectable documentation and machine-readable index:** Human guides follow
+  the [generic decision lifecycle](https://jacksonpradolima.github.io/coleman/nutshell/)
   and pair with deterministic `llms.txt` generation.
 
 
