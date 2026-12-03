@@ -194,7 +194,7 @@ def _encode_snapshot(
         phi.extend((val, miss))
         flops += 4 if observed else 1
         (used if observed else missing).append(key)
-    return tuple(phi), tuple(used), tuple(missing), all(c == 0.0 for c in phi[1:]), flops
+    return tuple(phi), tuple(used), tuple(missing), all(math.isclose(c, 0.0, abs_tol=0.0) for c in phi[1:]), flops
 
 
 def _empty_action_state(action: Reference, dim: int) -> ActionLinearState:
@@ -594,7 +594,9 @@ class ContextConditionedLearner:
 
         learner = cls(config)
         learner._fit_cutoff = payload.fit_cutoff
-        learner._processed_steps = dict(entry.split("=", 1) for entry in payload.processed_steps)
+        learner._processed_steps = {
+            key: value for entry in payload.processed_steps for key, value in (entry.split("=", 1),)
+        }
         learner._scalers = list(payload.scaler_states)
         learner._action_states = list(payload.action_states)
         learner._unconditional_hedge_losses = list(payload.unconditional_hedge_losses)
