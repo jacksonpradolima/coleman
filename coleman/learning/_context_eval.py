@@ -318,13 +318,24 @@ def _classify_disposition(
     return "context_improved" if delta < -1e-9 else "no_skill_or_degraded"
 
 
-def _validate_chronological_steps(steps: Sequence[ContextDecisionStep]) -> list[ContextDecisionStep]:
-    """Validate steps, reject duplicate step identities, and enforce non-decreasing cutoffs."""
+def _validate_chronological_steps(
+    config: ConditionalRidgeConfig,
+    steps: Sequence[ContextDecisionStep],
+) -> list[ContextDecisionStep]:
+    """Validate steps, feedback alignment, unique step IDs, and non-decreasing cutoffs."""
     validated = [ContextDecisionStep.model_validate(step) for step in steps]
     if not validated:
         raise ValueError("evaluate_context_prequential requires at least one chronological step")
+    hyp = config.hypothesis
+    expected_actions = tuple(_ref_key(action) for action in hyp.action_space)
     seen_keys: set[str] = set()
     for step in validated:
+        if step.feedback_mode != hyp.feedback_mode:
+            raise ValueError(
+                f"Step feedback_mode {step.feedback_mode!r} does not match hypothesis {hyp.feedback_mode!r}"
+            )
+        if tuple(_ref_key(entry.action) for entry in step.feedback) != expected_actions:
+            raise ValueError("Step feedback actions must match hypothesis action_space exactly")
         key = _ref_key(step.step_id)
         if key in seen_keys:
             raise ValueError(f"Duplicate step_id {step.step_id.id!r} is rejected in prequential evaluation")
@@ -360,7 +371,7 @@ def evaluate_context_prequential(
         If ``steps`` is empty or not in non-decreasing ``decision_cutoff`` order.
     """
     config = ConditionalRidgeConfig.model_validate(config)
-    validated_steps = _validate_chronological_steps(steps)
+    validated_steps = _validate_chronological_steps(config, steps)
     ctx_run = _run_arm_prequential("context_conditioned", config, validated_steps)
     empty_cfg = _subset_config(config, (), "context-free")
     empty_steps = _project_steps_for_features(validated_steps, set())

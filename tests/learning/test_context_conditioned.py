@@ -1199,5 +1199,38 @@ def test_codex_round2_snapshot_binding_arrival_order_and_duplicate_step_rejectio
 
     # 3. P1: evaluate_context_prequential rejects repeated step IDs (prevents self-leakage & fake evidence)
     dup_step = _full_info_step(0, queue_val=1.0, fast_loss=0.2, deep_loss=0.8)
+    cfg_dup = _make_config(minimum_evidence_steps=2)
     with pytest.raises(ValueError, match="Duplicate step_id"):
-        evaluate_context_prequential(_make_config(minimum_evidence_steps=2), [dup_step, dup_step])
+        evaluate_context_prequential(cfg_dup, [dup_step, dup_step])
+
+    # 4. P2: evaluate_context_prequential validates feedback_mode up front even for a single un-flushed step
+    cfg_bandit = _make_config(feedback_mode="selected_action_bandit", minimum_evidence_steps=1)
+    with pytest.raises(ValueError, match="does not match hypothesis"):
+        evaluate_context_prequential(cfg_bandit, [dup_step])
+
+    # 5. P2: repeated predict() for a pending step preserves its original decision-time encoding
+    cfg_std = _make_config(scaling_mode="causal_online_standardize", regularization=1.0)
+    retry_learner = ContextConditionedLearner(cfg_std)
+    retry_learner.observe(_full_info_step(0, queue_val=0.0, fast_loss=0.2, deep_loss=0.8))
+    retry_learner.observe(_full_info_step(1, queue_val=1.0, fast_loss=0.4, deep_loss=0.6))
+    pending = _full_info_step(2, queue_val=2.0, fast_loss=0.1, deep_loss=0.9, delay_minutes=30)
+    retry_learner.predict(pending.context, pending.step_id)
+    # Observe outlier at same cutoff (delay=0 at step 2 cutoff) and retry predict() for pending step
+    outlier = ContextDecisionStep(
+        schema_version=1,
+        step_id=Reference(id="step-outlier-same-cutoff", version="1"),
+        decision_cutoff=pending.decision_cutoff,
+        feedback_available_at=pending.decision_cutoff,
+        context=_full_info_step(2, queue_val=100.0).context,
+        feedback_mode="full_information",
+        feedback=(
+            ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.5),
+            ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.5),
+        ),
+    )
+    retry_learner.observe(outlier)
+    retry_learner.predict(pending.context, pending.step_id)
+    before_fast = next(s for s in retry_learner.to_payload().action_states if s.action == ACT_FAST).rhs_vector[1]
+    retry_learner.observe(pending)
+    after_fast = next(s for s in retry_learner.to_payload().action_states if s.action == ACT_FAST).rhs_vector[1]
+    assert math.isclose(after_fast - before_fast, 0.1 * (1.5 / math.sqrt(0.5)), rel_tol=0.0, abs_tol=1e-12)

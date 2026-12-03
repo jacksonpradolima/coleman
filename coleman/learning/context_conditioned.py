@@ -384,7 +384,8 @@ class ContextConditionedLearner:
             tuple(self._scalers),
             snapshot,
         )
-        self._cache_pending_encoding(step_id, snapshot, phi)
+        phi = self._cache_pending_encoding(step_id, snapshot, phi)
+        reduced = all(math.isclose(c, 0.0, abs_tol=0.0) for c in phi[1:])
         pred_losses, solve_flops = self._predict_all_actions(phi)
         total_flops = enc_flops + solve_flops
         actions = self.config.hypothesis.action_space
@@ -411,16 +412,19 @@ class ContextConditionedLearner:
         step_id: Reference,
         snapshot: ContextSnapshot,
         phi: tuple[float, ...],
-    ) -> None:
+    ) -> tuple[float, ...]:
         """Bind a pending step's decision-time encoding to its snapshot fingerprint."""
         step_key = _ref_key(step_id)
         if step_key in self._tracker.processed:
-            return
+            return phi
         snap_fp = snapshot.fingerprint
         existing = self._tracker.pending_encodings.get(step_key)
-        if existing is not None and existing[0] != snap_fp:
-            raise ValueError(f"Conflicting ContextSnapshot for pending step_id {step_id.id!r}")
+        if existing is not None:
+            if existing[0] != snap_fp:
+                raise ValueError(f"Conflicting ContextSnapshot for pending step_id {step_id.id!r}")
+            return existing[1]
         self._tracker.pending_encodings[step_key] = (snap_fp, phi)
+        return phi
 
     def _predict_all_actions(self, phi: tuple[float, ...]) -> tuple[list[float], int]:
         """Compute predicted bounded losses and total FLOPs for all declared actions."""
