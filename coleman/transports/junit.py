@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 from collections import Counter
 from importlib.resources import files
 from pathlib import Path
+from typing import cast
 
 from coleman.artifacts import ArtifactWriter
 from coleman.corpus import SourceCache
@@ -37,34 +37,42 @@ def main(argv: list[str] | None = None) -> int:
     process exit. Incomplete role collection returns 2 after evidence publication.
     No learning experiment, historical evaluation or image pull is performed.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--recipe", type=Path)
-    parser.add_argument("--cache", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--trial", required=True)
-    parser.add_argument("--fetch", action="store_true")
-    args = parser.parse_args(argv)
-    result = capture_junit_source(
-        load_junit_recipe(args.recipe),
-        SourceCache(args.cache),
-        ArtifactWriter(args.output),
-        args.trial,
-        fetch=args.fetch,
-    )
-    print(
-        json.dumps(
-            {
-                "dataset": str(result.dataset_path),
-                "state": str(result.state_directory),
-                "role_statuses": {capture.role: capture.status for capture in result.captures},
-                "pairs": dict(sorted(Counter(pair.classification for pair in result.dataset.pairs).items())),
-                "admission": result.dataset.admission,
-                "generalization": result.dataset.generalization,
-            },
-            sort_keys=True,
+    from coleman._click_support import HELP_OPTIONS, load_click, path_type, run_click_command
+
+    click = load_click()
+    path_param = path_type(click)
+
+    @click.command(name="coleman-junit", help=__doc__, context_settings=HELP_OPTIONS)
+    @click.option("--recipe", type=path_param, default=None)
+    @click.option("--cache", type=path_param, required=True)
+    @click.option("--output", type=path_param, required=True)
+    @click.option("--trial", required=True)
+    @click.option("--fetch", is_flag=True, default=False)
+    def _command(recipe: Path | None, cache: Path, output: Path, trial: str, fetch: bool) -> int:
+        """Execute JUnit source capture."""
+        result = capture_junit_source(
+            load_junit_recipe(recipe),
+            SourceCache(cache),
+            ArtifactWriter(output),
+            trial,
+            fetch=fetch,
         )
-    )
-    return 0 if all(capture.status == "collected" for capture in result.captures) else 2
+        print(
+            json.dumps(
+                {
+                    "dataset": str(result.dataset_path),
+                    "state": str(result.state_directory),
+                    "role_statuses": {capture.role: capture.status for capture in result.captures},
+                    "pairs": dict(sorted(Counter(pair.classification for pair in result.dataset.pairs).items())),
+                    "admission": result.dataset.admission,
+                    "generalization": result.dataset.generalization,
+                },
+                sort_keys=True,
+            )
+        )
+        return 0 if all(capture.status == "collected" for capture in result.captures) else 2
+
+    return cast(int, run_click_command(_command, argv=argv, prog_name="coleman.transports.junit"))
 
 
 if __name__ == "__main__":

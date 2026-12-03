@@ -1,12 +1,17 @@
-# Understand the prioritization loop
+# Understand the decision and prioritization loop
 
-A CI suite often contains more tests than its current time budget permits.
-**Prioritization** chooses their order; **selection** determines which fit the
-budget. COLEMAN studies both, with adaptive test ranking as its central workflow.
+COLEMAN models sequential decisions under explicit budgets, units and causal
+feedback clocks. In **CI test-case prioritization (TCPCI)** — COLEMAN's
+first-class application — a suite often contains more tests than its current
+time budget permits: **prioritization** chooses their order and **selection**
+determines which fit the budget. The same typed contracts also support standalone
+expert mixtures, chosen-feedback bandits, stateless solvers, resource acquisition
+and synthetic portfolio allocation (see [COLEMAN in a nutshell](nutshell.md),
+[Describe a decision](decision-contracts.md) and [Eight journeys](journeys.md)).
 
-## A small example
+## A budgeted test-prioritization example
 
-Suppose three tests cost one, two and four seconds. With a three-second budget,
+Suppose three tests have quoted durations of one, two, and four seconds. With a three-second budget,
 putting the four-second test first has different consequences from starting
 with the two smaller tests. A policy chooses a ranking from the information it
 has. The environment applies the budget, observes permitted feedback and computes

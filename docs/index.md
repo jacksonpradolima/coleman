@@ -1,20 +1,21 @@
-# Make adaptive CI decisions you can explain
+# Make adaptive decisions you can explain
 
-**COLEMAN helps you learn which tests to run first under a limited CI budget.**
-Run adaptive policies against test histories, inspect what each decision knew,
-and evaluate the evidence before changing how your CI runs. The same platform
-supports ordinary test suites and highly configurable systems.
+**COLEMAN is a Python platform for modeling, executing, recovering and evaluating
+adaptive decisions — with CI test-case prioritization (TCPCI) as its first-class
+application and research lineage.**
 
-Choose among **37 policies**, including Random, UCB, FRRMAB, SlMAB, LinUCB,
-Thompson sampling and policy portfolios. Work from original-source data or known
-stress cases, retain reproducible outputs, and compare candidates under an explicit
-[policy and evidence protocol](policies.md).
+Use a single base-wheel component (full-information expert mixtures, chosen-feedback
+bandits, stateless finite/continuous solvers or online ridge prediction) without
+constructing a CI runner, or run full TCPCI experiments across **37 native
+policies**, RNFail/TimeRank rewards, WTS/VTS configurable systems, sweeps,
+resumable checkpoints and protected comparisons.
 
-Start with a complete local experiment, then follow the branch that matches your
-question. Each branch connects a practical workflow to its concepts, contracts
-and research background.
+Start with the short [COLEMAN in a nutshell](nutshell.md) overview, pick your
+depth in [Install the components you need](core-installation.md), trace all
+[eight input–cycle–output journeys](journeys.md), or run a complete local CI
+experiment immediately.
 
-[**Run your first experiment →**](getting-started.md)
+[**COLEMAN in a nutshell →**](nutshell.md) · [**Run your first CI experiment →**](getting-started.md)
 
 ## Engineering you can inspect
 
@@ -32,23 +33,29 @@ the platform.
 
 ```mermaid
 flowchart TD
-    C[COLEMAN]
-    C --> S[First experiment]
+    C[COLEMAN] --> N[COLEMAN in a nutshell]
+    N --> K[Install components]
+    N --> J[Eight journeys]
+    N --> S[First CI experiment]
+    J --> X[Model & decide]
+    S --> X
     C --> D[Test histories]
-    C --> E[Evaluation]
-    C --> I[Integration]
-    S --> X[Experiments]
     D --> X
-    X --> E
-    E --> I
-    I --> W[Durable experiments and MCP]
+    X --> E[Evaluation & benchmarks]
+    E --> I[Integration & recovery]
+    I --> W[Durable experiments & MCP]
+    C --> G[Use-case gallery]
     C --> R[Research]
-    click S "getting-started/" "Run your first experiment"
+    click N "nutshell/" "COLEMAN in a nutshell"
+    click K "core-installation/" "Install the components you need"
+    click J "journeys/" "Eight input-cycle-output journeys"
+    click S "getting-started/" "Run your first CI experiment"
     click D "datasets/" "Choose a source and workflow"
     click X "experiments/" "Configure experiments"
     click E "evaluation-guide/" "Evaluate evidence"
     click I "integration-guide/" "Explore integration"
     click W "durable-experiments/" "Plan, tune and recover an experiment"
+    click G "use-case-gallery/" "Use-case gallery and research map"
     click R "research/" "Read the research"
 ```
 
@@ -56,13 +63,15 @@ The links below provide the same routes as the graph, including keyboard access.
 
 | Your question | Start here | Continue with |
 | --- | --- | --- |
-| What does COLEMAN actually do? | [Core concepts](concepts.md) | [A complete first run](getting-started.md) |
+| What does COLEMAN do in 2 minutes? | [COLEMAN in a nutshell](nutshell.md) | [Eight input–cycle–output journeys](journeys.md) |
+| How do I use one learner or solver without a runner? | [Install the components you need](core-installation.md) | [Describe a decision](decision-contracts.md), [Objectives](objectives.md) |
+| How do I run a first CI experiment? | [First experiment](getting-started.md) | [Core concepts](concepts.md), [Policies and rewards](policies.md) |
 | How do I prepare a suite or history? | [Datasets and evidence types](datasets.md) | [Native input format](input-data.md) |
-| How do I choose policies and budgets? | [Experiment guide](experiments.md) | [Policies and rewards](policies.md), [configuration](configuration.md) |
-| How do I study configurations? | [WTS and VTS explained](highly-configurable.md) | [LibSSH source workflow](hcs-parquet-etl.md) |
-| Can I trust a comparison? | [Evaluation guide](evaluation-guide.md) | [Baselines](comparable-baselines.md), [protected evaluation](protected-evaluation.md) |
-| How would this enter a CI pipeline? | [Integration guide](integration-guide.md) | [Operational accounting](operational-pilot.md), [shadow evaluation](prospective-shadow.md) |
-| Where is a particular symbol or term? | [API reference](api-reference.md) | [Glossary](glossary.md), [architecture](setup.md) |
+| How do I study configurable systems? | [WTS and VTS explained](highly-configurable.md) | [LibSSH source workflow](hcs-parquet-etl.md) |
+| How do learning and funded allocation connect? | [Synthetic portfolio input → cycle → output](synthetic-portfolio.md) | [Expert mixtures](expert-mixtures.md), [Forecasting and continuous allocation](continuous-decisions.md) |
+| Can I trust a comparison or cross-domain benchmark? | [Evaluation guide](evaluation-guide.md) | [Cross-domain trajectory benchmarks](cross-domain-benchmarks.md), [Protected evaluation](protected-evaluation.md) |
+| What is shipped vs planned v5.x research? | [Use-case gallery](use-case-gallery.md) | [Research and citations](research.md), [Architecture](v5-architecture.md) |
+| How do I migrate v4 experiments or CLI scripts? | [Moving existing experiments to v5](v5-compatibility.md) | [Integration guide](integration-guide.md), [API reference](api-reference.md) |
 
 ## What you can build with COLEMAN
 
@@ -71,8 +80,16 @@ The links below provide the same routes as the graph, including keyboard access.
 | Compare adaptive CI prioritization policies | The native TCPCI runner, [37 policies](policies.md), RNFail/TimeRank rewards, contextual inputs and [parameter sweeps](configuration.md) |
 | Watch experiments while they run | [Provisioned Grafana dashboards](observability.md#watch-a-run): active executions, cycle progress, NAPFD/APFDc, checkpoint activity and ranking/evaluation latency |
 | Understand the framework's resource footprint | [Persisted CPU and memory samples](observability.md#understand-resource-measurements), plus [Scalene and py-spy profiling](code-cost.md#2-runtime-cost) for investigating hotspots |
+| Inspect feedback delays, queues and resource limits | [Typed lifecycle observations and operational measurements](operational-qualification.md), optional bounded OpenTelemetry gauges, cold/warm bootstrap and real durable-job workloads; requires the unreleased v5 source wheel |
 | Query results with your analytical tools | [Parquet, embedded DuckDB or optional ClickHouse](observability.md#choose-result-storage), SQL and Polars analysis, with configuration and provenance retained locally |
 | Stress a difficult CI decision | [32 deterministic interaction-covering cases](ci-stress-laboratory.md), explicit truth and feedback clocks, native Parquet and resumable agents |
+| Manage changing CI recipes safely | [Versioned eligibility and explicit ownership](registry-lifecycle.md), prospective lifecycle, original feedback epochs and complete 32-child recovery; requires the unreleased v5 source wheel |
+| Combine declared CI experts | [Full-information expert mixtures](expert-mixtures.md), three mathematical references and separately controlled coefficients, explicit cadence, bounds and a soft movement penalty; requires the unreleased v5 source wheel |
+| Learn from the CI recipe you actually run | [Standalone chosen-feedback learners](discrete-feedback.md), sampled Exp3 with actual selection masses, stationary UCB1 and complete owned RNG/state continuation; requires the unreleased v5 source wheel |
+| Learn forecasts and choose feasible allocations | [Independent online ridge and continuous optimization](continuous-decisions.md), eligible signed labels, coupled constraints and projected updates, with separate prediction errors and own-path charges; requires the unreleased v5 source wheel |
+| Connect learning to a funded allocation path | [Synthetic portfolio experiment](synthetic-portfolio.md), exact modeled holdings/cash/drift and separate paths for actual learners, continuous solvers and simple baselines, with coefficient movement separate from paid charges; requires the unreleased v5 source wheel |
+| Model test selection without a runner | [Independent TCPCI mapping](tcpci-problems.md), explicit duration quotes, exact modeled-work accounting and separate ranking/slate feedback; requires the unreleased v5 source wheel |
+| Run an adaptive component as a durable job | [Typed task execution](typed-execution.md), approved concrete codecs, installed provider/dependency identity and complete-state recovery through the same coordinator as TCPCI; requires the unreleased v5 source wheel |
 | Audit what a source actually supports | [Source admission](corpus-admission.md): original evidence, explicit units and a 35-axis production-reality matrix |
 | Compare repeated CI experiments | [Raw build/seed records and paired repository-family means](corpus-evaluation.md), explicit missingness and protected access |
 | Compare metrics with known limits | [Conservative bounded paired means](bounded-paired-evaluation.md), full-family uncertainty and practical equivalence under declared independent-unit assumptions |
@@ -83,10 +100,11 @@ The links below provide the same routes as the graph, including keyboard access.
 | Inspect a constructed C weakness | [Pinned Juliet/GCC capture](c-seeded-source-capture.md), an independent arithmetic oracle, raw process evidence and interruption recovery |
 | Reproduce and inspect an experiment | [Typed RunSpec and the library API](api/experiment-api.md), [configuration identity and provenance](setup.md#identity-and-reproducibility), Parquet results and resumable checkpoints |
 | Select finite coverage under a budget | [Coverage selection](finite-coverage.md), explicit costs and solver-specific certificates and limits |
+| Choose a test subset or the next CI experiment | [Subset actions and bounded acquisition](subset-acquisition.md), existing coverage certificates, equal allocation or successive halving and resumable purchased-resource ledgers; requires the unreleased v5 source wheel |
 | Allocate resources under declared scenarios | [Scenario-payoff allocation](scenario-payoffs.md), signed outcomes, resource constraints and conservative evidence handling |
 | Check a CI decision before adoption | [Independent mathematical benchmarks](decision-benchmarks.md), [protected comparisons](protected-evaluation.md) and [operational accounting](operational-pilot.md) |
 | Extend or integrate the platform | [Library API](api/experiment-api.md), [application API and optional MCP](application-api.md), [versioned domain results](domain-results.md), hooks and [runner extensions](extensibility.md) |
-| Tune an experiment and return to it later | [Durable experiment workflows](durable-experiments.md): typed Random/UCB plans, bounded grids, native checkpoint recovery and audited evaluation; requires this source revision's wheel |
+| Tune an experiment and return to it later | [Durable experiment workflows](durable-experiments.md): typed Random/UCB plans, bounded grids, native checkpoint recovery and audited evaluation; requires the unreleased v5 source wheel |
 
 The workflows retain their own assumptions: a source conversion, controlled fault,
 mathematical check and historical policy comparison answer different questions.

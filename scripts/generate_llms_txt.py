@@ -51,9 +51,10 @@ def _build_header() -> str:
             "",
             "## Project",
             "",
-            "Coleman is a framework for test-case prioritization in CI using multi-armed bandits,",
-            "with typed YAML configuration, deterministic run identifiers, sweep orchestration,",
-            "parallel execution, and extensibility via hooks and namespaced custom config.",
+            "COLEMAN is an adaptive decision platform with CI test-case prioritization (TCPCI)",
+            "as its first-class application, combining independently usable full-information",
+            "learners, chosen-feedback bandits, finite and continuous solvers, typed contracts,",
+            "causal replay, durable workflows, optional lazy Click CLIs and protected evaluation.",
             "",
             "## Canonical Documentation Sources",
             "",
@@ -81,9 +82,7 @@ def _build_consolidated() -> str:
             chunks.append("(missing)\n")
             continue
 
-        chunks.append(f"\n### FILE: {rel}\n")
-        chunks.append(_read_text(path))
-        chunks.append("\n")
+        chunks.extend([f"\n### FILE: {rel}\n", _read_text(path), "\n"])
 
     return "\n".join(chunks)
 

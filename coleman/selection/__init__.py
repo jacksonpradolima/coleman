@@ -1,17 +1,43 @@
-"""Typed finite weighted coverage selection, exact certificates and native artifact adapters."""
+"""Typed finite weighted coverage selection, exact certificates and native artifact adapters.
 
-from coleman.selection.artifacts import coverage_record, publish_coverage_result
-from coleman.selection.contracts import (
-    CoverageCandidate,
-    CoverageConstraints,
-    CoverageOutcome,
-    CoverageProblem,
-    Quantity,
-    UnitSemantics,
-)
-from coleman.selection.resources import SearchLimits
-from coleman.selection.results import CoverageCheckpoint, CoverageResult
-from coleman.selection.solver import solve_coverage
+Public aliases load only their selected implementation. Importing this namespace
+performs no plugin discovery, configuration, I/O or optional backend import.
+"""
+
+from typing import TYPE_CHECKING, Any
+
+from coleman._exports import resolve_export
+
+if TYPE_CHECKING:
+    from coleman.selection.artifacts import coverage_record, publish_coverage_result
+    from coleman.selection.contracts import (
+        CoverageCandidate,
+        CoverageConstraints,
+        CoverageOutcome,
+        CoverageProblem,
+        Quantity,
+        UnitSemantics,
+    )
+    from coleman.selection.resources import SearchLimits
+    from coleman.selection.results import CoverageCheckpoint, CoverageResult
+    from coleman.selection.solver import solve_coverage
+
+_CONTRACTS_MOD = "coleman.selection.contracts"
+
+_EXPORTS = {
+    "CoverageCandidate": (_CONTRACTS_MOD, "CoverageCandidate"),
+    "CoverageCheckpoint": ("coleman.selection.results", "CoverageCheckpoint"),
+    "CoverageConstraints": (_CONTRACTS_MOD, "CoverageConstraints"),
+    "CoverageOutcome": (_CONTRACTS_MOD, "CoverageOutcome"),
+    "CoverageProblem": (_CONTRACTS_MOD, "CoverageProblem"),
+    "CoverageResult": ("coleman.selection.results", "CoverageResult"),
+    "Quantity": (_CONTRACTS_MOD, "Quantity"),
+    "SearchLimits": ("coleman.selection.resources", "SearchLimits"),
+    "UnitSemantics": (_CONTRACTS_MOD, "UnitSemantics"),
+    "coverage_record": ("coleman.selection.artifacts", "coverage_record"),
+    "publish_coverage_result": ("coleman.selection.artifacts", "publish_coverage_result"),
+    "solve_coverage": ("coleman.selection.solver", "solve_coverage"),
+}
 
 __all__ = [
     "CoverageCandidate",
@@ -27,3 +53,15 @@ __all__ = [
     "publish_coverage_result",
     "solve_coverage",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    """Load a declared compatibility alias; unsupported names and import errors propagate."""
+    value = resolve_export(name, _EXPORTS, __name__)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    """List the unchanged public API without importing its implementations."""
+    return sorted(set(globals()) | set(__all__))

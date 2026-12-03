@@ -17,6 +17,8 @@ flowchart LR
 
 | Question | Guide |
 | --- | --- |
+| How do I freeze the source, candidate laws, selection and inferential target before outcomes? | [Design an evaluation protocol](evaluation-protocol.md) |
+| How do I compare adaptive procedures, check reference behavior and retain a conservative fallback? | [Causal comparisons from inputs to decisions and evidence](prequential-comparisons.md) |
 | What does this source actually support? | [Source admission and reality matrix](corpus-admission.md) |
 | Did candidate methods receive the same conditions? | [Comparable baseline matrices](comparable-baselines.md) |
 | Are the metric calculations correct? | [Independent metric references](corpus-evaluation.md), [decision benchmarks](decision-benchmarks.md) |
@@ -71,7 +73,7 @@ assumption. See the [research reading path](research.md#evaluation-and-interpret
 Report these separately. State practical-equivalence thresholds, uncertainty,
 heterogeneity, failed/aborted runs and resource observations before promoting a
 candidate. The [current evidence status](roadmap.md) records the unfinished
-historical confirmation; it is not hidden by the administrative issue closure.
+historical confirmation explicitly.
 
 ## Move toward an operational decision
 

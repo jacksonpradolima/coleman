@@ -391,5 +391,7 @@ flowchart LR
 ## Continue the workflow
 
 Return to the actual decision contract in [finite coverage](finite-coverage.md) or [scenario
-allocation](scenario-payoffs.md). Use the [evaluation guide](evaluation-guide.md) for empirical
-claims beyond correctness.
+allocation](scenario-payoffs.md). For cross-domain trajectory benchmarks, independent
+mechanics oracles and fair-IID negative controls, see
+[cross-domain trajectory benchmarks](cross-domain-benchmarks.md). Use the
+[evaluation guide](evaluation-guide.md) for empirical claims beyond correctness.

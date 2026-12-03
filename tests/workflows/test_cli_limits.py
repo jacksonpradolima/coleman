@@ -1,6 +1,5 @@
 """Shared CLI lifecycle, trusted registration and finite admission/compatibility boundaries."""
 
-import argparse
 import json
 import random
 import sqlite3
@@ -11,11 +10,12 @@ from contextlib import closing
 import polars as pl
 import pytest
 
-from coleman.application.workflow_cli import configure_parser, run_command
+from coleman._click_support import load_click, run_click_command
+from coleman.application.workflow_cli import build_workflow_command
 from coleman.application.workflow_registry import owned_fixture, snapshot_history
 from coleman.application.workflows import WorkflowService
 from coleman.results.domain import fingerprint
-from coleman.spec.runtime_identity import InstalledRuntime
+from coleman.spec.selected_runtime import SelectedInstalledRuntime, capture_native_runtime
 from coleman.workflows.contracts import PlanningRequest, WorkflowLimits
 from coleman.workflows.lifecycle import ExecutePlan, HostPolicy
 
@@ -150,9 +150,8 @@ def test_rejected_cli_registration_leaves_no_unregistered_snapshot(tmp_path, rea
 
 
 def invoke(root, operation, *arguments):
-    parser = argparse.ArgumentParser()
-    configure_parser(parser)
-    run_command(parser.parse_args(["--workspace", str(root), operation, *arguments]))
+    command = build_workflow_command(load_click())
+    run_click_command(command, argv=["--workspace", str(root), operation, *arguments])
 
 
 def test_cli_actual_count_budget_native_lifecycle_and_portable_evidence(tmp_path, capsys):
@@ -262,10 +261,10 @@ def test_changed_runtime_and_native_thread_profile_reject_before_admission(tmp_p
     manifest = service.register(owned_fixture(tmp_path))
     preview = service.plan(PlanningRequest(schema_version=1, dataset_id=manifest.dataset_id))
     request = ExecutePlan(schema_version=1, request_id="compatible-only", plan_id=preview.plan_id)
-    actual = InstalledRuntime.capture()
+    actual = capture_native_runtime()
     incompatible = actual.model_copy(update={"package_fingerprint": "sha256:" + "0" * 64})
     with monkeypatch.context() as patch:
-        patch.setattr(InstalledRuntime, "capture", lambda: incompatible)
+        patch.setattr(SelectedInstalledRuntime, "capture", lambda *, extras: incompatible)
         with pytest.raises(ValueError, match="incompatible"):
             service.execute(request)
     threads = module.pl.thread_pool_size()

@@ -19,19 +19,30 @@ Use Python 3.14+, uv and Git. From the cloned repository:
 ```bash
 git clone https://github.com/jacksonpradolima/coleman.git
 cd coleman
-uv sync --frozen --extra dev --extra docs --extra telemetry --extra mcp --group build
+uv sync --frozen --extra ci --extra analytics --extra cli --extra dev --extra docs --extra telemetry --extra mcp --extra release --group build
 uv run --frozen --no-sync pre-commit install --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
 ```
 
-This installs the locked development and documentation tools plus the extras used
-by integration tests. Notebook, ClickHouse and controlled-capture work may need
+This selects native CI, analytical evaluation and the locked development/documentation
+tools used by integration tests. A base installation intentionally omits those
+optional runtime capabilities; see [component installation](docs/core-installation.md). Notebook, ClickHouse and controlled-capture work may need
 additional extras or the exact runtime in that guide. `make install` provisions
 the broader development environment; the DevContainer is an optional route with
 its own monitoring services. Read its scripts before choosing that setup.
 
-Create a focused branch from updated `main`. Keep source archives, raw capture
-outputs and large datasets outside the Git worktree. Normal tests use small owned
-fixtures and run without network access.
+For v5 work, create a focused issue branch from updated `release/v5` and open its
+PR against `release/v5`. Stable v4 maintenance continues from `main`. See the
+[v5 integration guide](docs/v5-release-integration.md) for the reviewed release
+route and how to record integrated but unreleased work.
+
+Keep source archives, raw capture outputs and large datasets outside the Git
+worktree. Unit and state tests use small owned fixtures. Installed-package
+qualification needs the locked public dependency artifacts; its ordinary
+installed profiles can run from a populated local cache. The explicit
+[cold/warm bootstrap measurement](docs/operational-qualification.md#separate-an-empty-dependency-cache-from-a-fresh-environment)
+starts with an empty owned package cache and accesses public PyPI, then repeats
+offline in a fresh environment. Record that network requirement separately from
+offline fixture execution; neither route needs a private service or consumer data.
 
 ## Choose the right boundary
 
@@ -122,6 +133,13 @@ checkout against a built package, and regenerate `llms.txt`. Do not edit that
 generated file by hand.
 
 ## Validate a change
+
+Before merging a pull request, verify **zero unresolved current/new SonarCloud
+findings** on the completed matching-head analysis (`jacksonpradolima_coleman4hcs`,
+Automatic Analysis mode) — a green quality-gate rating alone is insufficient.
+See [Inspect COLEMAN's quality and security](docs/quality-and-security.md#read-the-badges)
+for exact coverage (`fail_under = 95`, `precision = 8`, raw unrounded check),
+Sonar Automatic Analysis boundaries and local review requirements.
 
 ```bash
 make lint

@@ -75,6 +75,7 @@ def test_reviewed_source_models_are_distinct_without_granting_historical_admissi
         audit_corpus(registry, (incompatible, hcs))
 
 
+@pytest.mark.integration
 def test_all_default_owned_stress_exports_are_required_and_duplicates_do_not_add_coverage(tmp_path):
     # This actual network-free integration exports/profiles the complete bounded
     # family. An eight-build case is not replaced by a tiny proxy or a seed count.

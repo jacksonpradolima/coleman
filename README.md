@@ -1,6 +1,6 @@
 # COLEMAN
 
-**Adaptive CI test prioritization, from 37 bandit policies to reproducible experiments and auditable evidence.**
+**Adaptive decisions with inspectable evidence — from standalone learners and solvers to 37 CI test-prioritization policies, reproducible experiments and protected comparisons.**
 
 [![Documentation](https://img.shields.io/badge/docs-start_here-4051b5)](https://jacksonpradolima.github.io/coleman/)
 [![Python](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
@@ -16,36 +16,15 @@
 [![Complexity and maintainability](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml/badge.svg?event=pull_request)](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml?query=event%3Apull_request)
 [![Documentation build](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml/badge.svg?branch=main&event=push)](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml?query=branch%3Amain)
 
-Your test suite changes, failures are rare, and the CI budget is finite. COLEMAN
-brings adaptive ranking, budgeted test replay, configurable-system testing and
-evidence-based comparison into one Python platform. Choose a policy, learn from
-execution feedback, explore its parameters and inspect the resulting test order,
-fault-detection quality and modeled execution cost.
+> **Status note:** Status badges above track the canonical `main` branch and pull-request checks. See [release notes](docs/releases/5.0.0.md) for the v5.0.0 migration and capability summary.
 
-The approach is grounded in the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428)
-(**IEEE Transactions on Software Engineering, TSE**), the
-[SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967)
-and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3).
+COLEMAN connects **eligible inputs → proposed & executed decisions → causal feedback → inspectable evidence**. Start with a single base-wheel component (full-information expert mixtures, chosen-feedback bandits, stateless finite/continuous solvers or online ridge forecasting) or run complete CI/TCPCI experiments across [37 native policies](#mab-policies-available), RNFail/TimeRank rewards, WTS/VTS configurable systems, [parameter sweeps](#sweep-engine), resumable checkpoints and [protected comparisons](docs/protected-evaluation.md).
 
-Since these studies, COLEMAN has evolved into a reusable **CI Intelligence
-platform**. It now combines [37 policies](#mab-policies-available),
-[parameter sweeps](#sweep-engine), [source-to-Parquet workflows](#datasets),
-resumable checkpoints and [protected comparisons](docs/protected-evaluation.md)
-with [versioned result records](docs/domain-results.md) and explicit
-[provenance](#provenance). **TCPCI remains its core.**
+The approach is grounded in the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428) (**IEEE Transactions on Software Engineering, TSE**), the [SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967) and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3). **TCPCI remains its first-class flagship application.**
 
-The platform connects **source data → reproducible experiments → inspectable
-results → evidence for a decision**. Use it as a Python library or through the CLI;
-Parquet results and local checkpoints work without external services.
+**Choose your depth without extra runtime dependencies:** install only the base wheel (`pydantic` + `packaging`) for direct learners, bandits and solvers; add `[cli]` for Click console commands, `[ci]` for native TCPCI/Parquet/DuckDB workflows, `[analytics]` for SciPy statistical comparisons, `[mcp]` for stdio MCP tools, or `[telemetry]` / `[clickhouse]` for live observability. [Install the components you need](docs/core-installation.md).
 
-**Follow the experiment from decision to resource cost.** Query results with
-DuckDB or Polars, persist native results in ClickHouse, and watch progress,
-ranking latency, CPU and memory through the optional OpenTelemetry → Prometheus →
-Grafana stack. [Explore results and monitoring](#results-and-live-observability).
-
-[Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) ·
-[Choose a dataset](#datasets) · [Read the research](#research-background) ·
-[Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
+[COLEMAN in a nutshell](docs/nutshell.md) · [Eight journeys](docs/journeys.md) · [Use-case gallery](docs/use-case-gallery.md) · [Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) · [Choose a dataset](#datasets) · [Read the research](#research-background) · [Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
 
 ## Quality you can inspect
 
@@ -97,8 +76,20 @@ flowchart TD
 | Compare adaptive CI prioritization policies | The native TCPCI runner, [37 policies](#mab-policies-available), RNFail/TimeRank rewards, contextual inputs and [parameter sweeps](#sweep-engine) |
 | Watch experiments while they run | [Provisioned Grafana dashboards](docs/observability.md#watch-a-run): active executions, cycle progress, NAPFD/APFDc, checkpoint activity and ranking/evaluation latency |
 | Understand the framework's resource footprint | [Persisted CPU and memory samples](docs/observability.md#understand-resource-measurements), plus [Scalene and py-spy profiling](docs/code-cost.md) for investigating hotspots |
+| Inspect feedback delays, queues and resource limits | [Typed operational observations](docs/operational-qualification.md), optional bounded OpenTelemetry gauges, cold/warm bootstrap measurements and actual durable-job workloads; requires the unreleased v5 source wheel |
 | Query results with your analytical tools | [Parquet, embedded DuckDB or optional ClickHouse](#results-and-live-observability), SQL and Polars analysis, with configuration and provenance retained locally |
 | Stress a difficult CI decision | [32 deterministic interaction-covering cases](docs/ci-stress-laboratory.md), explicit truth and feedback clocks, native Parquet and resumable agents |
+| Replay late CI outcomes | [Typed delayed-feedback replay](docs/causal-replay.md), explicit maturity/receipt, immutable live decisions and pending feedback; requires the unreleased v5 source wheel |
+| Resume independent adaptive recipes | [Owned state and complete checkpoints](docs/state-recovery.md): explicit RNG buffers, pending labels, predictor/cache and applied/virtual paths, with bounded replay retention and local acknowledgments; requires the unreleased v5 source wheel |
+| Manage changing CI recipes safely | [Versioned eligibility and explicit ownership](docs/registry-lifecycle.md): prospective lifecycle, original feedback epochs and checked declared roots across complete 32-child checkpoints; requires the unreleased v5 source wheel |
+| Combine declared CI experts | [Full-information expert mixtures](docs/expert-mixtures.md): Hedge, anytime Hedge and Fixed Share, plus separately controlled coefficients with target sharing, hard bounds, release cadence and a joint L1 movement penalty; requires the unreleased v5 source wheel |
+| Learn from the CI recipe you actually run | [Standalone chosen-feedback learners](docs/discrete-feedback.md): sampled Exp3 with its actual finite-grid selection mass, stationary UCB1 and complete owned RNG/state continuation; requires the unreleased v5 source wheel |
+| Learn forecasts and choose feasible allocations | [Independent online ridge and continuous optimization](docs/continuous-decisions.md): eligible signed labels, coupled quadratic solves, projected online updates and explicit net/cash/gross limits, with separate prediction errors and own-path charges; requires the unreleased v5 source wheel |
+| Connect learning to a funded allocation path | [Synthetic portfolio experiment](docs/synthetic-portfolio.md): real expert learners, ridge and constrained solvers compose with exact modeled holdings, cash, drift and own-path charges; coefficient penalties remain separate from paid costs; requires the unreleased v5 source wheel |
+| Model test selection without a runner | [Independent TCPCI problem mapping](docs/tcpci-problems.md): explicit duration quotes, an exact modeled-work prefix, selected feedback and direct Hedge/coverage compositions; requires the unreleased v5 source wheel |
+| Run an adaptive component as a durable job | [Typed task execution](docs/typed-execution.md): approved concrete codecs, installed provider/dependency identity and complete-state recovery through the same coordinator as TCPCI, with library, CLI and optional MCP access; requires the unreleased v5 source wheel |
+| Compare a complete adaptive decision procedure | [Causal comparisons and conservative fallback](docs/prequential-comparisons.md): separate prediction, coefficients, feasible execution and own-path charges; check reference actions/costs/clocks and preserve insufficient evidence; requires the unreleased v5 source wheel |
+| Freeze an experiment before inspecting results | [Domain-neutral evaluation protocol](docs/evaluation-protocol.md): declared candidate laws, explicit quantities, raw seed panels and independent-unit means, with source-first access history and conservative cached verification; requires the unreleased v5 source wheel |
 | Audit what a source actually supports | [Source admission](docs/corpus-admission.md): original evidence, explicit units and a 35-axis production-reality matrix |
 | Compare repeated CI experiments | [Raw build/seed records and paired repository-family means](docs/corpus-evaluation.md), explicit missingness and protected access |
 | Compare metrics with known limits | [Conservative bounded paired means](docs/bounded-paired-evaluation.md), full-family uncertainty and practical equivalence under declared independent-unit assumptions |
@@ -109,10 +100,11 @@ flowchart TD
 | Inspect a constructed C weakness | [Pinned Juliet/GCC capture](docs/c-seeded-source-capture.md), an independent arithmetic oracle, raw process evidence and interruption recovery |
 | Reproduce and inspect an experiment | [Typed RunSpec and the library API](#library-api), [configuration identity and provenance](#provenance), Parquet results and resumable checkpoints |
 | Select finite coverage under a budget | [Coverage selection](docs/finite-coverage.md), explicit costs and solver-specific certificates and limits |
+| Choose a test subset or the next CI experiment | [Subset actions and bounded acquisition](docs/subset-acquisition.md): retained coverage certificates, equal allocation or successive halving, purchased-only observations and resumable actual-resource accounting; requires the unreleased v5 source wheel |
 | Allocate resources under declared scenarios | [Scenario-payoff allocation](docs/scenario-payoffs.md), signed outcomes, resource constraints and conservative evidence handling |
 | Check a CI decision before adoption | [Independent mathematical benchmarks](docs/decision-benchmarks.md), [protected comparisons](docs/protected-evaluation.md) and [operational accounting](docs/operational-pilot.md) |
 | Extend or integrate the platform | [Library API](#library-api), [application API and optional MCP](docs/application-api.md), [versioned domain results](docs/domain-results.md), hooks and [runner extensions](docs/extensibility.md) |
-| Tune an experiment and return to it later | [Durable experiment workflows](docs/durable-experiments.md): typed Random/UCB plans, bounded grids, native checkpoint recovery and a separate audited evaluation stage; requires this source revision's wheel |
+| Tune an experiment and return to it later | [Durable experiment workflows](docs/durable-experiments.md): typed Random/UCB plans, bounded grids, native checkpoint recovery and a separate audited evaluation stage; requires the unreleased v5 source wheel |
 
 The workflows retain their own assumptions: a source conversion, controlled fault,
 mathematical check and historical policy comparison answer different questions.
@@ -120,9 +112,10 @@ Follow the linked guide for a complete example and the evidence it supports.
 
 ## MAB policies available
 
-**37 selectable policies** cover simple comparators, confidence bounds, Bayesian
-sampling, changing histories, contextual features, subsets, pairwise rankings and
-policy portfolios. These are the actual native configuration names:
+**37 native configuration names** cover simple comparators, confidence bounds, Bayesian
+scores, changing histories, contextual features and portfolio-style ranking
+recipes. These are the actual native configuration names; their names describe
+families rather than certifying sampled-action or feedback guarantees:
 
 | Family | Available policies |
 | --- | --- |
@@ -138,6 +131,13 @@ policy portfolios. These are the actual native configuration names:
 
 Use the [policy guide](docs/policies.md) to understand the families, reward choices,
 required parameters and contextual feature availability. The
+[native behavior audit](docs/native-policy-semantics.md) explains what all 37
+recipes actually consume and emit, their factory/window restrictions, and how to
+retain versioned pre-evaluation rankings without treating scores as probabilities.
+Three legacy factory routes need the documented explicit window-agent construction;
+the audit preserves those limits alongside the 34 successful factory recipes.
+This new audit API requires the unreleased v5 source wheel; the published v4 runner
+keeps its existing behavior. The
 [constructor reference](docs/api/policy.md) gives the exact API; configuration packs
 cover a subset of the policies. The [baseline workflow](docs/comparable-baselines.md)
 adds history-based heuristic comparators under a declared common protocol.
@@ -167,6 +167,11 @@ and verifies its SHA-256 before installation:
 ```bash
 python -m pip install "https://github.com/jacksonpradolima/coleman/releases/download/v4.19.1/coleman-4.19.1-py3-none-any.whl#sha256=ca470ba2be14ca755952f0bb3bc92615d76b90f95ebdd41dc1cdc9847713cc93"
 ```
+
+The unreleased v5 integration source also supports a lightweight mathematical
+installation and explicit `ci`/`analytics` extras. Follow [component installation](docs/core-installation.md)
+for source-wheel commands and independent-use examples; the published v4 command
+above keeps its original dependency contract.
 
 ### Library API
 
@@ -286,6 +291,13 @@ explains platform support and sampling limits.
 
 The [observability guide](docs/observability.md) connects a complete runnable
 example to Docker Compose, dashboard filters, result-sink configuration and SQL.
+For generic learners, replay and durable tasks, the v5 source adds
+[typed lifecycle observations and finite operational measurements](docs/operational-qualification.md).
+Inspect pending feedback age, queue pressure, checkpoint and artifact sizes with
+explicit units and availability. Instrumentation can stay off, validate through
+a no-op observer, or use a host-owned OpenTelemetry meter. Workload reports retain
+limited outcomes and the work actually observed; collecting a valid report does
+not imply every requested job completed or establish a performance guarantee.
 Live telemetry complements stored results; [operational accounting](docs/operational-pilot.md)
 and [resource replay](docs/resource-replay.md) address evidence about the subject
 CI workload and its physical costs.

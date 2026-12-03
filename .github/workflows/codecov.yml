@@ -2,15 +2,136 @@ name: Run tests and upload coverage and analytics
 
 on:
   push:
+    branches-ignore:
+      - qualification/v5-372-uploader-success
+      - qualification/v5-372-uploader-failure
+    # Preserve the original push workflow for every tag as well as other branches.
+    tags: ['**']
+  pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: Run tests and collect coverage
+  test-shard:
+    name: Run ${{ github.event_name }} test shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.14']
+        shard: [0, 1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - name: Install verified uv
+        uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: '0.13.1'
+          checksum: eadd9d27c134ab5ac1ffd4473b97a741407f3ea238288f03121fc4deddf90220
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - name: Create venv
+        # The runner's system Python can link an unqualified SQLite release.
+        # Use uv's managed distribution; verify the actual engine below.
+        run: uv venv .venv --python 3.14 --managed-python
+      - name: Install dependencies
+        run: |
+          uv sync --frozen --extra ci --extra analytics --extra dev --extra mcp --extra telemetry --extra release --group build --no-build --no-install-project
+          uv pip install --no-deps --no-build --no-build-isolation --editable .
+      - name: Qualify linked SQLite runtime
+        run: |
+          .venv/bin/python - <<'PY'
+          import sqlite3
+          import sys
+          from coleman.state._disk import qualify_sqlite
+
+          print(f'Python: {sys.version}; executable: {sys.executable}')
+          print(f'Linked SQLite: {sqlite3.sqlite_version}')
+          qualify_sqlite()
+          PY
+      - name: Run shard tests
+        id: primary_tests
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          GIT_REF: ${{ github.ref }}
+          SHARD_INDEX: ${{ matrix.shard }}
+        # Run 4 deterministic disjoint shards across separate 4-vCPU runners so
+        # heavy installed integration suites do not contend for CPU while
+        # preserving every test, 4-worker loadfile execution, and timeout fence.
+        run: |
+          MARKER_ARGS=()
+          if [[ "$BASE_REF" != "main" && "$GIT_REF" != "refs/heads/main" ]]; then
+            MARKER_ARGS=(-m "not integration")
+          fi
+          SHARD_LIST="$(uv run --frozen --no-sync --no-build python scripts/select_test_shard.py "$SHARD_INDEX" 4)"
+          mapfile -t SHARD_FILES <<< "$SHARD_LIST"
+          if [ "${#SHARD_FILES[@]}" -eq 0 ] || [ -z "${SHARD_FILES[0]}" ]; then
+            echo "Shard $SHARD_INDEX selected no test files" >&2
+            exit 1
+          fi
+          uv run --frozen --no-sync --no-build python -m pytest -n 4 --dist=loadfile \
+            "${MARKER_ARGS[@]}" \
+            "${SHARD_FILES[@]}" \
+            --cov --cov-branch --cov-fail-under=0 \
+            --junitxml="junit-shard-${SHARD_INDEX}.xml" -o junit_family=legacy
+          cp .coverage "coverage-shard-${SHARD_INDEX}.dat"
+      - name: Upload shard coverage and JUnit data
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            coverage-shard-${{ matrix.shard }}.dat
+            junit-shard-${{ matrix.shard }}.xml
+      - name: Retain failed shard JUnit report
+        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: failed-junit-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event_name }}-shard-${{ matrix.shard }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: junit-shard-${{ matrix.shard }}.xml
+      - name: Report failed shard JUnit to Codecov
+        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
+        continue-on-error: true
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          name: coleman-test-results-shard-${{ matrix.shard }}
+          fail_ci_if_error: true
+          files: junit-shard-${{ matrix.shard }}.xml
+          disable_search: true
+      - name: Observe installed timeouts after a failed primary run
+        id: timeout_diagnostic
+        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
+        timeout-minutes: 20
+        # Separate evidence only. The primary failure, original four workers,
+        # two serial modules, deadlines and complete-coverage gate stay intact.
+        run: .venv/bin/python tests/portfolio_integration/ci_timeout_diagnostic.py
+      - name: Preserve supplemental failure observations
+        if: ${{ always() && steps.timeout_diagnostic.outcome != 'skipped' && steps.timeout_diagnostic.outcome != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installed-timeout-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event_name }}-shard-${{ matrix.shard }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/coleman-timeout-diagnostic/environment.json
+            ${{ runner.temp }}/coleman-timeout-diagnostic/outcome.json
+            ${{ runner.temp }}/coleman-timeout-diagnostic/pytest.log
+            ${{ runner.temp }}/coleman-timeout-diagnostic/tests.xml
+            ${{ runner.temp }}/coleman-timeout-diagnostic/coverage.xml
+
+  test:
+    name: Run ${{ github.event_name }} tests and collect coverage
+    needs: test-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -28,22 +149,89 @@ jobs:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
       - name: Create venv
-        run: uv venv .venv --python 3.14
+        run: uv venv .venv --python 3.14 --managed-python
       - name: Install dependencies
         run: |
-          uv sync --frozen --extra dev --extra mcp --group build --no-build --no-install-project
+          uv sync --frozen --extra ci --extra analytics --extra dev --extra mcp --extra telemetry --extra release --group build --no-build --no-install-project
           uv pip install --no-deps --no-build --no-build-isolation --editable .
-      - name: Run tests
-        run: uv run --frozen --no-sync --no-build pytest --cov --cov-branch --junitxml=junit.xml -o junit_family=legacy
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@57e3a136b779b570ffcdbf80b3bdc90e7fab3de2 # v6.0.0
+      - name: Qualify linked SQLite runtime
+        run: |
+          .venv/bin/python - <<'PY'
+          import sqlite3
+          import sys
+          from coleman.state._disk import qualify_sqlite
+
+          print(f'Python: {sys.version}; executable: {sys.executable}')
+          print(f'Linked SQLite: {sqlite3.sqlite_version}')
+          qualify_sqlite()
+          PY
+      - name: Download shard coverage and JUnit data
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          pattern: coverage-shard-*
+          path: coverage-shards
+          merge-multiple: true
+      - name: Combine shard coverage and merge JUnit XML
+        run: |
+          shopt -s nullglob
+          SHARD_COV=(coverage-shards/coverage-shard-*.dat)
+          if [ "${#SHARD_COV[@]}" -ne 4 ]; then
+            echo "Expected 4 shard coverage files, found ${#SHARD_COV[@]}" >&2
+            exit 1
+          fi
+          uv run --frozen --no-sync --no-build python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          xml_files = sorted(Path('coverage-shards').glob('junit-shard-*.xml'))
+          if len(xml_files) != 4:
+              raise SystemExit(f'Expected 4 shard JUnit XML files, found {len(xml_files)}')
+          root = ET.Element('testsuites')
+          for xml_file in xml_files:
+              parsed = ET.parse(xml_file).getroot()
+              if parsed.tag == 'testsuites':
+                  root.extend(list(parsed))
+              else:
+                  root.append(parsed)
+          ET.ElementTree(root).write('junit.xml', encoding='utf-8', xml_declaration=True)
+          PY
+          uv run --frozen --no-sync --no-build coverage combine "${SHARD_COV[@]}"
+      - name: Complete installed corpus tests and enforce combined coverage
+        run: |
+          uv run --frozen --no-sync --no-build python -m pytest \
+            tests/corpus/test_installed_public_ci.py \
+            tests/corpus/test_installed_westermo.py \
+            --cov --cov-branch --cov-append --cov-fail-under=95 \
+            --junitxml=junit-installed-corpus.xml -o junit_family=legacy
+          uv run --frozen --no-sync --no-build coverage json -o coverage-final.json
+          uv run --frozen --no-sync --no-build python - <<'PY'
+          import json
+          from pathlib import Path
+          import tomllib
+          total = json.loads(Path('coverage-final.json').read_text())['totals']['percent_covered']
+          policy = tomllib.loads(Path('pyproject.toml').read_text())['tool']['coverage']['report']
+          threshold = policy['fail_under']
+          print(f'Raw combined coverage: {total!r}%; fail_under={threshold}; precision={policy["precision"]}')
+          accepted = total >= threshold
+          print(f'Unrounded coverage policy: {"PASS" if accepted else "FAIL"}')
+          raise SystemExit(0 if accepted else 1)
+          PY
+      - name: Upload coverage to Codecov
+        # Reporting is optional; binary verification inside the action is strict.
+        continue-on-error: true
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          fail_ci_if_error: true
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
+          # Domain coverage-selection fixtures are not code-coverage reports.
+          disable_search: true
           flags: unittests
           name: codecov-coverage-report
-      - name: Upload test results to Codecov
+      - name: Report and upload test results to Codecov
         if: ${{ !cancelled() }}
-        uses: codecov/test-results-action@0fa95f0e1eeaafde2c782583b36b28ad0d8c77d3 # v1.0.0
+        continue-on-error: true
+        uses: ./.github/actions/report-junit
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+          upload-name: coleman-test-results
