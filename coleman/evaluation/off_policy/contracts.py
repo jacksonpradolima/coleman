@@ -16,6 +16,7 @@ from coleman.core.temporal import Timestamp
 EstimatorKind = Literal["ipw", "snips", "dr", "dm"]
 PropensityScope = Literal["action", "item_position", "whole_slate"]
 PropensitySource = Literal["exact_logged", "estimated_propensity", "deterministic_logged"]
+DirectModelProvenance = Literal["unspecified", "independent_pre_outcome", "cross_fitted", "in_sample_fitted"]
 ObservationMechanism = Literal["realized_chosen_only", "simulated_chosen_only", "slate_position_logged"]
 LoggingRegime = Literal["stationary_randomized", "adaptive_logged", "observational_conditional"]
 TemporalDependence = Literal["independent", "martingale_adaptive", "serial_dependent", "clustered"]
@@ -61,6 +62,10 @@ class PropensityLineage(CoreImmutable):
     propensity_error_bound : float or None, optional
         Optional worst-case relative propensity error bound in ``[0, 1)`` for
         estimated propensities. Null retains unquantified approximation risk.
+    direct_model_provenance : DirectModelProvenance, optional
+        Provenance of direct-model predictions used by DR (``unspecified``,
+        ``independent_pre_outcome``, ``cross_fitted`` or ``in_sample_fitted``).
+        Defaults to ``'unspecified'``, which blocks DR promotion.
     """
 
     behavior_policy: Reference
@@ -69,6 +74,7 @@ class PropensityLineage(CoreImmutable):
     propensity_source: PropensitySource
     propensity_scope: PropensityScope
     propensity_error_bound: Annotated[Binary64, Field(ge=0.0, lt=1.0)] | None = None
+    direct_model_provenance: DirectModelProvenance = "unspecified"
 
     @model_validator(mode="after")
     def _validate_lineage(self) -> Self:

@@ -54,6 +54,7 @@ def _lineage(
     propensity_scope: str = "action",
     propensity_model: Reference | None = None,
     propensity_error_bound: float | None = None,
+    direct_model_provenance: str = "independent_pre_outcome",
 ) -> PropensityLineage:
     return PropensityLineage(
         behavior_policy=Reference(id="behavior-eps-greedy", version="1.0.0"),
@@ -62,6 +63,7 @@ def _lineage(
         propensity_source=propensity_source,  # type: ignore[arg-type]
         propensity_scope=propensity_scope,  # type: ignore[arg-type]
         propensity_error_bound=propensity_error_bound,
+        direct_model_provenance=direct_model_provenance,  # type: ignore[arg-type]
     )
 
 
@@ -747,6 +749,59 @@ def test_estimator_aware_clipping_propensity_bounds_snips_eb_and_deterministic_s
         assert obj_est.status == "unsupported"
         assert obj_est.disposition == "unsupported"
         assert "objective_kind_unsupported" in obj_est.reasons
+
+    # 8. DR direct-model provenance gates: in_sample_fitted -> unsupported; unspecified -> no promotion.
+    dr_records = (
+        _record(
+            "dp0",
+            offset_s=0,
+            propensity=0.5,
+            target_probability=0.5,
+            reward=1.0,
+            direct_model_prediction=1.0,
+            target_direct_value=0.5,
+        ),
+        _record(
+            "dp1",
+            offset_s=1,
+            propensity=0.5,
+            target_probability=0.5,
+            reward=0.0,
+            direct_model_prediction=0.0,
+            target_direct_value=0.0,
+        ),
+    )
+    dr_ds = OffPolicyDataset(schema_version=1, dataset_id="dr-prov", data_fingerprint=DATA_FP, records=dr_records)
+    in_sample_proto = _protocol(
+        lineage=_lineage(direct_model_provenance="in_sample_fitted"),
+        uncertainty_method="normal_wald_iid_v1",
+    )
+    in_sample_est = evaluate_off_policy(in_sample_proto, dr_ds, estimator="dr")
+    assert in_sample_est.status == "unsupported"
+    assert "dr_in_sample_direct_model_unsupported" in in_sample_est.reasons
+
+    unspec_proto = _protocol(
+        lineage=_lineage(direct_model_provenance="unspecified"),
+        direction="minimize",
+        baseline_value=0.9,
+        uncertainty_method="normal_wald_iid_v1",
+    )
+    unspec_est = evaluate_off_policy(unspec_proto, dr_ds, estimator="dr")
+    assert unspec_est.status == "supported"
+    assert unspec_est.disposition == "supported_approximate_no_promotion"
+    assert "dr_direct_model_provenance_unspecified_no_promotion" in unspec_est.reasons
+
+    cross_cs_proto = _protocol(
+        lineage=_lineage(direct_model_provenance="cross_fitted"),
+        logging_regime="adaptive_logged",
+        temporal_dependence="martingale_adaptive",
+        inspection_regime="anytime_sequential",
+        propensity_floor=0.5,
+        uncertainty_method="anytime_cs_martingale_v1",
+    )
+    cross_cs_est = evaluate_off_policy(cross_cs_proto, dr_ds, estimator="dr")
+    assert cross_cs_est.status == "unsupported"
+    assert "dr_cross_fitted_not_predictable_for_martingale_cs" in cross_cs_est.reasons
 
 
 class _StubExternalAdapter:

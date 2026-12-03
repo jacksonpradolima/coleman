@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         execute_external_ope_adapter,
     )
     from .contracts import (
+        DirectModelProvenance,
         EstimatorKind,
         IdentificationBasis,
         InspectionRegime,
@@ -54,6 +55,7 @@ _EXPORTS = {
     "ExternalOPEOutput": (_ADAPTER_MOD, "ExternalOPEOutput"),
     "ProtectedExposureAttestation": (_ADAPTER_MOD, "ProtectedExposureAttestation"),
     "execute_external_ope_adapter": (_ADAPTER_MOD, "execute_external_ope_adapter"),
+    "DirectModelProvenance": (_CONTRACTS_MOD, "DirectModelProvenance"),
     "EstimatorKind": (_CONTRACTS_MOD, "EstimatorKind"),
     "IdentificationBasis": (_CONTRACTS_MOD, "IdentificationBasis"),
     "InspectionRegime": (_CONTRACTS_MOD, "InspectionRegime"),
@@ -81,6 +83,7 @@ _EXPORTS = {
 
 __all__ = [
     "AdapterCapability",
+    "DirectModelProvenance",
     "EstimatorKind",
     "ExternalAdapterResult",
     "ExternalOPEAdapter",

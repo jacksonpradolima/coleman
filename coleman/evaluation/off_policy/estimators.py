@@ -81,6 +81,35 @@ def _deterministic_missing_support(
     return any(not math.isclose(r.target_probability, 1.0, rel_tol=0.0, abs_tol=1e-12) for r in dataset.records)
 
 
+def _check_support_gates(
+    protocol: OffPolicyProtocol,
+    dataset: OffPolicyDataset,
+    estimator: EstimatorKind,
+    audit: WeightAudit,
+) -> list[str]:
+    """Collect overlap, observation, propensity-support and DR provenance failures."""
+    reasons: list[str] = []
+    if estimator == "dr":
+        prov = protocol.lineage.direct_model_provenance
+        if prov == "in_sample_fitted":
+            reasons.append("dr_in_sample_direct_model_unsupported")
+        elif prov == "cross_fitted" and protocol.uncertainty_method == "anytime_cs_martingale_v1":
+            reasons.append("dr_cross_fitted_not_predictable_for_martingale_cs")
+    if estimator == "dm":
+        return reasons
+    if not protocol.overlap_declared:
+        reasons.append("overlap_not_declared")
+    if audit.diagnostics.observed_reward_records == 0:
+        reasons.append("no_observed_rewards")
+    if _deterministic_missing_support(protocol, dataset, audit):
+        reasons.append("deterministic_log_without_target_support")
+    elif audit.diagnostics.target_supported_zero_propensity_records > 0 or _has_deterministic_support_gap(dataset):
+        reasons.append("zero_propensity_on_target_support")
+    if estimator == "snips" and math.isclose(audit.diagnostics.weight_sum, 0.0, abs_tol=0.0):
+        reasons.append("zero_effective_weight_sum")
+    return reasons
+
+
 def _check_regime_and_support(
     protocol: OffPolicyProtocol,
     dataset: OffPolicyDataset,
@@ -100,17 +129,7 @@ def _check_regime_and_support(
         reasons.append("unidentified_observational_propensity")
     if protocol.identification_basis == "unverified_propensity_model":
         reasons.append("unverified_propensity_model")
-    if not protocol.overlap_declared and estimator != "dm":
-        reasons.append("overlap_not_declared")
-    if audit.diagnostics.observed_reward_records == 0 and estimator != "dm":
-        reasons.append("no_observed_rewards")
-    if estimator != "dm":
-        if _deterministic_missing_support(protocol, dataset, audit):
-            reasons.append("deterministic_log_without_target_support")
-        elif audit.diagnostics.target_supported_zero_propensity_records > 0 or _has_deterministic_support_gap(dataset):
-            reasons.append("zero_propensity_on_target_support")
-    if estimator == "snips" and math.isclose(audit.diagnostics.weight_sum, 0.0, abs_tol=0.0):
-        reasons.append("zero_effective_weight_sum")
+    reasons.extend(_check_support_gates(protocol, dataset, estimator, audit))
     reasons.extend(_check_uncertainty_regime(protocol, estimator, audit))
     return reasons
 
@@ -190,6 +209,7 @@ def _clipping_may_bias_population(protocol: OffPolicyProtocol, audit: WeightAudi
 
 def _collect_caution_notes(
     protocol: OffPolicyProtocol,
+    estimator: EstimatorKind,
     audit: WeightAudit,
     uncertainty: UncertaintyInterval | None,
 ) -> list[str]:
@@ -209,6 +229,8 @@ def _collect_caution_notes(
         uncertainty is None or not uncertainty.includes_propensity_error
     ):
         notes.append("unbounded_estimated_propensity_no_promotion")
+    if estimator == "dr" and protocol.lineage.direct_model_provenance == "unspecified":
+        notes.append("dr_direct_model_provenance_unspecified_no_promotion")
     return notes
 
 
@@ -221,11 +243,12 @@ def _classify_disposition(
     """Assign conservative promotion disposition preserving fallback on incomplete evidence."""
     if estimator == "dm":
         return "supported_approximate_no_promotion", ["direct_method_model_dependent_no_promotion"]
-    notes = _collect_caution_notes(protocol, audit, uncertainty)
+    notes = _collect_caution_notes(protocol, estimator, audit, uncertainty)
     approx_tags = {
         "configured_clipping_population_bias_no_promotion",
         "unbounded_clipping_bias_no_promotion",
         "unbounded_estimated_propensity_no_promotion",
+        "dr_direct_model_provenance_unspecified_no_promotion",
     }
     if any(tag in approx_tags for tag in notes):
         return "supported_approximate_no_promotion", notes
