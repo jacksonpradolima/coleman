@@ -2,6 +2,22 @@
 
 <!-- version list -->
 
+## v5.0.0 (2026-12-03)
+
+### Features
+
+- Release COLEMAN v5.0.0 (Refs #381)
+  ([`5a72880`](https://github.com/jacksonpradolima/coleman/commit/5a72880c7c4fc67593a638e5b2e1a82f196ea13b))
+
+### Breaking Changes
+
+- The base coleman wheel now installs only pydantic and packaging (optional extras [cli], [ci],
+  [analytics], [mcp], [telemetry], and [clickhouse] must be selected explicitly), Python 3.14+ is
+  required, all 21 supported CLI commands run through lazy Click dispatch under coleman[cli] with
+  explicit --grid options, and versioned v5 contracts enforce strict schema-version, unit,
+  finite-value, duplicate-key, and missingness validation.
+
+
 ## v2.3.0 (2026-04-21)
 
 ### Bug Fixes

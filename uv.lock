@@ -362,7 +362,7 @@ wheels = [
 
 [[package]]
 name = "coleman"
-version = "4.20.0"
+version = "5.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "packaging" },
