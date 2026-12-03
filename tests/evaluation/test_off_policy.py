@@ -571,6 +571,143 @@ def test_malformed_logs_unit_mismatch_and_future_version_reject() -> None:
     with pytest.raises(ValueError):
         OffPolicyProtocol.from_json(bad_payload)
 
+    bad_dm_ds = OffPolicyDataset(
+        schema_version=1,
+        dataset_id="bad-dm",
+        data_fingerprint=DATA_FP,
+        records=(_record("dm0", direct_model_prediction=1.5, target_direct_value=0.5),),
+    )
+    with pytest.raises(ValueError, match="direct_model_prediction"):
+        evaluate_off_policy(proto, bad_dm_ds, estimator="dr")
+
+
+def test_estimator_aware_clipping_propensity_bounds_snips_eb_and_deterministic_support_regressions() -> None:
+    """Regressions for signed-reward DR bounds, SNIPS ratio bounds/EB, violated floor and deterministic logs."""
+    # 1. Signed rewards [-1, 1]: DR clipping & propensity bounds use span=2.0 and raw_weight_sum.
+    signed_records = (
+        _record(
+            "sr0",
+            offset_s=0,
+            propensity=0.05,
+            target_probability=0.5,
+            reward=1.0,
+            direct_model_prediction=-1.0,
+            target_direct_value=0.0,
+        ),
+        _record(
+            "sr1",
+            offset_s=1,
+            propensity=0.5,
+            target_probability=0.5,
+            reward=-1.0,
+            direct_model_prediction=1.0,
+            target_direct_value=0.0,
+        ),
+    )
+    signed_ds = OffPolicyDataset(
+        schema_version=1, dataset_id="signed-dr", data_fingerprint=DATA_FP, records=signed_records
+    )
+    signed_proto = _protocol(
+        reward_spec=_reward_spec(minimum=-1.0, maximum=1.0),
+        clip_threshold=5.0,
+        lineage=_lineage(
+            propensity_source="estimated_propensity",
+            propensity_model=Reference(id="prop-est", version="1.0.0"),
+            propensity_error_bound=0.2,
+        ),
+        uncertainty_method="normal_wald_iid_v1",
+    )
+    dr_signed = evaluate_off_policy(signed_proto, signed_ds, estimator="dr")
+    # w_raw = (10.0, 1.0), clipped to (5.0, 1.0) -> excess_sum = 5.0, raw_sum = 11.0, span = 2.0.
+    # DR clipping bound = (5.0 / 2) * 2.0 = 5.0; DR propensity bound = (0.2/0.8)*(11.0/2)*2.0 = 2.75.
+    assert math.isclose(dr_signed.support.clipping_bias_bound or 0.0, 5.0, rel_tol=1e-12, abs_tol=1e-12)
+    assert dr_signed.uncertainty is not None
+    assert dr_signed.uncertainty.includes_clipping_bias is True
+    assert dr_signed.uncertainty.includes_propensity_error is True
+    assert (dr_signed.uncertainty.half_width or 0.0) >= 7.75
+
+    # DM does not inherit weight-clipping or propensity-error bias.
+    dm_signed = evaluate_off_policy(signed_proto, signed_ds, estimator="dm")
+    assert dm_signed.support.clipping_bias_bound is None
+    assert dm_signed.uncertainty is not None
+    assert dm_signed.uncertainty.includes_clipping_bias is False
+    assert dm_signed.uncertainty.includes_propensity_error is False
+
+    # 2. SNIPS clipping & propensity bounds when mean_w < 1 (ratio scale-invariant).
+    snips_records = (
+        _record("sn0", offset_s=0, propensity=0.5, target_probability=0.1, reward=1.0),
+        _record("sn1", offset_s=1, propensity=0.5, target_probability=0.05, reward=0.0),
+    )
+    snips_ds = OffPolicyDataset(
+        schema_version=1, dataset_id="snips-small-w", data_fingerprint=DATA_FP, records=snips_records
+    )
+    snips_proto = _protocol(
+        clip_threshold=0.1,
+        lineage=_lineage(
+            propensity_source="estimated_propensity",
+            propensity_model=Reference(id="prop-est", version="1.0.0"),
+            propensity_error_bound=0.2,
+        ),
+        uncertainty_method="normal_wald_iid_v1",
+    )
+    snips_est = evaluate_off_policy(snips_proto, snips_ds, estimator="snips")
+    # w_raw = (0.2, 0.1), clipped = (0.1, 0.1) -> excess = 0.1, raw_sum = 0.3, span = 1.0 -> bound = 1/3.
+    assert math.isclose(snips_est.support.clipping_bias_bound or 0.0, 1.0 / 3.0, rel_tol=1e-12, abs_tol=1e-12)
+    assert snips_est.uncertainty is not None
+    assert (snips_est.uncertainty.half_width or 0.0) >= (1.0 / 3.0) + 0.25
+
+    # 3. SNIPS rejected under empirical_bernstein_fixed_v1.
+    snips_eb_proto = _protocol(uncertainty_method="empirical_bernstein_fixed_v1")
+    snips_eb = evaluate_off_policy(snips_eb_proto, snips_ds, estimator="snips")
+    assert snips_eb.status == "unsupported"
+    assert "empirical_bernstein_unsupported_for_snips_ratio" in snips_eb.reasons
+
+    # 4. Violated propensity_floor without clipping rejects anytime CS and invalidates empirical Bernstein.
+    floor_ds = OffPolicyDataset(
+        schema_version=1,
+        dataset_id="floor-violated",
+        data_fingerprint=DATA_FP,
+        records=(
+            _record("f0", offset_s=0, propensity=0.05, target_probability=0.5, reward=1.0),
+            _record("f1", offset_s=1, propensity=0.5, target_probability=0.5, reward=0.0),
+        ),
+    )
+    floor_cs_proto = _protocol(
+        propensity_floor=0.2,
+        clip_threshold=None,
+        logging_regime="adaptive_logged",
+        temporal_dependence="martingale_adaptive",
+        inspection_regime="anytime_sequential",
+        uncertainty_method="anytime_cs_martingale_v1",
+    )
+    floor_cs = evaluate_off_policy(floor_cs_proto, floor_ds, estimator="ipw")
+    assert floor_cs.status == "unsupported"
+    assert "anytime_cs_requires_bounded_weighted_terms" in floor_cs.reasons
+
+    floor_eb_proto = _protocol(
+        propensity_floor=0.2,
+        clip_threshold=None,
+        uncertainty_method="empirical_bernstein_fixed_v1",
+    )
+    floor_eb = evaluate_off_policy(floor_eb_proto, floor_ds, estimator="ipw")
+    assert floor_eb.uncertainty is not None
+    assert floor_eb.uncertainty.valid_for_regime is False
+
+    # 5. Deterministic log where only chosen actions (p=1.0) are logged, but target_probability < 1.0.
+    det_only_chosen_ds = OffPolicyDataset(
+        schema_version=1,
+        dataset_id="det-chosen-only",
+        data_fingerprint=DATA_FP,
+        records=(
+            _record("dc0", offset_s=0, propensity=1.0, target_probability=0.4, reward=1.0),
+            _record("dc1", offset_s=1, propensity=1.0, target_probability=0.4, reward=0.8),
+        ),
+    )
+    det_proto = _protocol(lineage=_lineage(propensity_source="deterministic_logged"))
+    det_est = evaluate_off_policy(det_proto, det_only_chosen_ds, estimator="ipw")
+    assert det_est.status == "unsupported"
+    assert "deterministic_log_without_target_support" in det_est.reasons
+
 
 class _StubExternalAdapter:
     """Minimal external OPE adapter stub for testing COLEMAN contract boundaries."""

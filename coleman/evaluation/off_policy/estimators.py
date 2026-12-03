@@ -9,6 +9,7 @@ from coleman.evaluation.off_policy._uncertainty import (
     UncertaintyInput,
     compute_uncertainty_interval,
     max_abs_reward,
+    reward_span,
 )
 from coleman.evaluation.off_policy.contracts import (
     EstimatorKind,
@@ -24,6 +25,8 @@ from coleman.evaluation.off_policy.contracts import (
 
 _UNSUPPORTED_STATUS = "unsupported"
 _SUPPORTED_STATUS = "supported"
+_ESTIMATED_PROPENSITY = "estimated_propensity"
+_INSUFFICIENT_EVIDENCE = "supported_insufficient_evidence"
 
 
 class _WeightAudit(NamedTuple):
@@ -34,6 +37,7 @@ class _WeightAudit(NamedTuple):
     excess_weights: tuple[float, ...]
     diagnostics: SupportDiagnostics
     max_weight_bound: float | None
+    raw_weight_sum: float
     clipping_active: bool
 
 
@@ -48,21 +52,34 @@ class _PropensitySummary(NamedTuple):
     restrictions: tuple[str, ...]
 
 
+def _check_scalar_bounds(
+    protocol: OffPolicyProtocol,
+    obs_id: str,
+    field_name: str,
+    value: float | None,
+) -> None:
+    """Reject a scalar field outside declared inclusive reward bounds."""
+    if value is None:
+        return
+    lower = protocol.reward_spec.minimum
+    upper = protocol.reward_spec.maximum
+    if lower is not None and value < lower:
+        raise ValueError(f"Record {obs_id} {field_name} {value} below declared minimum {lower}")
+    if upper is not None and value > upper:
+        raise ValueError(f"Record {obs_id} {field_name} {value} above declared maximum {upper}")
+
+
 def _validate_record_against_protocol(protocol: OffPolicyProtocol, record: LoggedActionRecord) -> None:
-    """Validate unit, reward bounds and propensity scope for one logged record."""
+    """Validate unit, reward and direct-model bounds, and propensity scope for one record."""
     expected_unit = protocol.reward_spec.semantics.unit
     if record.reward_unit != expected_unit:
         raise ValueError(
             f"Record {record.observation_id} reward_unit {record.reward_unit!r} "
             f"differs from protocol unit {expected_unit!r}"
         )
-    if record.reward is not None:
-        lower = protocol.reward_spec.minimum
-        upper = protocol.reward_spec.maximum
-        if lower is not None and record.reward < lower:
-            raise ValueError(f"Record {record.observation_id} reward {record.reward} below declared minimum {lower}")
-        if upper is not None and record.reward > upper:
-            raise ValueError(f"Record {record.observation_id} reward {record.reward} above declared maximum {upper}")
+    _check_scalar_bounds(protocol, record.observation_id, "reward", record.reward)
+    _check_scalar_bounds(protocol, record.observation_id, "direct_model_prediction", record.direct_model_prediction)
+    _check_scalar_bounds(protocol, record.observation_id, "target_direct_value", record.target_direct_value)
     scope = protocol.lineage.propensity_scope
     if scope == "item_position" and record.position is None:
         raise ValueError(f"Record {record.observation_id} missing position for item_position propensity_scope")
@@ -109,27 +126,34 @@ def _propensity_summary(records: tuple[LoggedActionRecord, ...], floor: float | 
     )
 
 
-def _max_weight_bound(protocol: OffPolicyProtocol) -> float | None:
-    """Return declared upper bound on importance weights from clipping or propensity floor."""
+def _max_weight_bound(protocol: OffPolicyProtocol, below_floor: int) -> float | None:
+    """Return valid upper bound on importance weights when clipping or an unviolated floor holds."""
     if protocol.clip_threshold is not None:
         return protocol.clip_threshold
-    if protocol.propensity_floor is not None:
+    if protocol.propensity_floor is not None and below_floor == 0:
         return 1.0 / protocol.propensity_floor
     return None
 
 
 def _clipping_bias_bound(
-    protocol: OffPolicyProtocol, excess_weights: list[float], clipped: int, n_obs: int
+    protocol: OffPolicyProtocol,
+    estimator: EstimatorKind,
+    excess_sum: float,
+    raw_weight_sum: float,
+    n_obs: int,
 ) -> float | None:
-    """Return worst-case clipping bias bound when clipping is active and reward bounds exist."""
-    max_abs = max_abs_reward(protocol)
-    if clipped == 0 or max_abs is None or n_obs == 0:
+    """Return estimator-aware worst-case clipping bias bound when reward bounds exist."""
+    if estimator == "dm" or math.isclose(excess_sum, 0.0, abs_tol=0.0) or n_obs == 0:
         return None
-    return (sum(excess_weights) / n_obs) * max_abs
+    if estimator == "snips":
+        span = reward_span(protocol)
+        return (excess_sum / raw_weight_sum) * span if span is not None and raw_weight_sum > 0.0 else None
+    scale = max_abs_reward(protocol) if estimator == "ipw" else reward_span(protocol)
+    return (excess_sum / n_obs) * scale if scale is not None else None
 
 
-def _audit_support(protocol: OffPolicyProtocol, dataset: OffPolicyDataset) -> _WeightAudit:
-    """Compute support counts, clipped weights, Kish ESS and clipping bias bound."""
+def _audit_support(protocol: OffPolicyProtocol, dataset: OffPolicyDataset, estimator: EstimatorKind) -> _WeightAudit:
+    """Compute support counts, clipped weights, Kish ESS and estimator-aware clipping bias bound."""
     observed = [record for record in dataset.records if record.reward is not None]
     summary = _propensity_summary(dataset.records, protocol.propensity_floor)
     weighted = [_effective_weight(r, protocol.clip_threshold) for r in observed]
@@ -138,6 +162,7 @@ def _audit_support(protocol: OffPolicyProtocol, dataset: OffPolicyDataset) -> _W
     raw_weights = [item[2] for item in weighted if item[2] is not None]
     clipped = sum(1 for item in weighted if item[3])
     w_sum, ess, ess_ratio = _kish_ess(eff_weights, len(observed))
+    raw_sum = w_sum + sum(excess_weights)
     diagnostics = SupportDiagnostics(
         total_records=len(dataset.records),
         observed_reward_records=len(observed),
@@ -153,7 +178,7 @@ def _audit_support(protocol: OffPolicyProtocol, dataset: OffPolicyDataset) -> _W
         weight_sum=w_sum,
         effective_sample_size=ess,
         effective_sample_ratio=ess_ratio,
-        clipping_bias_bound=_clipping_bias_bound(protocol, excess_weights, clipped, len(observed)),
+        clipping_bias_bound=_clipping_bias_bound(protocol, estimator, sum(excess_weights), raw_sum, len(observed)),
         sampling_restrictions=summary.restrictions,
     )
     return _WeightAudit(
@@ -161,14 +186,17 @@ def _audit_support(protocol: OffPolicyProtocol, dataset: OffPolicyDataset) -> _W
         effective_weights=tuple(eff_weights),
         excess_weights=tuple(excess_weights),
         diagnostics=diagnostics,
-        max_weight_bound=_max_weight_bound(protocol),
+        max_weight_bound=_max_weight_bound(protocol, summary.below_floor),
+        raw_weight_sum=raw_sum,
         clipping_active=clipped > 0,
     )
 
 
-def _check_fixed_uncertainty(protocol: OffPolicyProtocol) -> list[str]:
+def _check_fixed_uncertainty(protocol: OffPolicyProtocol, estimator: EstimatorKind) -> list[str]:
     """Validate fixed-sample interval assumptions against logging, dependence and inspection."""
     reasons: list[str] = []
+    if protocol.uncertainty_method == "empirical_bernstein_fixed_v1" and estimator == "snips":
+        reasons.append("empirical_bernstein_unsupported_for_snips_ratio")
     if protocol.logging_regime == "adaptive_logged":
         reasons.append("fixed_sample_interval_invalid_for_adaptive_logging")
     if protocol.temporal_dependence != "independent":
@@ -188,7 +216,7 @@ def _check_uncertainty_regime(
     if method == "none":
         return []
     if method in {"normal_wald_iid_v1", "empirical_bernstein_fixed_v1"}:
-        return _check_fixed_uncertainty(protocol)
+        return _check_fixed_uncertainty(protocol, estimator)
     reasons: list[str] = []
     if protocol.temporal_dependence in {"serial_dependent", "clustered"}:
         reasons.append("martingale_cs_invalid_for_temporal_dependence")
@@ -201,8 +229,22 @@ def _check_uncertainty_regime(
     return reasons
 
 
+def _deterministic_missing_support(
+    protocol: OffPolicyProtocol,
+    dataset: OffPolicyDataset,
+    audit: _WeightAudit,
+) -> bool:
+    """Return True when a deterministic log lacks support on target-weighted actions."""
+    if protocol.lineage.propensity_source != "deterministic_logged":
+        return False
+    if audit.diagnostics.target_supported_zero_propensity_records > 0:
+        return True
+    return any(not math.isclose(r.target_probability, 1.0, rel_tol=0.0, abs_tol=1e-12) for r in dataset.records)
+
+
 def _check_regime_and_support(
     protocol: OffPolicyProtocol,
+    dataset: OffPolicyDataset,
     estimator: EstimatorKind,
     audit: _WeightAudit,
 ) -> list[str]:
@@ -221,13 +263,11 @@ def _check_regime_and_support(
         reasons.append("overlap_not_declared")
     if audit.diagnostics.observed_reward_records == 0 and estimator != "dm":
         reasons.append("no_observed_rewards")
-    if estimator != "dm" and audit.diagnostics.target_supported_zero_propensity_records > 0:
-        reason = (
-            "deterministic_log_without_target_support"
-            if protocol.lineage.propensity_source == "deterministic_logged"
-            else "zero_propensity_on_target_support"
-        )
-        reasons.append(reason)
+    if estimator != "dm":
+        if _deterministic_missing_support(protocol, dataset, audit):
+            reasons.append("deterministic_log_without_target_support")
+        elif audit.diagnostics.target_supported_zero_propensity_records > 0:
+            reasons.append("zero_propensity_on_target_support")
     if estimator == "snips" and math.isclose(audit.diagnostics.weight_sum, 0.0, abs_tol=0.0):
         reasons.append("zero_effective_weight_sum")
     reasons.extend(_check_uncertainty_regime(protocol, estimator, audit))
@@ -311,7 +351,7 @@ def _collect_caution_notes(
         notes.append("effective_sample_size_below_minimum")
     if audit.clipping_active and (uncertainty is None or not uncertainty.includes_clipping_bias):
         notes.append("unbounded_clipping_bias_no_promotion")
-    if protocol.lineage.propensity_source == "estimated_propensity" and (
+    if protocol.lineage.propensity_source == _ESTIMATED_PROPENSITY and (
         uncertainty is None or not uncertainty.includes_propensity_error
     ):
         notes.append("unbounded_estimated_propensity_no_promotion")
@@ -331,20 +371,25 @@ def _classify_disposition(
     approx_tags = {"unbounded_clipping_bias_no_promotion", "unbounded_estimated_propensity_no_promotion"}
     if any(tag in approx_tags for tag in notes):
         return "supported_approximate_no_promotion", notes
-    if notes or uncertainty is None or not uncertainty.valid_for_regime or uncertainty.lower is None:
+    if (
+        notes
+        or uncertainty is None
+        or not uncertainty.valid_for_regime
+        or uncertainty.lower is None
+        or uncertainty.upper is None
+    ):
         if uncertainty is None or not uncertainty.valid_for_regime:
             notes.append("uncertainty_interval_unavailable")
-        return "supported_insufficient_evidence", notes
+        return _INSUFFICIENT_EVIDENCE, notes
     if protocol.baseline_value is None:
-        return "supported_insufficient_evidence", ["no_baseline_threshold_declared"]
+        return _INSUFFICIENT_EVIDENCE, ["no_baseline_threshold_declared"]
     if protocol.direction == "maximize":
         clears = uncertainty.lower >= protocol.baseline_value + protocol.practical_effect
     else:
-        assert uncertainty.upper is not None
         clears = uncertainty.upper <= protocol.baseline_value - protocol.practical_effect
     if clears:
         return "supported_promotable", ["clears_baseline_with_valid_uncertainty"]
-    return "supported_insufficient_evidence", ["interval_does_not_clear_baseline_practical_effect"]
+    return _INSUFFICIENT_EVIDENCE, ["interval_does_not_clear_baseline_practical_effect"]
 
 
 def _unsupported_estimate(
@@ -370,7 +415,7 @@ def _unsupported_estimate(
         reward_unit=protocol.reward_spec.semantics.unit,
         support=audit.diagnostics,
         uncertainty=None,
-        propensity_uncertainty_retained=protocol.lineage.propensity_source == "estimated_propensity",
+        propensity_uncertainty_retained=protocol.lineage.propensity_source == _ESTIMATED_PROPENSITY,
     )
 
 
@@ -403,8 +448,8 @@ def evaluate_off_policy(
     """
     for record in dataset.records:
         _validate_record_against_protocol(protocol, record)
-    audit = _audit_support(protocol, dataset)
-    hard_reasons = _check_regime_and_support(protocol, estimator, audit)
+    audit = _audit_support(protocol, dataset, estimator)
+    hard_reasons = _check_regime_and_support(protocol, dataset, estimator, audit)
     if hard_reasons:
         return _unsupported_estimate(protocol, dataset, estimator, audit, hard_reasons)
     point_estimate, terms, estimator_reasons = _compute_estimator_terms(estimator, audit, dataset)
@@ -418,6 +463,7 @@ def evaluate_off_policy(
             terms=terms,
             diagnostics=audit.diagnostics,
             max_weight_bound=audit.max_weight_bound,
+            raw_weight_sum=audit.raw_weight_sum,
         ),
     )
     disposition, notes = _classify_disposition(protocol, estimator, audit, uncertainty)
@@ -436,7 +482,7 @@ def evaluate_off_policy(
         reward_unit=protocol.reward_spec.semantics.unit,
         support=audit.diagnostics,
         uncertainty=uncertainty,
-        propensity_uncertainty_retained=protocol.lineage.propensity_source == "estimated_propensity",
+        propensity_uncertainty_retained=protocol.lineage.propensity_source == _ESTIMATED_PROPENSITY,
     )
 
 

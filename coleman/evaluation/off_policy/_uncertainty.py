@@ -23,6 +23,16 @@ class _SampleStats(NamedTuple):
     se: float
 
 
+class UncertaintyInput(NamedTuple):
+    """Inputs required to build a regime-valid off-policy uncertainty interval."""
+
+    point_estimate: float
+    terms: tuple[float, ...]
+    diagnostics: SupportDiagnostics
+    max_weight_bound: float | None
+    raw_weight_sum: float
+
+
 def _normal_upper_quantile(probability: float) -> float:
     """Approximate standard normal inverse CDF for p in (0.5, 1) using Acklam's method.
 
@@ -97,6 +107,26 @@ def max_abs_reward(protocol: OffPolicyProtocol) -> float | None:
     return max(abs(lower), abs(upper))
 
 
+def reward_span(protocol: OffPolicyProtocol) -> float | None:
+    """Return full reward range ``maximum - minimum`` when both bounds are declared.
+
+    Parameters
+    ----------
+    protocol : OffPolicyProtocol
+        Frozen evaluation protocol with optional reward bounds.
+
+    Returns
+    -------
+    float or None
+        Strictly positive span when both bounds exist, otherwise ``None``.
+    """
+    lower = protocol.reward_spec.minimum
+    upper = protocol.reward_spec.maximum
+    if lower is None or upper is None:
+        return None
+    return upper - lower
+
+
 def _term_range(protocol: OffPolicyProtocol, estimator: EstimatorKind, max_weight_bound: float | None) -> float | None:
     """Return conservative range of one per-observation term when bounds are known."""
     lower = protocol.reward_spec.minimum
@@ -113,15 +143,34 @@ def _term_range(protocol: OffPolicyProtocol, estimator: EstimatorKind, max_weigh
     return span + 2.0 * max_weight_bound * span
 
 
-def _propensity_bias_bound(protocol: OffPolicyProtocol, diagnostics: SupportDiagnostics) -> float | None:
-    """Return worst-case propensity misspecification bias bound when error bound is declared."""
+def _propensity_bias_bound(
+    protocol: OffPolicyProtocol,
+    estimator: EstimatorKind,
+    diagnostics: SupportDiagnostics,
+    raw_weight_sum: float,
+) -> float | None:
+    """Return estimator-aware propensity misspecification bias bound when error bound is declared."""
     eps = protocol.lineage.propensity_error_bound
-    max_abs = max_abs_reward(protocol)
     n_obs = diagnostics.observed_reward_records
-    if eps is None or max_abs is None or n_obs == 0:
+    if eps is None or n_obs == 0 or estimator == "dm":
         return None
-    mean_w = diagnostics.weight_sum / n_obs
-    return (eps / (1.0 - eps)) * mean_w * max_abs
+    factor = eps / (1.0 - eps)
+    if estimator == "snips":
+        span = reward_span(protocol)
+        return factor * span if span is not None else None
+    scale = max_abs_reward(protocol) if estimator == "ipw" else reward_span(protocol)
+    if scale is None:
+        return None
+    return factor * (raw_weight_sum / n_obs) * scale
+
+
+class _BaseInterval(NamedTuple):
+    """Nominal radius and validity before clipping and propensity bias widening."""
+
+    radius: float | None
+    time_uniform: bool
+    valid: bool
+    note: str
 
 
 def _base_radius(
@@ -129,64 +178,62 @@ def _base_radius(
     estimator: EstimatorKind,
     stats: _SampleStats,
     max_weight_bound: float | None,
-) -> tuple[float | None, bool, bool, str]:
+) -> _BaseInterval:
     """Compute nominal half-width before clipping and propensity bias widening."""
     method = protocol.uncertainty_method
     if method == "normal_wald_iid_v1":
         z = _normal_upper_quantile(1.0 - protocol.alpha / 2.0)
-        return z * stats.se, False, True, "Fixed-sample asymptotic normal Wald interval"
+        return _BaseInterval(z * stats.se, False, True, "Fixed-sample asymptotic normal Wald interval")
     term_span = _term_range(protocol, estimator, max_weight_bound)
     if method == "empirical_bernstein_fixed_v1":
         if term_span is None:
-            return None, False, False, "Empirical Bernstein requires declared reward bounds and bounded weights"
+            return _BaseInterval(
+                None, False, False, "Empirical Bernstein requires declared reward bounds and bounded weights"
+            )
         log_term = math.log(4.0 / protocol.alpha)
         radius = math.sqrt(2.0 * stats.variance * log_term / stats.count) + (7.0 * term_span * log_term) / (
             3.0 * (stats.count - 1)
         )
-        return radius, False, True, "Fixed-sample Maurer-Pontil empirical Bernstein interval"
+        return _BaseInterval(radius, False, True, "Fixed-sample Maurer-Pontil empirical Bernstein interval")
     if term_span is None:
-        return None, True, False, "Anytime martingale confidence sequence requires bounded weighted terms"
+        return _BaseInterval(
+            None, True, False, "Anytime martingale confidence sequence requires bounded weighted terms"
+        )
     sigma = term_span / 2.0
     log_inner = math.log(math.sqrt(stats.count + 1.0) / protocol.alpha)
     radius = (sigma / stats.count) * math.sqrt(2.0 * (stats.count + 1.0) * log_inner)
-    return radius, True, True, "Time-uniform normal-mixture martingale confidence sequence"
+    return _BaseInterval(radius, True, True, "Time-uniform normal-mixture martingale confidence sequence")
 
 
 def _apply_bias_adjustments(
     protocol: OffPolicyProtocol,
-    diagnostics: SupportDiagnostics,
-    base_radius: float,
-    valid: bool,
-    note: str,
+    estimator: EstimatorKind,
+    inputs: UncertaintyInput,
+    base: _BaseInterval,
 ) -> tuple[float, bool, bool, bool, str]:
-    """Fold clipping and propensity error bounds into the interval half-width."""
-    total_radius = base_radius
+    """Fold estimator-aware clipping and propensity error bounds into interval half-width."""
+    total_radius = base.radius if base.radius is not None else 0.0
+    if estimator == "dm":
+        return total_radius, False, False, base.valid, base.note
+    valid = base.valid
+    note = base.note
     includes_clip = False
-    if diagnostics.clipped_records > 0:
-        if diagnostics.clipping_bias_bound is not None:
-            total_radius += diagnostics.clipping_bias_bound
+    if inputs.diagnostics.clipped_records > 0:
+        if inputs.diagnostics.clipping_bias_bound is not None:
+            total_radius += inputs.diagnostics.clipping_bias_bound
             includes_clip = True
         else:
             valid = False
             note = "Weight clipping is active without declared reward bounds to bound clipping bias"
     includes_prop = False
     if protocol.lineage.propensity_source == "estimated_propensity":
-        prop_bias = _propensity_bias_bound(protocol, diagnostics)
+        prop_bias = _propensity_bias_bound(protocol, estimator, inputs.diagnostics, inputs.raw_weight_sum)
         if prop_bias is not None:
             total_radius += prop_bias
             includes_prop = True
         else:
             note = f"{note}; estimated propensity error is not bounded"
     return total_radius, includes_clip, includes_prop, valid, note
-
-
-class UncertaintyInput(NamedTuple):
-    """Inputs required to build a regime-valid off-policy uncertainty interval."""
-
-    point_estimate: float
-    terms: tuple[float, ...]
-    diagnostics: SupportDiagnostics
-    max_weight_bound: float | None
 
 
 def compute_uncertainty_interval(
@@ -203,7 +250,7 @@ def compute_uncertainty_interval(
     estimator : EstimatorKind
         Selected off-policy estimator.
     inputs : UncertaintyInput
-        Point estimate, influence terms, support diagnostics and weight bound.
+        Point estimate, influence terms, support diagnostics, weight bound and raw weight sum.
 
     Returns
     -------
@@ -223,19 +270,17 @@ def compute_uncertainty_interval(
     mean_t = sum(inputs.terms) / n
     sample_var = sum((t - mean_t) ** 2 for t in inputs.terms) / (n - 1)
     stats = _SampleStats(count=n, variance=sample_var, se=math.sqrt(sample_var / n))
-    base_radius, time_uniform, valid, note = _base_radius(protocol, estimator, stats, inputs.max_weight_bound)
-    if base_radius is None:
+    base = _base_radius(protocol, estimator, stats, inputs.max_weight_bound)
+    if base.radius is None:
         return UncertaintyInterval(
             method=protocol.uncertainty_method,
             alpha=protocol.alpha,
             standard_error=stats.se,
-            time_uniform=time_uniform,
+            time_uniform=base.time_uniform,
             valid_for_regime=False,
-            note=note,
+            note=base.note,
         )
-    total_radius, includes_clip, includes_prop, valid, note = _apply_bias_adjustments(
-        protocol, inputs.diagnostics, base_radius, valid, note
-    )
+    total_radius, includes_clip, includes_prop, valid, note = _apply_bias_adjustments(protocol, estimator, inputs, base)
     return UncertaintyInterval(
         method=protocol.uncertainty_method,
         alpha=protocol.alpha,
@@ -245,7 +290,7 @@ def compute_uncertainty_interval(
         standard_error=stats.se,
         includes_clipping_bias=includes_clip,
         includes_propensity_error=includes_prop,
-        time_uniform=time_uniform,
+        time_uniform=base.time_uniform,
         valid_for_regime=valid,
         note=note,
     )
