@@ -71,8 +71,13 @@ def select_shard(
                 pinned.add(module)
 
     remaining = [path for path in all_files if path not in pinned]
-    for idx, path in enumerate(remaining):
-        buckets[idx % total_shards].append(path)
+    if total_shards >= 2:
+        # Keep shard 0 dedicated to test_installed_portfolio.py so its
+        # 180s subprocess integration fences never contend with other workers.
+        for idx, path in enumerate(remaining):
+            buckets[1 + (idx % (total_shards - 1))].append(path)
+    else:
+        buckets[0].extend(remaining)
 
     return sorted(buckets[shard_index])
 
