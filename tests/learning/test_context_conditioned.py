@@ -1269,3 +1269,18 @@ def test_codex_round3_nonzero_history_reduction_flag_and_hedge_flops() -> None:
     hedge_imm = next(arm for arm in rep_imm.arms if arm.arm_id == "context_free_hedge")
     hedge_pend = next(arm for arm in rep_pend.arms if arm.arm_id == "context_free_hedge")
     assert hedge_imm.cumulative_operational_cost_flops > hedge_pend.cumulative_operational_cost_flops
+
+
+def test_observe_atomic_on_welford_overflow() -> None:
+    """Numerical overflow in Welford m2 leaves action states, scalers, and pending cache untouched."""
+    cfg_std = _make_config(scaling_mode="causal_online_standardize", regularization=1.0)
+    learner = ContextConditionedLearner(cfg_std)
+    step0 = _full_info_step(0, queue_val=1e154, fast_loss=0.2, deep_loss=0.8)
+    step1 = _full_info_step(1, queue_val=-1e154, fast_loss=0.4, deep_loss=0.6)
+    learner.predict(step0.context, step0.step_id)
+    learner.observe(step0)
+    learner.predict(step1.context, step1.step_id)
+    before_json = learner.to_payload().to_json()
+    with pytest.raises(ValidationError):
+        learner.observe(step1)
+    assert learner.to_payload().to_json() == before_json

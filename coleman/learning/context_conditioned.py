@@ -484,18 +484,22 @@ class ContextConditionedLearner:
                     "does not match predicted decision snapshot"
                 )
             phi = cached[1]
-            self._tracker.pending_encodings.pop(step_key)
         else:
             phi = current_phi
-        update_flops = enc_flops + self._apply_feedback_updates(step, phi)
-        self._advance_scalers(step.context)
+        new_actions, new_hedge, fb_flops = self._stage_feedback_updates(step, phi)
+        new_scalers = self._stage_scalers(step.context)
+        # Commit all staged mutations atomically only after every validation succeeds
+        self._action_states = new_actions
+        self._unconditional_hedge_losses = new_hedge
+        self._scalers = new_scalers
+        self._tracker.pending_encodings.pop(step_key, None)
         self._fit_cutoff = (
             step.feedback_available_at
             if self._fit_cutoff is None
             else max(self._fit_cutoff, step.feedback_available_at)
         )
         self._tracker.processed[step_key] = step_fp
-        self._model_ops_count += update_flops
+        self._model_ops_count += enc_flops + fb_flops
         return True
 
     def _validate_step_alignment(self, step: ContextDecisionStep) -> None:
@@ -510,20 +514,24 @@ class ContextConditionedLearner:
         if step_actions != expected_actions:
             raise ValueError("Step feedback actions must match hypothesis action_space exactly")
 
-    def _apply_feedback_updates(self, step: ContextDecisionStep, phi: tuple[float, ...]) -> int:
-        """Update sufficient statistics according to full-info or clipped-IPS bandit mode."""
+    def _stage_feedback_updates(
+        self,
+        step: ContextDecisionStep,
+        phi: tuple[float, ...],
+    ) -> tuple[list[ActionLinearState], list[float], int]:
+        """Stage action and Hedge updates without mutating learner state."""
+        staged_actions = list(self._action_states)
+        staged_hedge = list(self._unconditional_hedge_losses)
         total_flops = 0
         gamma = self.config.forgetting_factor
         if step.feedback_mode == _MODE_FULL:
             for idx, entry in enumerate(step.feedback):
                 if entry.status == _STATUS_OBSERVED and entry.loss is not None:
-                    updated, flops = _update_action_state(self._action_states[idx], phi, float(entry.loss), 1.0, gamma)
-                    self._action_states[idx] = updated
-                    self._unconditional_hedge_losses[idx] = math.fsum(
-                        (self._unconditional_hedge_losses[idx], float(entry.loss))
-                    )
+                    updated, flops = _update_action_state(staged_actions[idx], phi, float(entry.loss), 1.0, gamma)
+                    staged_actions[idx] = updated
+                    staged_hedge[idx] = math.fsum((staged_hedge[idx], float(entry.loss)))
                     total_flops += flops
-            return total_flops
+            return staged_actions, staged_hedge, total_flops
 
         assert step.executed_action is not None and step.logged_propensity is not None
         exec_key = _ref_key(step.executed_action)
@@ -531,24 +539,22 @@ class ContextConditionedLearner:
         ips_weight = 1.0 / eff_propensity
         for idx, entry in enumerate(step.feedback):
             if _ref_key(entry.action) == exec_key and entry.status == _STATUS_OBSERVED and entry.loss is not None:
-                updated, flops = _update_action_state(
-                    self._action_states[idx], phi, float(entry.loss), ips_weight, gamma
-                )
-                self._action_states[idx] = updated
-                self._unconditional_hedge_losses[idx] = math.fsum(
-                    (self._unconditional_hedge_losses[idx], ips_weight * float(entry.loss))
-                )
+                updated, flops = _update_action_state(staged_actions[idx], phi, float(entry.loss), ips_weight, gamma)
+                staged_actions[idx] = updated
+                staged_hedge[idx] = math.fsum((staged_hedge[idx], ips_weight * float(entry.loss)))
                 total_flops += flops
                 break
-        return total_flops
+        return staged_actions, staged_hedge, total_flops
 
-    def _advance_scalers(self, snapshot: ContextSnapshot) -> None:
-        """Advance causal Welford online scalers with observed feature values only."""
+    def _stage_scalers(self, snapshot: ContextSnapshot) -> list[OnlineScalerState]:
+        """Stage causal Welford scaler updates without mutating learner state."""
+        staged = list(self._scalers)
         by_key = {_ref_key(item.feature): item for item in snapshot.features}
         for idx, spec in enumerate(self.config.hypothesis.feature_specs):
             item = by_key.get(_ref_key(spec.feature))
             if item is not None and item.status == _STATUS_OBSERVED and item.value is not None:
-                self._scalers[idx] = _update_welford(self._scalers[idx], float(item.value))
+                staged[idx] = _update_welford(staged[idx], float(item.value))
+        return staged
 
     def to_payload(self) -> ContextLearnerStatePayload:
         """Export complete deterministic learner state payload.
