@@ -144,19 +144,23 @@ def test_existing_finite_solver_independent_oracle_and_candidate_order(examples)
 
 
 def test_foreign_consumer_reads_actual_result_with_no_sdk_import(tmp_path):
-    request = GOLDEN / "coverage-request.json"
-    response = GOLDEN / "coverage-response.json"
+    request_src = GOLDEN / "coverage-request.json"
+    response_src = GOLDEN / "coverage-response.json"
+    request = tmp_path / "coverage-request.json"
+    response = tmp_path / "coverage-response.json"
+    request.write_bytes(request_src.read_bytes())
+    response.write_bytes(response_src.read_bytes())
     manifest = json.loads((GOLDEN / "manifest.json").read_text())["fixtures"]
     payload = json.loads(response.read_text())
     arguments = [
         "--request",
-        str(request),
+        request.name,
         "--response",
-        str(response),
+        response.name,
         "--request-wire",
-        manifest[request.name]["wire_fingerprint"],
+        manifest[request_src.name]["wire_fingerprint"],
         "--response-wire",
-        manifest[response.name]["wire_fingerprint"],
+        manifest[response_src.name]["wire_fingerprint"],
         "--request-fingerprint",
         payload["request_fingerprint"],
         "--input-fingerprint",
@@ -187,6 +191,36 @@ runpy.run_path(sys.argv[0],run_name='__main__')
     assert actual["status"] == "optimal"
     assert actual["cost"] == {"value": "3", "semantics": {"unit": "s", "meaning": "modeled-serial-suite-duration-v1"}}
     assert actual["sdk_imported"] is False
+
+    nested = tmp_path / "subdir"
+    nested.mkdir()
+    escaped = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(ROOT / "examples/composition/foreign_consumer.py"),
+            "--request",
+            str(request),
+            "--response",
+            str(response),
+            "--request-wire",
+            manifest[request_src.name]["wire_fingerprint"],
+            "--response-wire",
+            manifest[response_src.name]["wire_fingerprint"],
+            "--request-fingerprint",
+            payload["request_fingerprint"],
+            "--input-fingerprint",
+            payload["input_fingerprint"],
+            "--received-at",
+            "2026-01-01T10:02:00Z",
+        ],
+        cwd=nested,
+        text=True,
+        capture_output=True,
+        timeout=20,
+    )
+    assert escaped.returncode != 0
+    assert "escapes allowed base directory" in escaped.stderr
 
 
 @pytest.mark.parametrize(
