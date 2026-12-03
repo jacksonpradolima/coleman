@@ -88,6 +88,25 @@ jobs:
           path: |
             coverage-shard-${{ matrix.shard }}.dat
             junit-shard-${{ matrix.shard }}.xml
+      - name: Retain failed shard JUnit report
+        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: failed-junit-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event_name }}-shard-${{ matrix.shard }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: junit-shard-${{ matrix.shard }}.xml
+      - name: Report failed shard JUnit to Codecov
+        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
+        continue-on-error: true
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          name: coleman-test-results-shard-${{ matrix.shard }}
+          fail_ci_if_error: true
+          files: junit-shard-${{ matrix.shard }}.xml
+          disable_search: true
       - name: Observe installed timeouts after a failed primary run
         id: timeout_diagnostic
         if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
