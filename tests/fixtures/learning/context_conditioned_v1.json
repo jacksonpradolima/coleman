@@ -64,7 +64,7 @@
     "regularization": 2.0,
     "schema_version": 1
   },
-  "expected_report_fingerprint": "sha256:1e1fb85d9be273f1158283ef6af6c4e7f42535a85396435e8e5de174fb1899c8",
+  "expected_report_fingerprint": "sha256:c94b334683d30e86ed1c7362520707af41ea792c4767cac21c590c493a7b2ab9",
   "report": {
     "arms": [
       {
@@ -75,6 +75,7 @@
         "evaluated_steps": 4,
         "mean_predictive_mse": 0.12547193877551024,
         "mean_selected_loss": 0.5,
+        "observed_outcome_steps": 4,
         "schema_version": 1
       },
       {
@@ -85,6 +86,7 @@
         "evaluated_steps": 4,
         "mean_predictive_mse": 0.17500000000000004,
         "mean_selected_loss": 0.8,
+        "observed_outcome_steps": 4,
         "schema_version": 1
       },
       {
@@ -94,10 +96,12 @@
         "effective_context_used_steps": 0,
         "evaluated_steps": 4,
         "mean_predictive_mse": 0.17500000000000004,
-        "mean_selected_loss": 0.8,
+        "mean_selected_loss": 0.5436968918677386,
+        "observed_outcome_steps": 4,
         "schema_version": 1
       }
     ],
+    "comparable_outcome_steps": 4,
     "config_fingerprint": "sha256:7e628dd150c35fdec5e180419d118a157241face69f428a2ea2941a44b9260eb",
     "delta_vs_unconditional_loss": -0.30000000000000004,
     "evaluated_steps": 4,

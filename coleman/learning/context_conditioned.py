@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 from coleman.core.actions import Weight
 from coleman.core.identity import Reference
@@ -258,6 +259,14 @@ def _update_action_state(
     return updated, flops
 
 
+@dataclass
+class _StepTracker:
+    """Internal idempotency index and decision-time encoding cache for delayed steps."""
+
+    processed: dict[str, str] = field(default_factory=dict)
+    pending_encodings: dict[str, tuple[float, ...]] = field(default_factory=dict)
+
+
 class ContextConditionedLearner:
     """Causal regularized conditional ridge learner with checkpoint recovery.
 
@@ -280,7 +289,7 @@ class ContextConditionedLearner:
         self.config = ConditionalRidgeConfig.model_validate(config)
         dim = 1 + 2 * len(self.config.hypothesis.feature_specs)
         self._fit_cutoff: Timestamp | None = None
-        self._processed_steps: dict[str, str] = {}
+        self._tracker = _StepTracker()
         self._scalers: list[OnlineScalerState] = [
             OnlineScalerState(feature=spec.feature, count=0, mean=0.0, m2=0.0)
             for spec in self.config.hypothesis.feature_specs
@@ -375,6 +384,9 @@ class ContextConditionedLearner:
             tuple(self._scalers),
             snapshot,
         )
+        step_key = _ref_key(step_id)
+        if step_key not in self._tracker.processed:
+            self._tracker.pending_encodings[step_key] = phi
         pred_losses, solve_flops = self._predict_all_actions(phi)
         total_flops = enc_flops + solve_flops
         actions = self.config.hypothesis.action_space
@@ -430,19 +442,20 @@ class ContextConditionedLearner:
         step = ContextDecisionStep.model_validate(step)
         step_key = _ref_key(step.step_id)
         step_fp = step.fingerprint
-        existing = self._processed_steps.get(step_key)
+        existing = self._tracker.processed.get(step_key)
         if existing is not None:
             if existing != step_fp:
                 raise ValueError(f"Conflicting duplicate step_id {step.step_id.id!r}")
             return False
 
         self._validate_step_alignment(step)
-        phi, _, _, _, enc_flops = _encode_snapshot(
+        current_phi, _, _, _, enc_flops = _encode_snapshot(
             self.config.hypothesis.feature_specs,
             self.config.hypothesis.scaling_mode,
             tuple(self._scalers),
             step.context,
         )
+        phi = self._tracker.pending_encodings.pop(step_key, current_phi)
         update_flops = enc_flops + self._apply_feedback_updates(step, phi)
         self._advance_scalers(step.context)
         self._fit_cutoff = (
@@ -450,7 +463,7 @@ class ContextConditionedLearner:
             if self._fit_cutoff is None
             else max(self._fit_cutoff, step.feedback_available_at)
         )
-        self._processed_steps[step_key] = step_fp
+        self._tracker.processed[step_key] = step_fp
         self._model_ops_count += update_flops
         return True
 
@@ -515,13 +528,18 @@ class ContextConditionedLearner:
             Versioned immutable snapshot of all owned sufficient statistics.
         """
         encoded_steps = tuple(
-            f"{step_key}={self._processed_steps[step_key]}" for step_key in sorted(self._processed_steps)
+            (step_key, self._tracker.processed[step_key]) for step_key in sorted(self._tracker.processed)
+        )
+        pending_items = tuple(
+            (step_key, self._tracker.pending_encodings[step_key])
+            for step_key in sorted(self._tracker.pending_encodings)
         )
         return ContextLearnerStatePayload(
             schema_version=1,
             config_fingerprint=self.config.fingerprint,
             fit_cutoff=self._fit_cutoff,
             processed_steps=encoded_steps,
+            pending_encodings=pending_items,
             scaler_states=tuple(self._scalers),
             action_states=tuple(self._action_states),
             unconditional_hedge_losses=tuple(self._unconditional_hedge_losses),
@@ -594,9 +612,10 @@ class ContextConditionedLearner:
 
         learner = cls(config)
         learner._fit_cutoff = payload.fit_cutoff
-        learner._processed_steps = {
-            key: value for entry in payload.processed_steps for key, value in (entry.split("=", 1),)
-        }
+        learner._tracker = _StepTracker(
+            processed=dict(payload.processed_steps),
+            pending_encodings=dict(payload.pending_encodings),
+        )
         learner._scalers = list(payload.scaler_states)
         learner._action_states = list(payload.action_states)
         learner._unconditional_hedge_losses = list(payload.unconditional_hedge_losses)
@@ -627,5 +646,5 @@ def _validate_payload_alignment(
             or len(action_state.rhs_vector) != dim
         ):
             raise ValueError("Checkpoint action Gram/RHS dimensions mismatch feature dimension")
-    if any("=" not in entry for entry in payload.processed_steps):
-        raise ValueError("Checkpoint processed_steps entries must be key=fingerprint pairs")
+    if any(len(vec) != dim for _, vec in payload.pending_encodings):
+        raise ValueError("Checkpoint pending_encodings dimensions mismatch feature dimension")

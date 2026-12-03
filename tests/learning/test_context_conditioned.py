@@ -369,10 +369,15 @@ def test_relevant_vs_irrelevant_context_and_prospective_ablation() -> None:
     report = evaluate_context_prequential(cfg, relevant_steps)
     assert report.fit_cutoff_audit_passed is True
     assert report.evidence_disposition == "context_improved"
+    assert report.delta_vs_unconditional_loss is not None
     assert report.delta_vs_unconditional_loss < -0.15
     arms = {arm.arm_id: arm for arm in report.arms}
-    assert arms["context_conditioned"].mean_selected_loss < arms["context_free_unconditional"].mean_selected_loss
-    assert arms["ablated_drop_ci-queue-depth_v1"].mean_selected_loss > arms["context_conditioned"].mean_selected_loss
+    ctx_loss = arms["context_conditioned"].mean_selected_loss
+    uncond_loss = arms["context_free_unconditional"].mean_selected_loss
+    abl_loss = arms["ablated_drop_ci-queue-depth_v1"].mean_selected_loss
+    assert ctx_loss is not None and uncond_loss is not None and abl_loss is not None
+    assert ctx_loss < uncond_loss
+    assert abl_loss > ctx_loss
     assert arms["context_conditioned"].cumulative_operational_cost_flops > 0
 
     irrelevant_steps = [
@@ -387,6 +392,7 @@ def test_relevant_vs_irrelevant_context_and_prospective_ablation() -> None:
     ]
     no_skill = evaluate_context_prequential(cfg, irrelevant_steps)
     assert no_skill.evidence_disposition == "no_skill_or_degraded"
+    assert no_skill.delta_vs_unconditional_loss is not None
     assert no_skill.delta_vs_unconditional_loss >= -1e-9
 
 
@@ -413,6 +419,8 @@ def test_changed_scale_drift_and_missing_features() -> None:
     ]
     rep_1x = evaluate_context_prequential(cfg_std, steps_1x)
     rep_1000x = evaluate_context_prequential(cfg_std, steps_1000x)
+    assert rep_1x.arms[0].mean_selected_loss is not None
+    assert rep_1000x.arms[0].mean_selected_loss is not None
     assert math.isclose(
         rep_1x.arms[0].mean_selected_loss,
         rep_1000x.arms[0].mean_selected_loss,
@@ -431,6 +439,8 @@ def test_changed_scale_drift_and_missing_features() -> None:
     ]
     rep_static = evaluate_context_prequential(_make_config(forgetting_factor=1.0), drift_steps)
     rep_forget = evaluate_context_prequential(_make_config(forgetting_factor=0.75), drift_steps)
+    assert rep_forget.arms[0].mean_selected_loss is not None
+    assert rep_static.arms[0].mean_selected_loss is not None
     assert rep_forget.arms[0].mean_selected_loss < rep_static.arms[0].mean_selected_loss
 
     missing_step = _full_info_step(0, queue_val=None, queue_status="unavailable", fast_loss=0.3, deep_loss=0.7)
@@ -1024,12 +1034,12 @@ def test_peer_review_regressions_unsupported_modes_checkpoint_dims_and_bandit_un
     with pytest.raises(ValueError, match="Gram/RHS dimensions"):
         ContextConditionedLearner.from_algorithm_state(cfg, bad_gram_state)
 
-    bad_steps_payload = ckpt.payload.model_copy(update={"processed_steps": ("malformed-no-equals",)})
-    bad_steps_state = AlgorithmState[ContextLearnerStatePayload](
-        schema_version=1, binding=ckpt.binding, payload=bad_steps_payload
+    bad_pending_payload = ckpt.payload.model_copy(update={"pending_encodings": (("k", (1.0,)),)})
+    bad_pending_state = AlgorithmState[ContextLearnerStatePayload](
+        schema_version=1, binding=ckpt.binding, payload=bad_pending_payload
     )
-    with pytest.raises(ValueError, match="key=fingerprint"):
-        ContextConditionedLearner.from_algorithm_state(cfg, bad_steps_state)
+    with pytest.raises(ValueError, match="pending_encodings dimensions"):
+        ContextConditionedLearner.from_algorithm_state(cfg, bad_pending_state)
 
     cfg_bandit = _make_config(feedback_mode="selected_action_bandit", minimum_evidence_steps=1)
     cutoff = _ts(0)
@@ -1063,5 +1073,86 @@ def test_peer_review_regressions_unsupported_modes_checkpoint_dims_and_bandit_un
         ),
     )
     rep_unavail = evaluate_context_prequential(cfg_bandit, [unavail_step])
-    assert rep_unavail.arms[0].mean_selected_loss == 0.0
-    assert rep_unavail.arms[1].mean_selected_loss == 0.0
+    assert rep_unavail.arms[0].mean_selected_loss is None
+    assert rep_unavail.arms[1].mean_selected_loss is None
+    assert rep_unavail.comparable_outcome_steps == 0
+    assert rep_unavail.delta_vs_unconditional_loss is None
+    assert rep_unavail.evidence_disposition == "insufficient_evidence"
+
+
+def test_codex_regressions_delayed_encoding_equals_key_missing_outcomes_and_hedge_mixture() -> None:
+    """Regressions for all four Codex P2 findings on PR #439."""
+    # 1. Delayed feedback preserves decision-time encoding across intermediate scaler updates and checkpoints
+    cfg_std = _make_config(scaling_mode="causal_online_standardize", regularization=1.0)
+    learner = ContextConditionedLearner(cfg_std)
+    learner.observe(_full_info_step(0, queue_val=0.0, fast_loss=0.2, deep_loss=0.8))
+    learner.observe(_full_info_step(1, queue_val=1.0, fast_loss=0.4, deep_loss=0.6))
+    pending_step = _full_info_step(2, queue_val=2.0, fast_loss=0.1, deep_loss=0.9, delay_minutes=30)
+    learner.predict(pending_step.context, pending_step.step_id)
+    # Persist and restore across intermediate outlier observation (queue_val=100.0)
+    ckpt = learner.to_algorithm_state(Reference(id="own-delay", version="1"))
+    restored = ContextConditionedLearner.from_algorithm_state(
+        cfg_std, AlgorithmState[ContextLearnerStatePayload].from_json(ckpt.to_json())
+    )
+    restored.observe(_full_info_step(3, queue_val=100.0, fast_loss=0.5, deep_loss=0.5))
+    before_rhs = next(s for s in restored.to_payload().action_states if s.action == ACT_FAST).rhs_vector[1]
+    restored.observe(pending_step)
+    after_rhs = next(s for s in restored.to_payload().action_states if s.action == ACT_FAST).rhs_vector[1]
+    # Decision-time z for x=2 with prior {0, 1} (mean=0.5, std=sqrt(0.5)) is +1.5/sqrt(0.5) = +2.1213203...
+    expected_delta = 0.1 * (1.5 / math.sqrt(0.5))
+    assert math.isclose(after_rhs - before_rhs, expected_delta, rel_tol=0.0, abs_tol=1e-12)
+
+    # 2. Step ID containing '=' preserves idempotency across checkpoint round-trip
+    eq_step = ContextDecisionStep(
+        schema_version=1,
+        step_id=Reference(id="step=0", version="v=1"),
+        decision_cutoff=_ts(0),
+        feedback_available_at=_ts(0),
+        context=_full_info_step(0, queue_val=1.0).context,
+        feedback_mode="full_information",
+        feedback=(
+            ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.2),
+            ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.8),
+        ),
+    )
+    eq_learner = ContextConditionedLearner(_make_config())
+    assert eq_learner.observe(eq_step) is True
+    assert eq_learner.observe(eq_step) is False
+    eq_ckpt = eq_learner.to_algorithm_state(Reference(id="own-eq", version="1"))
+    eq_resumed = ContextConditionedLearner.from_algorithm_state(
+        _make_config(), AlgorithmState[ContextLearnerStatePayload].from_json(eq_ckpt.to_json())
+    )
+    assert eq_resumed.observe(eq_step) is False
+    assert eq_resumed.to_payload().action_states[0].observation_count == 1
+
+    # 3. Ten completely unavailable full-information steps report None metrics and insufficient_evidence
+    unavail_steps = [
+        ContextDecisionStep(
+            schema_version=1,
+            step_id=Reference(id=f"u-{i}", version="1"),
+            decision_cutoff=_ts(i * 10),
+            feedback_available_at=_ts(i * 10),
+            context=_full_info_step(i, queue_val=float(i)).context,
+            feedback_mode="full_information",
+            feedback=(
+                ActionFeedbackEntry(action=ACT_FAST, status="unavailable", loss=None),
+                ActionFeedbackEntry(action=ACT_DEEP, status="unavailable", loss=None),
+            ),
+        )
+        for i in range(10)
+    ]
+    rep_all_unavail = evaluate_context_prequential(_make_config(minimum_evidence_steps=10), unavail_steps)
+    assert rep_all_unavail.comparable_outcome_steps == 0
+    assert rep_all_unavail.delta_vs_unconditional_loss is None
+    assert rep_all_unavail.evidence_disposition == "insufficient_evidence"
+    for arm in rep_all_unavail.arms:
+        assert arm.observed_outcome_steps == 0
+        assert arm.mean_selected_loss is None
+        assert arm.mean_predictive_mse is None
+
+    # 4. Single full-information step with losses (0.0, 1.0) evaluates uniform Hedge mixture loss = 0.5
+    one_step = _full_info_step(0, queue_val=1.0, fast_loss=0.0, deep_loss=1.0)
+    rep_hedge = evaluate_context_prequential(_make_config(minimum_evidence_steps=1), [one_step])
+    hedge_arm = next(arm for arm in rep_hedge.arms if arm.arm_id == "context_free_hedge")
+    assert hedge_arm.mean_selected_loss is not None
+    assert math.isclose(hedge_arm.mean_selected_loss, 0.5, rel_tol=0.0, abs_tol=1e-12)

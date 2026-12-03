@@ -515,8 +515,13 @@ class ContextLearnerStatePayload(CoreContract):
         Canonical fingerprint of the owning ``ConditionalRidgeConfig``.
     fit_cutoff : Timestamp or None
         Latest ``feedback_available_at`` incorporated into fitted parameters.
-    processed_steps : tuple of str
-        Canonical keys of already-processed steps for idempotent delivery.
+    processed_steps : tuple of tuple of (str, Fingerprint)
+        Structured ``(canonical_step_key, step_fingerprint)`` pairs for
+        unambiguous idempotent delivery across arbitrary step identifiers.
+    pending_encodings : tuple of tuple of (str, tuple of float)
+        Decision-time encoded design vectors ``(canonical_step_key, phi)``
+        retained for delayed feedback so later scaler updates never rewrite
+        historical training coordinates.
     scaler_states : tuple of OnlineScalerState
         Per-feature causal online scaler statistics in canonical feature order.
     action_states : tuple of ActionLinearState
@@ -529,7 +534,8 @@ class ContextLearnerStatePayload(CoreContract):
 
     config_fingerprint: Fingerprint
     fit_cutoff: Timestamp | None
-    processed_steps: tuple[str, ...]
+    processed_steps: tuple[tuple[str, Fingerprint], ...]
+    pending_encodings: tuple[tuple[str, tuple[Binary64, ...]], ...] = ()
     scaler_states: tuple[OnlineScalerState, ...]
     action_states: tuple[ActionLinearState, ...]
     unconditional_hedge_losses: tuple[Binary64, ...]
@@ -617,14 +623,19 @@ class AblationArmSummary(CoreContract):
     arm_id : Identifier
         Arm identifier (e.g., ``'context_conditioned'``,
         ``'context_free_unconditional'``, ``'context_free_hedge'``, or
-        ``'ablated_drop_<feature_id>'``).
+        ``'ablated_drop_<feature_id>_v<version>'``).
     evaluated_steps : int
         Number of chronological steps evaluated for this arm.
-    mean_selected_loss : float
+    observed_outcome_steps : int
+        Number of steps with an observed selection outcome (never conflated
+        with unavailable outcomes).
+    mean_selected_loss : float or None
         Mean realized bounded loss (full-information) or clipped IPS loss
-        estimate (selected-action bandit) for this arm's selections.
-    mean_predictive_mse : float
-        Mean squared prediction error across observed action feedback entries.
+        estimate (selected-action bandit) over observed outcome steps, or
+        ``None`` when no outcomes were observed.
+    mean_predictive_mse : float or None
+        Mean squared prediction error across observed action feedback entries,
+        or ``None`` when no feedback entries were observed.
     cumulative_operational_cost_flops : int
         Total measured arithmetic operations for fitting and predicting.
     effective_context_used_steps : int
@@ -635,8 +646,9 @@ class AblationArmSummary(CoreContract):
 
     arm_id: Identifier
     evaluated_steps: Count
-    mean_selected_loss: Annotated[Binary64, Field(ge=0.0)]
-    mean_predictive_mse: Annotated[Binary64, Field(ge=0.0)]
+    observed_outcome_steps: Count
+    mean_selected_loss: Annotated[Binary64, Field(ge=0.0)] | None
+    mean_predictive_mse: Annotated[Binary64, Field(ge=0.0)] | None
     cumulative_operational_cost_flops: OpCount
     effective_context_used_steps: Count
     context_free_fallback_steps: Count
@@ -655,17 +667,22 @@ class ContextEvaluationReport(CoreContract):
         Feedback regime under which the evaluation ran.
     evaluated_steps : int
         Total number of evaluated chronological decision steps.
+    comparable_outcome_steps : int
+        Number of steps where both ``context_conditioned`` and
+        ``context_free_unconditional`` had observed selection outcomes.
     max_fit_cutoff : Timestamp or None
         Maximum ``fit_cutoff`` observed across all decisions.
     arms : tuple of AblationArmSummary
         Ordered summaries for the context-conditioned arm, context-free
         baselines, and prospective leave-one-feature-out ablations.
-    delta_vs_unconditional_loss : float
-        ``context_conditioned.mean_selected_loss - context_free_unconditional.mean_selected_loss``.
-        Negative values indicate lower loss with context; zero or positive
-        values retain no-skill or degraded outcomes honestly.
+    delta_vs_unconditional_loss : float or None
+        Paired mean difference on ``comparable_outcome_steps``
+        (``context_conditioned - context_free_unconditional``), or ``None``
+        when ``comparable_outcome_steps == 0``. Negative values indicate lower
+        loss with context; zero or positive values retain no-skill or degraded
+        outcomes honestly.
     evidence_disposition : {'context_improved', 'no_skill_or_degraded', 'insufficient_evidence'}
-        Conservative disposition based on ``evaluated_steps`` and
+        Conservative disposition based on ``comparable_outcome_steps`` and
         ``delta_vs_unconditional_loss``.
     fit_cutoff_audit_passed : bool
         True if every single step satisfied ``fit_cutoff <= decision_cutoff``.
@@ -675,8 +692,9 @@ class ContextEvaluationReport(CoreContract):
     config_fingerprint: Fingerprint
     feedback_mode: FeedbackMode
     evaluated_steps: Count
+    comparable_outcome_steps: Count
     max_fit_cutoff: Timestamp | None
     arms: tuple[AblationArmSummary, ...]
-    delta_vs_unconditional_loss: Binary64
+    delta_vs_unconditional_loss: Binary64 | None
     evidence_disposition: EvidenceDisposition
     fit_cutoff_audit_passed: Annotated[bool, Field(strict=True)]

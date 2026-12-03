@@ -89,9 +89,30 @@ def _flush_eligible(
     return still_pending
 
 
-def _argmax_weight_index(weights: tuple[Weight, ...]) -> int:
-    """Return index of maximum mixture weight without loop closure capture."""
-    return max(range(len(weights)), key=lambda idx: weights[idx].value)
+def _step_hedge_mixture_loss(
+    step: ContextDecisionStep,
+    weights: tuple[Weight, ...],
+    propensity_clip_min: float,
+) -> float | None:
+    """Evaluate expected Hedge mixture loss (full-info) or weighted IPS loss (bandit)."""
+    by_action = {_ref_key(entry.action): entry for entry in step.feedback}
+    if step.feedback_mode == _MODE_FULL:
+        terms: list[float] = []
+        for weight in weights:
+            entry = by_action.get(_ref_key(weight.member))
+            if entry is None or entry.status != _STATUS_OBSERVED or entry.loss is None:
+                return None
+            terms.append(weight.value * float(entry.loss))
+        return math.fsum(terms)
+
+    assert step.executed_action is not None and step.logged_propensity is not None
+    exec_key = _ref_key(step.executed_action)
+    exec_entry = by_action.get(exec_key)
+    if exec_entry is None or exec_entry.status != _STATUS_OBSERVED or exec_entry.loss is None:
+        return None
+    exec_weight = next((w.value for w in weights if _ref_key(w.member) == exec_key), 0.0)
+    eff_prop = max(float(step.logged_propensity), float(propensity_clip_min))
+    return exec_weight * float(exec_entry.loss) / eff_prop
 
 
 def _new_learner(config: ConditionalRidgeConfig) -> ContextConditionedLearner:
@@ -105,12 +126,12 @@ def _run_arm_prequential(
     arm_id: str,
     config: ConditionalRidgeConfig,
     steps: Sequence[ContextDecisionStep],
-) -> tuple[AblationArmSummary, list[ContextDecision], bool, Timestamp | None]:
+) -> tuple[AblationArmSummary, list[ContextDecision], list[float | None], bool, Timestamp | None]:
     """Execute one chronological arm with strict delayed-feedback cutoff flushing."""
     learner = _new_learner(config)
     pending: list[ContextDecisionStep] = []
     decisions: list[ContextDecision] = []
-    sel_losses: list[float] = []
+    step_losses: list[float | None] = []
     mse_acc = [0.0, 0]
     audit_ok = True
     max_fit: Timestamp | None = None
@@ -122,27 +143,28 @@ def _run_arm_prequential(
             audit_ok = audit_ok and (decision.fit_cutoff <= step.decision_cutoff)
             max_fit = decision.fit_cutoff if max_fit is None else max(max_fit, decision.fit_cutoff)
         decisions.append(decision)
-        sel_loss = _step_selection_loss(step, decision.selected_action, config.propensity_clip_min)
-        if sel_loss is not None:
-            sel_losses.append(sel_loss)
+        step_losses.append(_step_selection_loss(step, decision.selected_action, config.propensity_clip_min))
         mse_step = _step_predictive_mse(step, [s.value for s in decision.predicted_losses])
         mse_acc[0] = math.fsum((mse_acc[0], mse_step[0]))
         mse_acc[1] += mse_step[1]
         pending.append(step)
 
+    observed = [val for val in step_losses if val is not None]
     fallback = sum(int(d.reduced_to_context_free) for d in decisions)
     return (
         AblationArmSummary(
             schema_version=1,
             arm_id=arm_id,
             evaluated_steps=len(steps),
-            mean_selected_loss=(math.fsum(sel_losses) / len(sel_losses)) if sel_losses else 0.0,
-            mean_predictive_mse=(mse_acc[0] / mse_acc[1]) if mse_acc[1] > 0 else 0.0,
+            observed_outcome_steps=len(observed),
+            mean_selected_loss=(math.fsum(observed) / len(observed)) if observed else None,
+            mean_predictive_mse=(mse_acc[0] / mse_acc[1]) if mse_acc[1] > 0 else None,
             cumulative_operational_cost_flops=learner.model_ops_count,
             effective_context_used_steps=len(decisions) - fallback,
             context_free_fallback_steps=fallback,
         ),
         decisions,
+        step_losses,
         audit_ok,
         max_fit,
     )
@@ -152,7 +174,7 @@ def _run_hedge_baseline(
     config: ConditionalRidgeConfig,
     steps: Sequence[ContextDecisionStep],
 ) -> AblationArmSummary:
-    """Evaluate the unconditional Hedge comparator under the exact same delayed schedule."""
+    """Evaluate expected Hedge mixture loss under the exact same delayed schedule."""
     learner = _new_learner(config)
     pending: list[ContextDecisionStep] = []
     sel_losses: list[float] = []
@@ -161,10 +183,9 @@ def _run_hedge_baseline(
 
     for step in steps:
         pending = _flush_eligible(learner, pending, step.decision_cutoff)
-        best_action = actions[_argmax_weight_index(learner.unconditional_hedge_weights())]
-        sel_loss = _step_selection_loss(step, best_action, config.propensity_clip_min)
-        if sel_loss is not None:
-            sel_losses.append(sel_loss)
+        mix_loss = _step_hedge_mixture_loss(step, learner.unconditional_hedge_weights(), config.propensity_clip_min)
+        if mix_loss is not None:
+            sel_losses.append(mix_loss)
         step_sq, step_cnt = _step_predictive_mse(step, learner.unconditional_mean_losses())
         sq_err_total = math.fsum((sq_err_total, step_sq))
         mse_count += step_cnt
@@ -174,8 +195,9 @@ def _run_hedge_baseline(
         schema_version=1,
         arm_id="context_free_hedge",
         evaluated_steps=len(steps),
-        mean_selected_loss=(math.fsum(sel_losses) / len(sel_losses)) if sel_losses else 0.0,
-        mean_predictive_mse=(sq_err_total / mse_count) if mse_count > 0 else 0.0,
+        observed_outcome_steps=len(sel_losses),
+        mean_selected_loss=(math.fsum(sel_losses) / len(sel_losses)) if sel_losses else None,
+        mean_predictive_mse=(sq_err_total / mse_count) if mse_count > 0 else None,
         cumulative_operational_cost_flops=len(steps) * len(actions) * 3,
         effective_context_used_steps=0,
         context_free_fallback_steps=len(steps),
@@ -262,7 +284,7 @@ def _run_ablation_arms(
         suffix = f"drop-{dropped.feature.id}-v{dropped.feature.version}"
         abl_cfg = _subset_config(config, kept_specs, suffix)
         abl_steps = _project_steps_for_features(steps, kept_keys)
-        abl_summary, _, abl_audit, _ = _run_arm_prequential(
+        abl_summary, _, _, abl_audit, _ = _run_arm_prequential(
             f"ablated_drop_{dropped.feature.id}_v{dropped.feature.version}", abl_cfg, abl_steps
         )
         audit_ok = audit_ok and abl_audit
@@ -270,15 +292,37 @@ def _run_ablation_arms(
     return arms, audit_ok
 
 
+def _paired_loss_delta(
+    ctx_losses: Sequence[float | None],
+    uncond_losses: Sequence[float | None],
+) -> tuple[int, float | None]:
+    """Compute paired mean loss difference strictly over common observed steps."""
+    diffs = [c - u for c, u in zip(ctx_losses, uncond_losses, strict=True) if c is not None and u is not None]
+    if not diffs:
+        return 0, None
+    return len(diffs), math.fsum(diffs) / len(diffs)
+
+
 def _classify_disposition(
-    evaluated_steps: int,
+    comparable_steps: int,
     minimum_evidence_steps: int,
-    delta: float,
+    delta: float | None,
 ) -> EvidenceDisposition:
     """Classify conservative prequential evidence disposition."""
-    if evaluated_steps < minimum_evidence_steps:
+    if delta is None or comparable_steps < minimum_evidence_steps:
         return "insufficient_evidence"
     return "context_improved" if delta < -1e-9 else "no_skill_or_degraded"
+
+
+def _validate_chronological_steps(steps: Sequence[ContextDecisionStep]) -> list[ContextDecisionStep]:
+    """Validate steps and enforce non-decreasing decision cutoffs."""
+    validated = [ContextDecisionStep.model_validate(step) for step in steps]
+    if not validated:
+        raise ValueError("evaluate_context_prequential requires at least one chronological step")
+    for prev, curr in zip(validated, validated[1:], strict=False):
+        if curr.decision_cutoff < prev.decision_cutoff:
+            raise ValueError("Decision steps must be ordered by non-decreasing decision_cutoff")
+    return validated
 
 
 def evaluate_context_prequential(
@@ -306,19 +350,13 @@ def evaluate_context_prequential(
         If ``steps`` is empty or not in non-decreasing ``decision_cutoff`` order.
     """
     config = ConditionalRidgeConfig.model_validate(config)
-    validated_steps = [ContextDecisionStep.model_validate(step) for step in steps]
-    if not validated_steps:
-        raise ValueError("evaluate_context_prequential requires at least one chronological step")
-    for prev, curr in zip(validated_steps, validated_steps[1:], strict=False):
-        if curr.decision_cutoff < prev.decision_cutoff:
-            raise ValueError("Decision steps must be ordered by non-decreasing decision_cutoff")
-
-    ctx_summary, _, audit_ok, max_fit = _run_arm_prequential("context_conditioned", config, validated_steps)
+    validated_steps = _validate_chronological_steps(steps)
+    ctx_run = _run_arm_prequential("context_conditioned", config, validated_steps)
     empty_cfg = _subset_config(config, (), "context-free")
     empty_steps = _project_steps_for_features(validated_steps, set())
-    uncond_summary, _, uncond_audit, _ = _run_arm_prequential("context_free_unconditional", empty_cfg, empty_steps)
+    uncond_run = _run_arm_prequential("context_free_unconditional", empty_cfg, empty_steps)
     ablation_arms, abl_audit = _run_ablation_arms(config, validated_steps)
-    delta = ctx_summary.mean_selected_loss - uncond_summary.mean_selected_loss
+    comparable, delta = _paired_loss_delta(ctx_run[2], uncond_run[2])
 
     return ContextEvaluationReport(
         schema_version=1,
@@ -326,11 +364,12 @@ def evaluate_context_prequential(
         config_fingerprint=config.fingerprint,
         feedback_mode=config.hypothesis.feedback_mode,
         evaluated_steps=len(validated_steps),
-        max_fit_cutoff=max_fit,
-        arms=(ctx_summary, uncond_summary, _run_hedge_baseline(empty_cfg, empty_steps), *ablation_arms),
+        comparable_outcome_steps=comparable,
+        max_fit_cutoff=ctx_run[4],
+        arms=(ctx_run[0], uncond_run[0], _run_hedge_baseline(empty_cfg, empty_steps), *ablation_arms),
         delta_vs_unconditional_loss=delta,
-        evidence_disposition=_classify_disposition(len(validated_steps), config.minimum_evidence_steps, delta),
-        fit_cutoff_audit_passed=audit_ok and uncond_audit and abl_audit,
+        evidence_disposition=_classify_disposition(comparable, config.minimum_evidence_steps, delta),
+        fit_cutoff_audit_passed=ctx_run[3] and uncond_run[3] and abl_audit,
     )
 
 
@@ -360,8 +399,8 @@ def audit_future_perturbation_invariance(
         ``True`` if every emitted decision with ``decision_cutoff <= split_cutoff``
         is byte-for-byte identical between both runs.
     """
-    _, base_decisions, _, _ = _run_arm_prequential("baseline", config, baseline_steps)
-    _, pert_decisions, _, _ = _run_arm_prequential("perturbed", config, perturbed_steps)
+    _, base_decisions, _, _, _ = _run_arm_prequential("baseline", config, baseline_steps)
+    _, pert_decisions, _, _, _ = _run_arm_prequential("perturbed", config, perturbed_steps)
     base_prefix = [d.to_json() for d in base_decisions if d.decision_cutoff <= split_cutoff]
     pert_prefix = [d.to_json() for d in pert_decisions if d.decision_cutoff <= split_cutoff]
     return bool(base_prefix) and base_prefix == pert_prefix
