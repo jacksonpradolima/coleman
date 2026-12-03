@@ -98,20 +98,22 @@ def test_current_supported_schema_pins_and_original_inventory_resources_are_pres
     assert coverage["continue-on-error"] is True
     assert caller["with"]["token"] == "${{ secrets.CODECOV_TOKEN }}"
     assert "fail-ci-if-error" not in caller["with"]
-    parallel = next(s["run"] for s in current if s.get("name") == "Run tests")
+    shard_steps = steps("test-shard")
+    parallel = next(s["run"] for s in shard_steps if s.get("name") == "Run shard tests")
     assert "-n 4 --dist=loadfile" in parallel
-    assert parallel.count("--ignore=") == 2
+    assert "scripts/select_test_shard.py" in parallel
     serial = next(s["run"] for s in current if s.get("name", "").startswith("Complete installed corpus"))
     for path in ("tests/corpus/test_installed_public_ci.py", "tests/corpus/test_installed_westermo.py"):
-        assert path in parallel
         assert path in serial
     assert "--cov-append --cov-fail-under=95" in serial
-    for step in current:
-        if step.get("name") == "Run tests" or step.get("name", "").startswith("Complete installed corpus"):
+    for step in (*shard_steps, *current):
+        if step.get("name") == "Run shard tests" or step.get("name", "").startswith("Complete installed corpus"):
             assert not step.get("continue-on-error", False)
     policy = yaml.safe_load((ROOT / ".github/workflows/codecov.yml").read_text())
     assert policy["permissions"] == {"contents": "read"}
-    assert policy["jobs"]["test"]["timeout-minutes"] == 120
+    assert policy["jobs"]["test-shard"]["timeout-minutes"] == 60
+    assert policy["jobs"]["test"]["timeout-minutes"] == 40
+    assert policy["jobs"]["test"]["needs"] == "test-shard"
 
 
 def test_real_ci_probe_reuses_uploader_and_preserves_normal_required_check_identity():
@@ -121,7 +123,7 @@ def test_real_ci_probe_reuses_uploader_and_preserves_normal_required_check_ident
     references = ["qualification/v5-372-uploader-" + name for name in ("success", "failure")]
     assert "if" not in normal
     assert normal["name"] == "Run ${{ github.event_name }} tests and collect coverage"
-    assert set(policy["jobs"]) == {"test"}
+    assert set(policy["jobs"]) == {"test-shard", "test"}
     assert policy[True]["push"] == {"branches-ignore": references, "tags": ["**"]}
     assert "pull_request" in policy[True]
     assert policy[True]["pull_request"] is None
