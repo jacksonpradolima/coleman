@@ -250,6 +250,8 @@ def _check_regime_and_support(
 ) -> list[str]:
     """Collect hard unsupported reasons before computing any estimate."""
     reasons: list[str] = []
+    if protocol.objective_kind != "policy_value_estimation":
+        reasons.append("objective_kind_unsupported")
     if protocol.trajectory_coupling == "stateful_feedback_coupled":
         reasons.append("stateful_trajectory_unsupported")
     if (
@@ -336,6 +338,17 @@ def _compute_estimator_terms(
     return _dr_terms(audit)
 
 
+def _clipping_may_bias_population(protocol: OffPolicyProtocol, audit: _WeightAudit) -> bool:
+    """Return True when configured clipping can truncate population weights."""
+    if protocol.clip_threshold is None:
+        return False
+    if audit.clipping_active:
+        return True
+    if protocol.propensity_floor is None or audit.diagnostics.below_floor_records > 0:
+        return True
+    return (1.0 / protocol.propensity_floor) > protocol.clip_threshold
+
+
 def _collect_caution_notes(
     protocol: OffPolicyProtocol,
     audit: _WeightAudit,
@@ -349,6 +362,8 @@ def _collect_caution_notes(
         notes.append("propensities_below_declared_floor")
     if audit.diagnostics.effective_sample_size < protocol.minimum_effective_sample_size:
         notes.append("effective_sample_size_below_minimum")
+    if _clipping_may_bias_population(protocol, audit):
+        notes.append("configured_clipping_population_bias_no_promotion")
     if audit.clipping_active and (uncertainty is None or not uncertainty.includes_clipping_bias):
         notes.append("unbounded_clipping_bias_no_promotion")
     if protocol.lineage.propensity_source == _ESTIMATED_PROPENSITY and (
@@ -368,7 +383,11 @@ def _classify_disposition(
     if estimator == "dm":
         return "supported_approximate_no_promotion", ["direct_method_model_dependent_no_promotion"]
     notes = _collect_caution_notes(protocol, audit, uncertainty)
-    approx_tags = {"unbounded_clipping_bias_no_promotion", "unbounded_estimated_propensity_no_promotion"}
+    approx_tags = {
+        "configured_clipping_population_bias_no_promotion",
+        "unbounded_clipping_bias_no_promotion",
+        "unbounded_estimated_propensity_no_promotion",
+    }
     if any(tag in approx_tags for tag in notes):
         return "supported_approximate_no_promotion", notes
     if (

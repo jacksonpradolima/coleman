@@ -708,6 +708,35 @@ def test_estimator_aware_clipping_propensity_bounds_snips_eb_and_deterministic_s
     assert det_est.status == "unsupported"
     assert "deterministic_log_without_target_support" in det_est.reasons
 
+    # 6. Non-vacuous clipping with 0 observed clipped records (rare high-weight action absent) cannot promote.
+    rare_records = tuple(
+        _record(f"rc-{i}", offset_s=i, action_id="a0", propensity=0.999999, target_probability=0.1, reward=0.2)
+        for i in range(50)
+    )
+    rare_ds = OffPolicyDataset(schema_version=1, dataset_id="rare-clip", data_fingerprint=DATA_FP, records=rare_records)
+    rare_proto = _protocol(
+        direction="minimize",
+        clip_threshold=1.0,
+        propensity_floor=1e-6,
+        uncertainty_method="empirical_bernstein_fixed_v1",
+        minimum_effective_sample_size=10.0,
+        baseline_value=0.1,
+        practical_effect=0.0,
+    )
+    rare_est = evaluate_off_policy(rare_proto, rare_ds, estimator="ipw")
+    assert rare_est.status == "supported"
+    assert rare_est.support.clipped_records == 0
+    assert rare_est.disposition == "supported_approximate_no_promotion"
+    assert "configured_clipping_population_bias_no_promotion" in rare_est.reasons
+
+    # 7. Unimplemented objective_kind values return first-class unsupported.
+    for obj_kind in ("treatment_effect_inference", "arm_identification"):
+        obj_proto = _protocol(objective_kind=obj_kind)
+        obj_est = evaluate_off_policy(obj_proto, rare_ds, estimator="ipw")
+        assert obj_est.status == "unsupported"
+        assert obj_est.disposition == "unsupported"
+        assert "objective_kind_unsupported" in obj_est.reasons
+
 
 class _StubExternalAdapter:
     """Minimal external OPE adapter stub for testing COLEMAN contract boundaries."""
