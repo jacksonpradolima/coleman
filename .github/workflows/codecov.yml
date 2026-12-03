@@ -13,14 +13,15 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Run ${{ github.event_name }} tests and collect coverage
+  test-shard:
+    name: Run ${{ github.event_name }} test shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         python-version: ['3.14']
+        shard: [0, 1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -52,24 +53,130 @@ jobs:
           print(f'Linked SQLite: {sqlite3.sqlite_version}')
           qualify_sqlite()
           PY
-      - name: Run tests
+      - name: Run shard tests
         id: primary_tests
-        # Keep installed-package modules together. Collect partial coverage here;
-        # the serial completion below enforces the unchanged combined 95% gate.
-        # Slow >2m integration tests run on release/v5 -> main PRs and pushes to main.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          GIT_REF: ${{ github.ref }}
+          SHARD_INDEX: ${{ matrix.shard }}
+        # Run 4 deterministic disjoint shards across separate 4-vCPU runners so
+        # heavy installed integration suites do not contend for CPU while
+        # preserving every test, 4-worker loadfile execution, and timeout fence.
         run: |
           MARKER_ARGS=()
-          if [[ "${{ github.base_ref }}" != "main" && "${{ github.ref }}" != "refs/heads/main" ]]; then
+          if [[ "$BASE_REF" != "main" && "$GIT_REF" != "refs/heads/main" ]]; then
             MARKER_ARGS=(-m "not integration")
+          fi
+          SHARD_LIST="$(uv run --frozen --no-sync --no-build python scripts/select_test_shard.py "$SHARD_INDEX" 4)"
+          mapfile -t SHARD_FILES <<< "$SHARD_LIST"
+          if [ "${#SHARD_FILES[@]}" -eq 0 ] || [ -z "${SHARD_FILES[0]}" ]; then
+            echo "Shard $SHARD_INDEX selected no test files" >&2
+            exit 1
           fi
           uv run --frozen --no-sync --no-build python -m pytest -n 4 --dist=loadfile \
             "${MARKER_ARGS[@]}" \
-            --ignore=tests/corpus/test_installed_public_ci.py \
-            --ignore=tests/corpus/test_installed_westermo.py \
+            "${SHARD_FILES[@]}" \
             --cov --cov-branch --cov-fail-under=0 \
-            --junitxml=junit.xml -o junit_family=legacy
-      - name: Complete installed corpus tests and enforce combined coverage
+            --junitxml="junit-shard-${SHARD_INDEX}.xml" -o junit_family=legacy
+          cp .coverage "coverage-shard-${SHARD_INDEX}.dat"
+      - name: Upload shard coverage and JUnit data
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            coverage-shard-${{ matrix.shard }}.dat
+            junit-shard-${{ matrix.shard }}.xml
+      - name: Observe installed timeouts after a failed primary run
+        id: timeout_diagnostic
+        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
+        timeout-minutes: 20
+        # Separate evidence only. The primary failure, original four workers,
+        # two serial modules, deadlines and complete-coverage gate stay intact.
+        run: .venv/bin/python tests/portfolio_integration/ci_timeout_diagnostic.py
+      - name: Preserve supplemental failure observations
+        if: ${{ always() && steps.timeout_diagnostic.outcome != 'skipped' && steps.timeout_diagnostic.outcome != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installed-timeout-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event_name }}-shard-${{ matrix.shard }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/coleman-timeout-diagnostic/environment.json
+            ${{ runner.temp }}/coleman-timeout-diagnostic/outcome.json
+            ${{ runner.temp }}/coleman-timeout-diagnostic/pytest.log
+            ${{ runner.temp }}/coleman-timeout-diagnostic/tests.xml
+            ${{ runner.temp }}/coleman-timeout-diagnostic/coverage.xml
+
+  test:
+    name: Run ${{ github.event_name }} tests and collect coverage
+    needs: test-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.14']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - name: Install verified uv
+        uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: '0.13.1'
+          checksum: eadd9d27c134ab5ac1ffd4473b97a741407f3ea238288f03121fc4deddf90220
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - name: Create venv
+        run: uv venv .venv --python 3.14 --managed-python
+      - name: Install dependencies
         run: |
+          uv sync --frozen --extra ci --extra analytics --extra dev --extra mcp --extra telemetry --extra release --group build --no-build --no-install-project
+          uv pip install --no-deps --no-build --no-build-isolation --editable .
+      - name: Qualify linked SQLite runtime
+        run: |
+          .venv/bin/python - <<'PY'
+          import sqlite3
+          import sys
+          from coleman.state._disk import qualify_sqlite
+
+          print(f'Python: {sys.version}; executable: {sys.executable}')
+          print(f'Linked SQLite: {sqlite3.sqlite_version}')
+          qualify_sqlite()
+          PY
+      - name: Download shard coverage and JUnit data
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: coverage-shard-*
+          path: coverage-shards
+          merge-multiple: true
+      - name: Combine shard coverage, merge JUnit XML, and complete installed corpus tests
+        run: |
+          shopt -s nullglob
+          SHARD_COV=(coverage-shards/coverage-shard-*.dat)
+          if [ "${#SHARD_COV[@]}" -ne 4 ]; then
+            echo "Expected 4 shard coverage files, found ${#SHARD_COV[@]}" >&2
+            exit 1
+          fi
+          uv run --frozen --no-sync --no-build python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          xml_files = sorted(Path('coverage-shards').glob('junit-shard-*.xml'))
+          if len(xml_files) != 4:
+              raise SystemExit(f'Expected 4 shard JUnit XML files, found {len(xml_files)}')
+          root = ET.Element('testsuites')
+          for xml_file in xml_files:
+              parsed = ET.parse(xml_file).getroot()
+              if parsed.tag == 'testsuites':
+                  root.extend(list(parsed))
+              else:
+                  root.append(parsed)
+          ET.ElementTree(root).write('junit.xml', encoding='utf-8', xml_declaration=True)
+          PY
+          uv run --frozen --no-sync --no-build coverage combine "${SHARD_COV[@]}"
           uv run --frozen --no-sync --no-build python -m pytest \
             tests/corpus/test_installed_public_ci.py \
             tests/corpus/test_installed_westermo.py \
@@ -100,25 +207,6 @@ jobs:
           disable_search: true
           flags: unittests
           name: codecov-coverage-report
-      - name: Observe installed timeouts after a failed primary run
-        id: timeout_diagnostic
-        if: ${{ failure() && steps.primary_tests.outcome == 'failure' }}
-        timeout-minutes: 20
-        # Separate evidence only. The primary failure, original four workers,
-        # two serial modules, deadlines and complete-coverage gate stay intact.
-        run: .venv/bin/python tests/portfolio_integration/ci_timeout_diagnostic.py
-      - name: Preserve supplemental failure observations
-        if: ${{ always() && steps.timeout_diagnostic.outcome != 'skipped' && steps.timeout_diagnostic.outcome != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: installed-timeout-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event_name }}
-          if-no-files-found: error
-          path: |
-            ${{ runner.temp }}/coleman-timeout-diagnostic/environment.json
-            ${{ runner.temp }}/coleman-timeout-diagnostic/outcome.json
-            ${{ runner.temp }}/coleman-timeout-diagnostic/pytest.log
-            ${{ runner.temp }}/coleman-timeout-diagnostic/tests.xml
-            ${{ runner.temp }}/coleman-timeout-diagnostic/coverage.xml
       - name: Report and upload test results to Codecov
         if: ${{ !cancelled() }}
         continue-on-error: true
