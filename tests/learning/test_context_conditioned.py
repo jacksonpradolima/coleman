@@ -375,7 +375,9 @@ def test_relevant_vs_irrelevant_context_and_prospective_ablation() -> None:
     ctx_loss = arms["context_conditioned"].mean_selected_loss
     uncond_loss = arms["context_free_unconditional"].mean_selected_loss
     abl_loss = arms["ablated_drop_ci-queue-depth_v1"].mean_selected_loss
-    assert ctx_loss is not None and uncond_loss is not None and abl_loss is not None
+    assert ctx_loss is not None
+    assert uncond_loss is not None
+    assert abl_loss is not None
     assert ctx_loss < uncond_loss
     assert abl_loss > ctx_loss
     assert arms["context_conditioned"].cumulative_operational_cost_flops > 0
@@ -1034,7 +1036,9 @@ def test_peer_review_regressions_unsupported_modes_checkpoint_dims_and_bandit_un
     with pytest.raises(ValueError, match="Gram/RHS dimensions"):
         ContextConditionedLearner.from_algorithm_state(cfg, bad_gram_state)
 
-    bad_pending_payload = ckpt.payload.model_copy(update={"pending_encodings": (("k", (1.0,)),)})
+    bad_pending_payload = ckpt.payload.model_copy(
+        update={"pending_encodings": (("k", fingerprint({"snap": 1}), (1.0,)),)}
+    )
     bad_pending_state = AlgorithmState[ContextLearnerStatePayload](
         schema_version=1, binding=ckpt.binding, payload=bad_pending_payload
     )
@@ -1156,3 +1160,44 @@ def test_codex_regressions_delayed_encoding_equals_key_missing_outcomes_and_hedg
     hedge_arm = next(arm for arm in rep_hedge.arms if arm.arm_id == "context_free_hedge")
     assert hedge_arm.mean_selected_loss is not None
     assert math.isclose(hedge_arm.mean_selected_loss, 0.5, rel_tol=0.0, abs_tol=1e-12)
+
+
+def test_codex_round2_snapshot_binding_arrival_order_and_duplicate_step_rejection() -> None:
+    """Regressions for Codex P1/P2 findings: snapshot binding, arrival-order flush, duplicate step rejection."""
+    # 1. P1: observe() rejects mismatched ContextSnapshot vs predicted snapshot (including across checkpoint)
+    cfg_raw = _make_config(scaling_mode="raw", regularization=1.0)
+    learner = ContextConditionedLearner(cfg_raw)
+    step_pred = _full_info_step(0, queue_val=100.0, fast_loss=0.2, deep_loss=0.8)
+    learner.predict(step_pred.context, step_pred.step_id)
+    ckpt = learner.to_algorithm_state(Reference(id="own-snap", version="1"))
+    resumed = ContextConditionedLearner.from_algorithm_state(
+        cfg_raw, AlgorithmState[ContextLearnerStatePayload].from_json(ckpt.to_json())
+    )
+    step_tampered = _full_info_step(0, queue_val=1.0, fast_loss=0.2, deep_loss=0.8)
+    with pytest.raises(ValueError, match="does not match predicted decision snapshot"):
+        resumed.observe(step_tampered)
+    # State must remain untouched after rejection
+    assert resumed.to_payload().action_states[0].observation_count == 0
+
+    # 2. P2: out-of-order delayed feedback flushes in feedback_available_at order under forgetting_factor < 1
+    cfg_forget = _make_config(forgetting_factor=0.5, minimum_evidence_steps=1)
+    # Step 0 at min 0: loss=0.0, available at min 30 (delay=30)
+    # Step 1 at min 10: loss=1.0, available at min 20 (delay=10) -> arrives FIRST!
+    # Step 2 at min 40: sees arrival order [step 1 (loss=1.0, weight 0.5), step 0 (loss=0.0, weight 1.0)]
+    # Weighted unconditional mean = (0.5 * 1.0 + 1.0 * 0.0) / (0.5 + 1.0) = 1/3
+    s0 = _full_info_step(0, queue_val=0.0, fast_loss=0.0, deep_loss=1.0, delay_minutes=30)
+    s1 = _full_info_step(1, queue_val=0.0, fast_loss=1.0, deep_loss=0.0, delay_minutes=10)
+    s2 = _full_info_step(4, queue_val=0.0, fast_loss=0.5, deep_loss=0.5, delay_minutes=0)
+    rep_arr = evaluate_context_prequential(cfg_forget, [s0, s1, s2])
+    # Verify exact unconditional mean at step 2 by checking MSE against (1/3, 2/3) on step 2
+    # Step 0 pred=(0.5,0.5) err^2=0.5; Step 1 pred=(0.5,0.5) err^2=0.5;
+    # Step 2 pred=(1/3,2/3) vs (0.5,0.5) -> err^2 = (1/6)^2 + (1/6)^2 = 1/18
+    # Total MSE across 6 entries = (0.5 + 0.5 + 1/18) / 6 = 19 / 108
+    uncond_arm = next(arm for arm in rep_arr.arms if arm.arm_id == "context_free_unconditional")
+    assert uncond_arm.mean_predictive_mse is not None
+    assert math.isclose(uncond_arm.mean_predictive_mse, 19.0 / 108.0, rel_tol=0.0, abs_tol=1e-12)
+
+    # 3. P1: evaluate_context_prequential rejects repeated step IDs (prevents self-leakage & fake evidence)
+    dup_step = _full_info_step(0, queue_val=1.0, fast_loss=0.2, deep_loss=0.8)
+    with pytest.raises(ValueError, match="Duplicate step_id"):
+        evaluate_context_prequential(_make_config(minimum_evidence_steps=2), [dup_step, dup_step])

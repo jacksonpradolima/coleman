@@ -518,10 +518,11 @@ class ContextLearnerStatePayload(CoreContract):
     processed_steps : tuple of tuple of (str, Fingerprint)
         Structured ``(canonical_step_key, step_fingerprint)`` pairs for
         unambiguous idempotent delivery across arbitrary step identifiers.
-    pending_encodings : tuple of tuple of (str, tuple of float)
-        Decision-time encoded design vectors ``(canonical_step_key, phi)``
-        retained for delayed feedback so later scaler updates never rewrite
-        historical training coordinates.
+    pending_encodings : tuple of tuple of (str, Fingerprint, tuple of float)
+        Decision-time encoded design vectors
+        ``(canonical_step_key, snapshot_fingerprint, phi)`` retained for
+        delayed feedback so later scaler updates never rewrite historical
+        training coordinates and mismatched feedback snapshots are rejected.
     scaler_states : tuple of OnlineScalerState
         Per-feature causal online scaler statistics in canonical feature order.
     action_states : tuple of ActionLinearState
@@ -535,7 +536,7 @@ class ContextLearnerStatePayload(CoreContract):
     config_fingerprint: Fingerprint
     fit_cutoff: Timestamp | None
     processed_steps: tuple[tuple[str, Fingerprint], ...]
-    pending_encodings: tuple[tuple[str, tuple[Binary64, ...]], ...] = ()
+    pending_encodings: tuple[tuple[str, Fingerprint, tuple[Binary64, ...]], ...] = ()
     scaler_states: tuple[OnlineScalerState, ...]
     action_states: tuple[ActionLinearState, ...]
     unconditional_hedge_losses: tuple[Binary64, ...]

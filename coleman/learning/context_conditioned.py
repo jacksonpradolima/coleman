@@ -261,10 +261,10 @@ def _update_action_state(
 
 @dataclass
 class _StepTracker:
-    """Internal idempotency index and decision-time encoding cache for delayed steps."""
+    """Internal idempotency index and snapshot-bound decision-time encoding cache."""
 
     processed: dict[str, str] = field(default_factory=dict)
-    pending_encodings: dict[str, tuple[float, ...]] = field(default_factory=dict)
+    pending_encodings: dict[str, tuple[str, tuple[float, ...]]] = field(default_factory=dict)
 
 
 class ContextConditionedLearner:
@@ -384,9 +384,7 @@ class ContextConditionedLearner:
             tuple(self._scalers),
             snapshot,
         )
-        step_key = _ref_key(step_id)
-        if step_key not in self._tracker.processed:
-            self._tracker.pending_encodings[step_key] = phi
+        self._cache_pending_encoding(step_id, snapshot, phi)
         pred_losses, solve_flops = self._predict_all_actions(phi)
         total_flops = enc_flops + solve_flops
         actions = self.config.hypothesis.action_space
@@ -407,6 +405,22 @@ class ContextConditionedLearner:
             reduced_to_context_free=reduced,
             operational_cost_flops=total_flops,
         )
+
+    def _cache_pending_encoding(
+        self,
+        step_id: Reference,
+        snapshot: ContextSnapshot,
+        phi: tuple[float, ...],
+    ) -> None:
+        """Bind a pending step's decision-time encoding to its snapshot fingerprint."""
+        step_key = _ref_key(step_id)
+        if step_key in self._tracker.processed:
+            return
+        snap_fp = snapshot.fingerprint
+        existing = self._tracker.pending_encodings.get(step_key)
+        if existing is not None and existing[0] != snap_fp:
+            raise ValueError(f"Conflicting ContextSnapshot for pending step_id {step_id.id!r}")
+        self._tracker.pending_encodings[step_key] = (snap_fp, phi)
 
     def _predict_all_actions(self, phi: tuple[float, ...]) -> tuple[list[float], int]:
         """Compute predicted bounded losses and total FLOPs for all declared actions."""
@@ -455,7 +469,17 @@ class ContextConditionedLearner:
             tuple(self._scalers),
             step.context,
         )
-        phi = self._tracker.pending_encodings.pop(step_key, current_phi)
+        cached = self._tracker.pending_encodings.get(step_key)
+        if cached is not None:
+            if cached[0] != step.context.fingerprint:
+                raise ValueError(
+                    f"Observed context snapshot for step_id {step.step_id.id!r} "
+                    "does not match predicted decision snapshot"
+                )
+            phi = cached[1]
+            self._tracker.pending_encodings.pop(step_key)
+        else:
+            phi = current_phi
         update_flops = enc_flops + self._apply_feedback_updates(step, phi)
         self._advance_scalers(step.context)
         self._fit_cutoff = (
@@ -531,7 +555,7 @@ class ContextConditionedLearner:
             (step_key, self._tracker.processed[step_key]) for step_key in sorted(self._tracker.processed)
         )
         pending_items = tuple(
-            (step_key, self._tracker.pending_encodings[step_key])
+            (step_key, self._tracker.pending_encodings[step_key][0], self._tracker.pending_encodings[step_key][1])
             for step_key in sorted(self._tracker.pending_encodings)
         )
         return ContextLearnerStatePayload(
@@ -614,7 +638,7 @@ class ContextConditionedLearner:
         learner._fit_cutoff = payload.fit_cutoff
         learner._tracker = _StepTracker(
             processed=dict(payload.processed_steps),
-            pending_encodings=dict(payload.pending_encodings),
+            pending_encodings={key: (snap_fp, vec) for key, snap_fp, vec in payload.pending_encodings},
         )
         learner._scalers = list(payload.scaler_states)
         learner._action_states = list(payload.action_states)
@@ -646,5 +670,5 @@ def _validate_payload_alignment(
             or len(action_state.rhs_vector) != dim
         ):
             raise ValueError("Checkpoint action Gram/RHS dimensions mismatch feature dimension")
-    if any(len(vec) != dim for _, vec in payload.pending_encodings):
+    if any(len(vec) != dim for _, _, vec in payload.pending_encodings):
         raise ValueError("Checkpoint pending_encodings dimensions mismatch feature dimension")

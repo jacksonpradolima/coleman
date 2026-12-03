@@ -79,13 +79,17 @@ def _flush_eligible(
     pending: list[ContextDecisionStep],
     cutoff: Timestamp,
 ) -> list[ContextDecisionStep]:
-    """Observe all pending steps with ``feedback_available_at <= cutoff``."""
+    """Observe all pending steps with ``feedback_available_at <= cutoff`` in arrival order."""
+    eligible: list[ContextDecisionStep] = []
     still_pending: list[ContextDecisionStep] = []
     for buffered in pending:
         if buffered.feedback_available_at <= cutoff:
-            learner.observe(buffered)
+            eligible.append(buffered)
         else:
             still_pending.append(buffered)
+    eligible.sort(key=lambda s: (s.feedback_available_at, s.decision_cutoff, _ref_key(s.step_id)))
+    for ready in eligible:
+        learner.observe(ready)
     return still_pending
 
 
@@ -315,10 +319,16 @@ def _classify_disposition(
 
 
 def _validate_chronological_steps(steps: Sequence[ContextDecisionStep]) -> list[ContextDecisionStep]:
-    """Validate steps and enforce non-decreasing decision cutoffs."""
+    """Validate steps, reject duplicate step identities, and enforce non-decreasing cutoffs."""
     validated = [ContextDecisionStep.model_validate(step) for step in steps]
     if not validated:
         raise ValueError("evaluate_context_prequential requires at least one chronological step")
+    seen_keys: set[str] = set()
+    for step in validated:
+        key = _ref_key(step.step_id)
+        if key in seen_keys:
+            raise ValueError(f"Duplicate step_id {step.step_id.id!r} is rejected in prequential evaluation")
+        seen_keys.add(key)
     for prev, curr in zip(validated, validated[1:], strict=False):
         if curr.decision_cutoff < prev.decision_cutoff:
             raise ValueError("Decision steps must be ordered by non-decreasing decision_cutoff")
