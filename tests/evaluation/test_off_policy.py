@@ -708,6 +708,17 @@ def test_estimator_aware_clipping_propensity_bounds_snips_eb_and_deterministic_s
     assert det_est.status == "unsupported"
     assert "deterministic_log_without_target_support" in det_est.reasons
 
+    # Same p=1.0, target_probability < 1.0 contradiction under exact_logged also returns unsupported.
+    exact_det_proto = _protocol(
+        lineage=_lineage(propensity_source="exact_logged"),
+        propensity_floor=1.0,
+        direction="minimize",
+        baseline_value=0.5,
+    )
+    exact_det_est = evaluate_off_policy(exact_det_proto, det_only_chosen_ds, estimator="ipw")
+    assert exact_det_est.status == "unsupported"
+    assert "zero_propensity_on_target_support" in exact_det_est.reasons
+
     # 6. Non-vacuous clipping with 0 observed clipped records (rare high-weight action absent) cannot promote.
     rare_records = tuple(
         _record(f"rc-{i}", offset_s=i, action_id="a0", propensity=0.999999, target_probability=0.1, reward=0.2)
