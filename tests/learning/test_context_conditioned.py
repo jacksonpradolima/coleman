@@ -191,77 +191,79 @@ def test_contract_rejects_leakage_whole_sample_scaling_and_bandit_panel() -> Non
     with pytest.raises(ValidationError, match="Whole-sample scaling is rejected"):
         _make_config(scaling_mode="whole_sample_standardize")
 
+    future_feat = ContextFeatureValue(
+        feature=FEAT_QUEUE,
+        unit_semantics=QUEUE_UNIT,
+        status="observed",
+        value=1.0,
+        source_available_at=_ts(5),
+        received_at=_ts(11),
+    )
+    snap_future_id = Reference(id="snap-future", version="1")
+    cutoff_10 = _ts(10)
     with pytest.raises(ValidationError, match="exceeds decision cutoff"):
         ContextSnapshot(
             schema_version=1,
-            snapshot_id=Reference(id="snap-future", version="1"),
-            decision_cutoff=_ts(10),
-            features=(
-                ContextFeatureValue(
-                    feature=FEAT_QUEUE,
-                    unit_semantics=QUEUE_UNIT,
-                    status="observed",
-                    value=1.0,
-                    source_available_at=_ts(5),
-                    received_at=_ts(11),
-                ),
-            ),
+            snapshot_id=snap_future_id,
+            decision_cutoff=cutoff_10,
+            features=(future_feat,),
         )
 
+    ts_9 = _ts(9)
     with pytest.raises(ValidationError, match="cannot precede source availability"):
         ContextFeatureValue(
             feature=FEAT_QUEUE,
             unit_semantics=QUEUE_UNIT,
             status="observed",
             value=1.0,
-            source_available_at=_ts(10),
-            received_at=_ts(9),
+            source_available_at=cutoff_10,
+            received_at=ts_9,
         )
 
     snap = ContextSnapshot(
         schema_version=1,
         snapshot_id=Reference(id="snap-panel", version="1"),
-        decision_cutoff=_ts(10),
+        decision_cutoff=cutoff_10,
         features=(
             ContextFeatureValue(
                 feature=FEAT_QUEUE,
                 unit_semantics=QUEUE_UNIT,
                 status="observed",
                 value=1.0,
-                source_available_at=_ts(9),
-                received_at=_ts(10),
+                source_available_at=ts_9,
+                received_at=cutoff_10,
             ),
         ),
+    )
+    panel_id = Reference(id="step-panel", version="1")
+    panel_fb = (
+        ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.2),
+        ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.7),
     )
     with pytest.raises(ValidationError, match="complete response panel"):
         ContextDecisionStep(
             schema_version=1,
-            step_id=Reference(id="step-panel", version="1"),
-            decision_cutoff=_ts(10),
-            feedback_available_at=_ts(10),
+            step_id=panel_id,
+            decision_cutoff=cutoff_10,
+            feedback_available_at=cutoff_10,
             context=snap,
             feedback_mode="selected_action_bandit",
             executed_action=ACT_FAST,
             logged_propensity=0.5,
-            feedback=(
-                ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.2),
-                ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.7),
-            ),
+            feedback=panel_fb,
         )
 
+    prop_leak_id = Reference(id="step-prop-leak", version="1")
     with pytest.raises(ValidationError, match="must not carry a logged_propensity"):
         ContextDecisionStep(
             schema_version=1,
-            step_id=Reference(id="step-prop-leak", version="1"),
-            decision_cutoff=_ts(10),
-            feedback_available_at=_ts(10),
+            step_id=prop_leak_id,
+            decision_cutoff=cutoff_10,
+            feedback_available_at=cutoff_10,
             context=snap,
             feedback_mode="full_information",
             logged_propensity=0.5,
-            feedback=(
-                ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.2),
-                ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.7),
-            ),
+            feedback=panel_fb,
         )
 
     with pytest.raises(ValidationError):
@@ -270,18 +272,17 @@ def test_contract_rejects_leakage_whole_sample_scaling_and_bandit_panel() -> Non
             unit_semantics=QUEUE_UNIT,
             status="observed",
             value=float("nan"),
-            source_available_at=_ts(9),
-            received_at=_ts(10),
+            source_available_at=ts_9,
+            received_at=cutoff_10,
         )
+    future_schema = {
+        "schema_version": 2,
+        "snapshot_id": {"id": "s", "version": "1"},
+        "decision_cutoff": cutoff_10.isoformat(),
+        "features": [],
+    }
     with pytest.raises(ValidationError):
-        ContextSnapshot.model_validate(
-            {
-                "schema_version": 2,
-                "snapshot_id": {"id": "s", "version": "1"},
-                "decision_cutoff": _ts(10).isoformat(),
-                "features": [],
-            }
-        )
+        ContextSnapshot.model_validate(future_schema)
 
 
 def test_independent_worked_arithmetic_and_exact_context_free_reduction() -> None:
@@ -371,7 +372,7 @@ def test_relevant_vs_irrelevant_context_and_prospective_ablation() -> None:
     assert report.delta_vs_unconditional_loss < -0.15
     arms = {arm.arm_id: arm for arm in report.arms}
     assert arms["context_conditioned"].mean_selected_loss < arms["context_free_unconditional"].mean_selected_loss
-    assert arms["ablated_drop_ci-queue-depth"].mean_selected_loss > arms["context_conditioned"].mean_selected_loss
+    assert arms["ablated_drop_ci-queue-depth_v1"].mean_selected_loss > arms["context_conditioned"].mean_selected_loss
     assert arms["context_conditioned"].cumulative_operational_cost_flops > 0
 
     irrelevant_steps = [
@@ -725,14 +726,15 @@ def test_cold_import_boundary_and_installed_wheel_partial_feedback(tmp_path: Pat
 
 def test_additional_contract_and_runtime_guard_branches() -> None:
     """Exercise remaining contract, alignment, unit, negative, and evidence-threshold guards."""
+    t_zero = _ts(0)
     with pytest.raises(ValidationError, match="requires a finite numeric value"):
         ContextFeatureValue(
             feature=FEAT_QUEUE,
             unit_semantics=QUEUE_UNIT,
             status="observed",
             value=None,
-            source_available_at=_ts(0),
-            received_at=_ts(0),
+            source_available_at=t_zero,
+            received_at=t_zero,
         )
     with pytest.raises(ValidationError, match="must have value=None"):
         ContextFeatureValue(
@@ -740,30 +742,33 @@ def test_additional_contract_and_runtime_guard_branches() -> None:
             unit_semantics=QUEUE_UNIT,
             status="unknown",
             value=0.0,
-            source_available_at=_ts(0),
-            received_at=_ts(0),
+            source_available_at=t_zero,
+            received_at=t_zero,
         )
     feat = ContextFeatureValue(
         feature=FEAT_QUEUE,
         unit_semantics=QUEUE_UNIT,
         status="observed",
         value=1.0,
-        source_available_at=_ts(0),
-        received_at=_ts(0),
+        source_available_at=t_zero,
+        received_at=t_zero,
     )
+    dup_id = Reference(id="dup", version="1")
     with pytest.raises(ValidationError, match="at most one value per versioned feature"):
         ContextSnapshot(
             schema_version=1,
-            snapshot_id=Reference(id="dup", version="1"),
-            decision_cutoff=_ts(0),
+            snapshot_id=dup_id,
+            decision_cutoff=t_zero,
             features=(feat, feat),
         )
 
+    lin = _lineage()
+    bad_h1 = Reference(id="h-bad", version="1")
     with pytest.raises(ValidationError, match="requires propensity_required=True"):
         ContextHypothesis(
             schema_version=1,
-            hypothesis=Reference(id="h-bad", version="1"),
-            lineage=_lineage(),
+            hypothesis=bad_h1,
+            lineage=lin,
             statement="bad-bandit-propensity",
             feature_specs=(),
             scaling_mode="raw",
@@ -775,11 +780,12 @@ def test_additional_contract_and_runtime_guard_branches() -> None:
             propensity_required=False,
             context_free_reduction_rule="zero_context",
         )
+    bad_h2 = Reference(id="h-bad2", version="1")
     with pytest.raises(ValidationError, match="must not declare propensity_required=True"):
         ContextHypothesis(
             schema_version=1,
-            hypothesis=Reference(id="h-bad2", version="1"),
-            lineage=_lineage(),
+            hypothesis=bad_h2,
+            lineage=lin,
             statement="bad-full-propensity",
             feature_specs=(),
             scaling_mode="raw",
@@ -796,52 +802,54 @@ def test_additional_contract_and_runtime_guard_branches() -> None:
     with pytest.raises(ValidationError, match="must have loss=None"):
         ActionFeedbackEntry(action=ACT_FAST, status="unobserved", loss=0.1)
 
+    t_5, t_9, t_10, t_20 = _ts(5), _ts(9), _ts(10), _ts(20)
     snap = ContextSnapshot(
-        schema_version=1, snapshot_id=Reference(id="s1", version="1"), decision_cutoff=_ts(10), features=(feat,)
+        schema_version=1, snapshot_id=Reference(id="s1", version="1"), decision_cutoff=t_10, features=(feat,)
     )
+    full_fb = (
+        ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.2),
+        ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.8),
+    )
+    st1 = Reference(id="st", version="1")
     with pytest.raises(ValidationError, match="Feedback availability cannot precede"):
         ContextDecisionStep(
             schema_version=1,
-            step_id=Reference(id="st", version="1"),
-            decision_cutoff=_ts(10),
-            feedback_available_at=_ts(5),
+            step_id=st1,
+            decision_cutoff=t_10,
+            feedback_available_at=t_5,
             context=snap,
             feedback_mode="full_information",
-            feedback=(
-                ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.2),
-                ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.8),
-            ),
+            feedback=full_fb,
         )
+    st2 = Reference(id="st2", version="1")
     with pytest.raises(ValidationError, match="must match ContextDecisionStep"):
         ContextDecisionStep(
             schema_version=1,
-            step_id=Reference(id="st2", version="1"),
-            decision_cutoff=_ts(20),
-            feedback_available_at=_ts(20),
+            step_id=st2,
+            decision_cutoff=t_20,
+            feedback_available_at=t_20,
             context=snap,
             feedback_mode="full_information",
-            feedback=(
-                ActionFeedbackEntry(action=ACT_FAST, status="observed", loss=0.2),
-                ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.8),
-            ),
+            feedback=full_fb,
         )
+    st3 = Reference(id="st3", version="1")
+    wrong_exec_fb = (
+        ActionFeedbackEntry(action=ACT_FAST, status="unobserved", loss=None),
+        ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.3),
+    )
     with pytest.raises(ValidationError, match="must belong to executed_action"):
         ContextDecisionStep(
             schema_version=1,
-            step_id=Reference(id="st3", version="1"),
-            decision_cutoff=_ts(10),
-            feedback_available_at=_ts(10),
+            step_id=st3,
+            decision_cutoff=t_10,
+            feedback_available_at=t_10,
             context=snap,
             feedback_mode="selected_action_bandit",
             executed_action=ACT_FAST,
             logged_propensity=0.5,
-            feedback=(
-                ActionFeedbackEntry(action=ACT_FAST, status="unobserved", loss=None),
-                ActionFeedbackEntry(action=ACT_DEEP, status="observed", loss=0.3),
-            ),
+            feedback=wrong_exec_fb,
         )
 
-    # Unit mismatch, allow_negative=False, undeclared feature, unsorted steps, insufficient evidence
     nonneg_spec = (
         ContextFeatureSpec(
             schema_version=1,
@@ -854,56 +862,59 @@ def test_additional_contract_and_runtime_guard_branches() -> None:
     bad_unit_snap = ContextSnapshot(
         schema_version=1,
         snapshot_id=Reference(id="bad-u", version="1"),
-        decision_cutoff=_ts(10),
+        decision_cutoff=t_10,
         features=(
             ContextFeatureValue(
                 feature=FEAT_QUEUE,
                 unit_semantics=NOISE_UNIT,
                 status="observed",
                 value=1.0,
-                source_available_at=_ts(9),
-                received_at=_ts(10),
+                source_available_at=t_9,
+                received_at=t_10,
             ),
         ),
     )
+    p1 = Reference(id="p1", version="1")
     with pytest.raises(ValueError, match="unit mismatch"):
-        learner.predict(bad_unit_snap, Reference(id="p1", version="1"))
+        learner.predict(bad_unit_snap, p1)
 
     neg_snap = ContextSnapshot(
         schema_version=1,
         snapshot_id=Reference(id="neg", version="1"),
-        decision_cutoff=_ts(10),
+        decision_cutoff=t_10,
         features=(
             ContextFeatureValue(
                 feature=FEAT_QUEUE,
                 unit_semantics=QUEUE_UNIT,
                 status="observed",
                 value=-1.0,
-                source_available_at=_ts(9),
-                received_at=_ts(10),
+                source_available_at=t_9,
+                received_at=t_10,
             ),
         ),
     )
+    p2 = Reference(id="p2", version="1")
     with pytest.raises(ValueError, match="allow_negative=False"):
-        learner.predict(neg_snap, Reference(id="p2", version="1"))
+        learner.predict(neg_snap, p2)
 
     undecl_snap = ContextSnapshot(
         schema_version=1,
         snapshot_id=Reference(id="und", version="1"),
-        decision_cutoff=_ts(10),
+        decision_cutoff=t_10,
         features=(
             ContextFeatureValue(
                 feature=FEAT_NOISE,
                 unit_semantics=NOISE_UNIT,
                 status="observed",
                 value=1.0,
-                source_available_at=_ts(9),
-                received_at=_ts(10),
+                source_available_at=t_9,
+                received_at=t_10,
             ),
         ),
     )
+    p3 = Reference(id="p3", version="1")
     with pytest.raises(ValueError, match="undeclared feature"):
-        learner.predict(undecl_snap, Reference(id="p3", version="1"))
+        learner.predict(undecl_snap, p3)
 
     cfg = _make_config(minimum_evidence_steps=10)
     with pytest.raises(ValueError, match="at least one chronological step"):
@@ -914,3 +925,143 @@ def test_additional_contract_and_runtime_guard_branches() -> None:
         evaluate_context_prequential(cfg, [s1, s0])
     rep_small = evaluate_context_prequential(cfg, [s0, s1])
     assert rep_small.evidence_disposition == "insufficient_evidence"
+
+
+def test_peer_review_regressions_unsupported_modes_checkpoint_dims_and_bandit_unavailable() -> None:
+    """Regressions for H1 (unsupported hypothesis assumptions), M1 (checkpoint dims), and L1 (unavailable bandit)."""
+    lin = _lineage()
+    spec = (ContextFeatureSpec(schema_version=1, feature=FEAT_QUEUE, unit_semantics=QUEUE_UNIT),)
+    cfg_ref = Reference(id="cfg-unsup", version="1")
+
+    hyp_logistic = ContextHypothesis(
+        schema_version=1,
+        hypothesis=Reference(id="h-log", version="1"),
+        lineage=lin,
+        statement="logistic-loss-declared",
+        feature_specs=spec,
+        scaling_mode="raw",
+        predictive_loss="logistic_log_loss_01",
+        feedback_mode="full_information",
+        parameter_sharing="per_action_disjoint",
+        action_space=(ACT_FAST, ACT_DEEP),
+        outcome_semantics=LOSS_UNIT,
+        propensity_required=False,
+        context_free_reduction_rule="zero_context",
+    )
+    with pytest.raises(ValidationError, match="supports predictive_loss"):
+        ConditionalRidgeConfig(
+            schema_version=1,
+            reference=cfg_ref,
+            hypothesis=hyp_logistic,
+            regularization=1.0,
+            hedge_learning_rate=1.0,
+        )
+
+    hyp_shared = ContextHypothesis(
+        schema_version=1,
+        hypothesis=Reference(id="h-sh", version="1"),
+        lineage=lin,
+        statement="shared-features-declared",
+        feature_specs=spec,
+        scaling_mode="raw",
+        predictive_loss="squared_error_bounded_01",
+        feedback_mode="full_information",
+        parameter_sharing="shared_action_features",
+        action_space=(ACT_FAST, ACT_DEEP),
+        outcome_semantics=LOSS_UNIT,
+        propensity_required=False,
+        context_free_reduction_rule="zero_context",
+    )
+    with pytest.raises(ValidationError, match="shared_action_features"):
+        ConditionalRidgeConfig(
+            schema_version=1,
+            reference=cfg_ref,
+            hypothesis=hyp_shared,
+            regularization=1.0,
+            hedge_learning_rate=1.0,
+        )
+
+    hyp_intercept = ContextHypothesis(
+        schema_version=1,
+        hypothesis=Reference(id="h-int", version="1"),
+        lineage=lin,
+        statement="intercept-only-with-features",
+        feature_specs=spec,
+        scaling_mode="raw",
+        predictive_loss="squared_error_bounded_01",
+        feedback_mode="full_information",
+        parameter_sharing="unconditional_intercept_only",
+        action_space=(ACT_FAST, ACT_DEEP),
+        outcome_semantics=LOSS_UNIT,
+        propensity_required=False,
+        context_free_reduction_rule="zero_context",
+    )
+    with pytest.raises(ValidationError, match="requires empty feature_specs"):
+        ConditionalRidgeConfig(
+            schema_version=1,
+            reference=cfg_ref,
+            hypothesis=hyp_intercept,
+            regularization=1.0,
+            hedge_learning_rate=1.0,
+        )
+
+    cfg = _make_config()
+    learner = ContextConditionedLearner(cfg)
+    ckpt = learner.to_algorithm_state(Reference(id="own", version="1"))
+
+    bad_hedge_payload = ckpt.payload.model_copy(update={"unconditional_hedge_losses": ()})
+    bad_hedge_state = AlgorithmState[ContextLearnerStatePayload](
+        schema_version=1, binding=ckpt.binding, payload=bad_hedge_payload
+    )
+    with pytest.raises(ValueError, match="unconditional_hedge_losses"):
+        ContextConditionedLearner.from_algorithm_state(cfg, bad_hedge_state)
+
+    bad_action = ckpt.payload.action_states[0].model_copy(update={"gram_matrix": ((0.0,),), "rhs_vector": (0.0,)})
+    bad_gram_payload = ckpt.payload.model_copy(update={"action_states": (bad_action, ckpt.payload.action_states[1])})
+    bad_gram_state = AlgorithmState[ContextLearnerStatePayload](
+        schema_version=1, binding=ckpt.binding, payload=bad_gram_payload
+    )
+    with pytest.raises(ValueError, match="Gram/RHS dimensions"):
+        ContextConditionedLearner.from_algorithm_state(cfg, bad_gram_state)
+
+    bad_steps_payload = ckpt.payload.model_copy(update={"processed_steps": ("malformed-no-equals",)})
+    bad_steps_state = AlgorithmState[ContextLearnerStatePayload](
+        schema_version=1, binding=ckpt.binding, payload=bad_steps_payload
+    )
+    with pytest.raises(ValueError, match="key=fingerprint"):
+        ContextConditionedLearner.from_algorithm_state(cfg, bad_steps_state)
+
+    cfg_bandit = _make_config(feedback_mode="selected_action_bandit", minimum_evidence_steps=1)
+    cutoff = _ts(0)
+    snap = ContextSnapshot(
+        schema_version=1,
+        snapshot_id=Reference(id="b-unavail", version="1"),
+        decision_cutoff=cutoff,
+        features=(
+            ContextFeatureValue(
+                feature=FEAT_QUEUE,
+                unit_semantics=QUEUE_UNIT,
+                status="observed",
+                value=1.0,
+                source_available_at=cutoff,
+                received_at=cutoff,
+            ),
+        ),
+    )
+    unavail_step = ContextDecisionStep(
+        schema_version=1,
+        step_id=Reference(id="b-st-unavail", version="1"),
+        decision_cutoff=cutoff,
+        feedback_available_at=cutoff,
+        context=snap,
+        feedback_mode="selected_action_bandit",
+        executed_action=ACT_DEEP,
+        logged_propensity=0.5,
+        feedback=(
+            ActionFeedbackEntry(action=ACT_FAST, status="unobserved", loss=None),
+            ActionFeedbackEntry(action=ACT_DEEP, status="unavailable", loss=None),
+        ),
+    )
+    rep_unavail = evaluate_context_prequential(cfg_bandit, [unavail_step])
+    assert rep_unavail.arms[0].mean_selected_loss == 0.0
+    assert rep_unavail.arms[1].mean_selected_loss == 0.0

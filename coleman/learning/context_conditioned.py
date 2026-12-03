@@ -9,8 +9,10 @@ chronological feature availability and delayed-feedback cutoffs:
 - ``selected_action_bandit``: updates only the executed action using clipped
   inverse-propensity weighting (IPS), never accessing counterfactual losses.
 - Exact context-free reduction: the intercept is unpenalized while context
-  slopes carry ``lambda > 0`` L2 regularization, so zero context coordinates
-  reduce identically to the weighted unconditional mean.
+  slopes carry ``lambda > 0`` L2 regularization, so when context and
+  missingness-indicator coordinates are identically zero across observations
+  (or as ``lambda -> infinity``), predictions reduce identically to the
+  weighted unconditional mean.
 """
 
 from __future__ import annotations
@@ -22,27 +24,37 @@ from coleman.core.actions import Weight
 from coleman.core.identity import Reference
 from coleman.core.primitives import canonical_json, fingerprint
 from coleman.core.temporal import Timestamp
+from coleman.learning._context_eval import (
+    audit_future_perturbation_invariance,
+    evaluate_context_prequential,
+)
 from coleman.learning.context_contracts import (
-    AblationArmSummary,
     ActionLinearState,
     ActionScore,
     ConditionalRidgeConfig,
     ContextDecision,
     ContextDecisionStep,
-    ContextEvaluationReport,
     ContextFeatureSpec,
     ContextFeatureValue,
-    ContextHypothesis,
     ContextLearnerStatePayload,
     ContextSnapshot,
-    EvidenceDisposition,
     OnlineScalerState,
     ScalingMode,
 )
 from coleman.objectives.bindings import DefinitionBinding
 from coleman.state.contracts import AlgorithmState, StateBinding
 
+__all__ = [
+    "CONTEXT_LEARNER_CODEC",
+    "CONTEXT_LEARNER_IMPLEMENTATION",
+    "ContextConditionedLearner",
+    "audit_future_perturbation_invariance",
+    "evaluate_context_prequential",
+]
+
 CONTEXT_LEARNER_CODEC = Reference(id="context-conditioned-ridge-state", version="1")
+_STATUS_OBSERVED = "observed"
+_MODE_FULL = "full_information"
 CONTEXT_LEARNER_IMPLEMENTATION = DefinitionBinding(
     reference=Reference(id="context-conditioned-ridge", version="1"),
     definition_fingerprint=fingerprint(
@@ -126,7 +138,7 @@ def _encode_single_feature(
     scaling_mode: ScalingMode,
 ) -> tuple[float, float, bool]:
     """Encode one declared feature into ``(scaled_value, missing_indicator, is_observed)``."""
-    if item is None or item.status != "observed":
+    if item is None or item.status != _STATUS_OBSERVED:
         if spec.missingness_policy == "reject_missing":
             raise ValueError(f"Feature {spec.feature.id!r} is missing under policy 'reject_missing'")
         return 0.0, 1.0, False
@@ -257,9 +269,10 @@ class ContextConditionedLearner:
     Notes
     -----
     The intercept is unpenalized while all context and missingness-indicator
-    slopes carry L2 regularization ``config.regularization > 0``. When all
-    context coordinates are zero, predictions equal the exact weighted
-    unconditional mean for every action.
+    slopes carry L2 regularization ``config.regularization > 0``. When context
+    and missingness-indicator coordinates are identically zero across
+    observations (or as ``regularization -> infinity``), predictions equal the
+    exact weighted unconditional mean for every action.
     """
 
     def __init__(self, config: ConditionalRidgeConfig) -> None:
@@ -457,9 +470,9 @@ class ContextConditionedLearner:
         """Update sufficient statistics according to full-info or clipped-IPS bandit mode."""
         total_flops = 0
         gamma = self.config.forgetting_factor
-        if step.feedback_mode == "full_information":
+        if step.feedback_mode == _MODE_FULL:
             for idx, entry in enumerate(step.feedback):
-                if entry.status == "observed" and entry.loss is not None:
+                if entry.status == _STATUS_OBSERVED and entry.loss is not None:
                     updated, flops = _update_action_state(self._action_states[idx], phi, float(entry.loss), 1.0, gamma)
                     self._action_states[idx] = updated
                     self._unconditional_hedge_losses[idx] = math.fsum(
@@ -473,7 +486,7 @@ class ContextConditionedLearner:
         eff_propensity = max(float(step.logged_propensity), float(self.config.propensity_clip_min))
         ips_weight = 1.0 / eff_propensity
         for idx, entry in enumerate(step.feedback):
-            if _ref_key(entry.action) == exec_key and entry.status == "observed" and entry.loss is not None:
+            if _ref_key(entry.action) == exec_key and entry.status == _STATUS_OBSERVED and entry.loss is not None:
                 updated, flops = _update_action_state(
                     self._action_states[idx], phi, float(entry.loss), ips_weight, gamma
                 )
@@ -490,7 +503,7 @@ class ContextConditionedLearner:
         by_key = {_ref_key(item.feature): item for item in snapshot.features}
         for idx, spec in enumerate(self.config.hypothesis.feature_specs):
             item = by_key.get(_ref_key(spec.feature))
-            if item is not None and item.status == "observed" and item.value is not None:
+            if item is not None and item.status == _STATUS_OBSERVED and item.value is not None:
                 self._scalers[idx] = _update_welford(self._scalers[idx], float(item.value))
 
     def to_payload(self) -> ContextLearnerStatePayload:
@@ -577,12 +590,7 @@ class ContextConditionedLearner:
             raise ValueError("Checkpoint configuration fingerprint does not match config")
 
         payload = ContextLearnerStatePayload.model_validate(validated.payload)
-        if payload.config_fingerprint != config.fingerprint:
-            raise ValueError("Payload configuration fingerprint does not match config")
-        if len(payload.scaler_states) != len(config.hypothesis.feature_specs):
-            raise ValueError("Checkpoint scaler count mismatches declared features")
-        if len(payload.action_states) != len(config.hypothesis.action_space):
-            raise ValueError("Checkpoint action state count mismatches action space")
+        _validate_payload_alignment(config, payload)
 
         learner = cls(config)
         learner._fit_cutoff = payload.fit_cutoff
@@ -594,323 +602,28 @@ class ContextConditionedLearner:
         return learner
 
 
-def _step_selection_loss(
-    step: ContextDecisionStep,
-    selected_action: Reference,
-    propensity_clip_min: float,
-) -> float | None:
-    """Compute realized loss (full-info) or clipped IPS loss (bandit) for a selection."""
-    selected_key = _ref_key(selected_action)
-    by_action = {_ref_key(entry.action): entry for entry in step.feedback}
-    if step.feedback_mode == "full_information":
-        entry = by_action.get(selected_key)
-        if entry is None or entry.status != "observed" or entry.loss is None:
-            return None
-        return float(entry.loss)
-
-    assert step.executed_action is not None and step.logged_propensity is not None
-    if _ref_key(step.executed_action) != selected_key:
-        return 0.0
-    entry = by_action.get(selected_key)
-    if entry is None or entry.status != "observed" or entry.loss is None:
-        return None
-    eff_prop = max(float(step.logged_propensity), float(propensity_clip_min))
-    return float(entry.loss) / eff_prop
-
-
-def _step_predictive_mse(
-    step: ContextDecisionStep,
-    predicted_losses: Sequence[float],
-) -> tuple[float, int]:
-    """Return ``(squared_error_sum, observed_count)`` across observed feedback entries."""
-    sq_err = 0.0
-    count = 0
-    for entry, pred in zip(step.feedback, predicted_losses, strict=True):
-        if entry.status == "observed" and entry.loss is not None:
-            diff = pred - float(entry.loss)
-            sq_err = math.fsum((sq_err, diff * diff))
-            count += 1
-    return sq_err, count
-
-
-def _flush_eligible(
-    learner: ContextConditionedLearner,
-    pending: list[ContextDecisionStep],
-    cutoff: Timestamp,
-) -> list[ContextDecisionStep]:
-    """Observe all pending steps with ``feedback_available_at <= cutoff``."""
-    still_pending: list[ContextDecisionStep] = []
-    for buffered in pending:
-        if buffered.feedback_available_at <= cutoff:
-            learner.observe(buffered)
-        else:
-            still_pending.append(buffered)
-    return still_pending
-
-
-def _argmax_weight_index(weights: tuple[Weight, ...]) -> int:
-    """Return index of maximum mixture weight without loop closure capture."""
-    return max(range(len(weights)), key=lambda idx: weights[idx].value)
-
-
-def _run_arm_prequential(
-    arm_id: str,
+def _validate_payload_alignment(
     config: ConditionalRidgeConfig,
-    steps: Sequence[ContextDecisionStep],
-) -> tuple[AblationArmSummary, list[ContextDecision], bool, Timestamp | None]:
-    """Execute one chronological arm with strict delayed-feedback cutoff flushing."""
-    learner = ContextConditionedLearner(config)
-    pending: list[ContextDecisionStep] = []
-    decisions: list[ContextDecision] = []
-    sel_losses: list[float] = []
-    mse_acc = [0.0, 0]
-    audit_ok = True
-    max_fit: Timestamp | None = None
-
-    for step in steps:
-        pending = _flush_eligible(learner, pending, step.decision_cutoff)
-        decision = learner.predict(step.context, step.step_id)
-        if decision.fit_cutoff is not None:
-            audit_ok = audit_ok and (decision.fit_cutoff <= step.decision_cutoff)
-            max_fit = decision.fit_cutoff if max_fit is None else max(max_fit, decision.fit_cutoff)
-        decisions.append(decision)
-        sel_loss = _step_selection_loss(step, decision.selected_action, config.propensity_clip_min)
-        if sel_loss is not None:
-            sel_losses.append(sel_loss)
-        mse_step = _step_predictive_mse(step, [s.value for s in decision.predicted_losses])
-        mse_acc[0] = math.fsum((mse_acc[0], mse_step[0]))
-        mse_acc[1] += mse_step[1]
-        pending.append(step)
-
-    fallback = sum(int(d.reduced_to_context_free) for d in decisions)
-    return (
-        AblationArmSummary(
-            schema_version=1,
-            arm_id=arm_id,
-            evaluated_steps=len(steps),
-            mean_selected_loss=(math.fsum(sel_losses) / len(sel_losses)) if sel_losses else 0.0,
-            mean_predictive_mse=(mse_acc[0] / mse_acc[1]) if mse_acc[1] > 0 else 0.0,
-            cumulative_operational_cost_flops=learner.model_ops_count,
-            effective_context_used_steps=len(decisions) - fallback,
-            context_free_fallback_steps=fallback,
-        ),
-        decisions,
-        audit_ok,
-        max_fit,
-    )
-
-
-def _run_hedge_baseline(
-    config: ConditionalRidgeConfig,
-    steps: Sequence[ContextDecisionStep],
-) -> AblationArmSummary:
-    """Evaluate the unconditional Hedge comparator under the exact same delayed schedule."""
-    learner = ContextConditionedLearner(config)
-    pending: list[ContextDecisionStep] = []
-    sel_losses: list[float] = []
-    sq_err_total, mse_count = 0.0, 0
-    actions = config.hypothesis.action_space
-
-    for step in steps:
-        pending = _flush_eligible(learner, pending, step.decision_cutoff)
-        best_action = actions[_argmax_weight_index(learner.unconditional_hedge_weights())]
-        sel_loss = _step_selection_loss(step, best_action, config.propensity_clip_min)
-        if sel_loss is not None:
-            sel_losses.append(sel_loss)
-        step_sq, step_cnt = _step_predictive_mse(step, learner.unconditional_mean_losses())
-        sq_err_total = math.fsum((sq_err_total, step_sq))
-        mse_count += step_cnt
-        pending.append(step)
-
-    return AblationArmSummary(
-        schema_version=1,
-        arm_id="context_free_hedge",
-        evaluated_steps=len(steps),
-        mean_selected_loss=(math.fsum(sel_losses) / len(sel_losses)) if sel_losses else 0.0,
-        mean_predictive_mse=(sq_err_total / mse_count) if mse_count > 0 else 0.0,
-        cumulative_operational_cost_flops=len(steps) * len(actions) * 3,
-        effective_context_used_steps=0,
-        context_free_fallback_steps=len(steps),
-    )
-
-
-def _project_steps_for_features(
-    steps: Sequence[ContextDecisionStep],
-    kept_keys: set[str],
-) -> list[ContextDecisionStep]:
-    """Filter step context snapshots to a declared feature subset for ablation."""
-    projected: list[ContextDecisionStep] = []
-    for step in steps:
-        kept_features = tuple(feat for feat in step.context.features if _ref_key(feat.feature) in kept_keys)
-        new_snapshot = ContextSnapshot(
-            schema_version=1,
-            snapshot_id=step.context.snapshot_id,
-            decision_cutoff=step.context.decision_cutoff,
-            features=kept_features,
-        )
-        projected.append(
-            ContextDecisionStep(
-                schema_version=1,
-                step_id=step.step_id,
-                decision_cutoff=step.decision_cutoff,
-                feedback_available_at=step.feedback_available_at,
-                context=new_snapshot,
-                feedback_mode=step.feedback_mode,
-                executed_action=step.executed_action,
-                logged_propensity=step.logged_propensity,
-                feedback=step.feedback,
-            )
-        )
-    return projected
-
-
-def _subset_config(
-    config: ConditionalRidgeConfig,
-    kept_specs: tuple[ContextFeatureSpec, ...],
-    suffix: str,
-) -> ConditionalRidgeConfig:
-    """Create a derived configuration keeping only ``kept_specs`` for ablation."""
-    hyp = config.hypothesis
-    derived_hyp = ContextHypothesis(
-        schema_version=1,
-        hypothesis=Reference(id=f"{hyp.hypothesis.id}-{suffix}", version=hyp.hypothesis.version),
-        lineage=hyp.lineage,
-        statement=hyp.statement,
-        feature_specs=kept_specs,
-        scaling_mode=hyp.scaling_mode,
-        predictive_loss=hyp.predictive_loss,
-        feedback_mode=hyp.feedback_mode,
-        parameter_sharing=hyp.parameter_sharing,
-        action_space=hyp.action_space,
-        outcome_semantics=hyp.outcome_semantics,
-        propensity_required=hyp.propensity_required,
-        context_free_reduction_rule=hyp.context_free_reduction_rule,
-    )
-    return ConditionalRidgeConfig(
-        schema_version=1,
-        reference=Reference(id=f"{config.reference.id}-{suffix}", version=config.reference.version),
-        hypothesis=derived_hyp,
-        regularization=config.regularization,
-        hedge_learning_rate=config.hedge_learning_rate,
-        propensity_clip_min=config.propensity_clip_min,
-        forgetting_factor=config.forgetting_factor,
-        minimum_evidence_steps=config.minimum_evidence_steps,
-    )
-
-
-def _run_ablation_arms(
-    config: ConditionalRidgeConfig,
-    steps: Sequence[ContextDecisionStep],
-) -> tuple[list[AblationArmSummary], bool]:
-    """Run prospective leave-one-feature-out chronological ablations."""
-    all_specs = config.hypothesis.feature_specs
-    if len(all_specs) < 2:
-        return [], True
-    arms: list[AblationArmSummary] = []
-    audit_ok = True
-    for drop_idx, dropped in enumerate(all_specs):
-        kept_specs = tuple(spec for idx, spec in enumerate(all_specs) if idx != drop_idx)
-        kept_keys = {_ref_key(spec.feature) for spec in kept_specs}
-        abl_cfg = _subset_config(config, kept_specs, f"drop-{dropped.feature.id}")
-        abl_steps = _project_steps_for_features(steps, kept_keys)
-        abl_summary, _, abl_audit, _ = _run_arm_prequential(f"ablated_drop_{dropped.feature.id}", abl_cfg, abl_steps)
-        audit_ok = audit_ok and abl_audit
-        arms.append(abl_summary)
-    return arms, audit_ok
-
-
-def _classify_disposition(
-    evaluated_steps: int,
-    minimum_evidence_steps: int,
-    delta: float,
-) -> EvidenceDisposition:
-    """Classify conservative prequential evidence disposition."""
-    if evaluated_steps < minimum_evidence_steps:
-        return "insufficient_evidence"
-    return "context_improved" if delta < -1e-9 else "no_skill_or_degraded"
-
-
-def evaluate_context_prequential(
-    config: ConditionalRidgeConfig,
-    steps: Sequence[ContextDecisionStep],
-) -> ContextEvaluationReport:
-    """Run causal prequential comparison of context-conditioned vs baseline arms.
-
-    Parameters
-    ----------
-    config : ConditionalRidgeConfig
-        Frozen hypothesis and conditional ridge configuration.
-    steps : sequence of ContextDecisionStep
-        Chronologically ordered decision steps (non-decreasing ``decision_cutoff``).
-
-    Returns
-    -------
-    ContextEvaluationReport
-        Summary comparing ``context_conditioned``, ``context_free_unconditional``,
-        ``context_free_hedge``, and prospective leave-one-feature-out ablations.
-
-    Raises
-    ------
-    ValueError
-        If ``steps`` is empty or not in non-decreasing ``decision_cutoff`` order.
-    """
-    config = ConditionalRidgeConfig.model_validate(config)
-    validated_steps = [ContextDecisionStep.model_validate(step) for step in steps]
-    if not validated_steps:
-        raise ValueError("evaluate_context_prequential requires at least one chronological step")
-    for prev, curr in zip(validated_steps, validated_steps[1:], strict=False):
-        if curr.decision_cutoff < prev.decision_cutoff:
-            raise ValueError("Decision steps must be ordered by non-decreasing decision_cutoff")
-
-    ctx_summary, _, audit_ok, max_fit = _run_arm_prequential("context_conditioned", config, validated_steps)
-    empty_cfg = _subset_config(config, (), "context-free")
-    empty_steps = _project_steps_for_features(validated_steps, set())
-    uncond_summary, _, uncond_audit, _ = _run_arm_prequential("context_free_unconditional", empty_cfg, empty_steps)
-    ablation_arms, abl_audit = _run_ablation_arms(config, validated_steps)
-    delta = ctx_summary.mean_selected_loss - uncond_summary.mean_selected_loss
-
-    return ContextEvaluationReport(
-        schema_version=1,
-        hypothesis_fingerprint=config.hypothesis.fingerprint,
-        config_fingerprint=config.fingerprint,
-        feedback_mode=config.hypothesis.feedback_mode,
-        evaluated_steps=len(validated_steps),
-        max_fit_cutoff=max_fit,
-        arms=(ctx_summary, uncond_summary, _run_hedge_baseline(empty_cfg, empty_steps), *ablation_arms),
-        delta_vs_unconditional_loss=delta,
-        evidence_disposition=_classify_disposition(len(validated_steps), config.minimum_evidence_steps, delta),
-        fit_cutoff_audit_passed=audit_ok and uncond_audit and abl_audit,
-    )
-
-
-def audit_future_perturbation_invariance(
-    config: ConditionalRidgeConfig,
-    baseline_steps: Sequence[ContextDecisionStep],
-    perturbed_steps: Sequence[ContextDecisionStep],
-    split_cutoff: Timestamp,
-) -> bool:
-    """Verify decisions at or before ``split_cutoff`` are invariant to future edits.
-
-    Parameters
-    ----------
-    config : ConditionalRidgeConfig
-        Frozen hypothesis and learner configuration.
-    baseline_steps : sequence of ContextDecisionStep
-        Original chronological sequence.
-    perturbed_steps : sequence of ContextDecisionStep
-        Sequence identical up to ``split_cutoff`` with arbitrary future
-        perturbations strictly after ``split_cutoff``.
-    split_cutoff : Timestamp
-        Cutoff timestamp separating prefix decisions from perturbed future steps.
-
-    Returns
-    -------
-    bool
-        ``True`` if every emitted decision with ``decision_cutoff <= split_cutoff``
-        is byte-for-byte identical between both runs.
-    """
-    _, base_decisions, _, _ = _run_arm_prequential("baseline", config, baseline_steps)
-    _, pert_decisions, _, _ = _run_arm_prequential("perturbed", config, perturbed_steps)
-    base_prefix = [d.to_json() for d in base_decisions if d.decision_cutoff <= split_cutoff]
-    pert_prefix = [d.to_json() for d in pert_decisions if d.decision_cutoff <= split_cutoff]
-    return bool(base_prefix) and base_prefix == pert_prefix
+    payload: ContextLearnerStatePayload,
+) -> None:
+    """Validate complete checkpoint payload dimensions, references, and step keys."""
+    if payload.config_fingerprint != config.fingerprint:
+        raise ValueError("Payload configuration fingerprint does not match config")
+    expected_features = [spec.feature for spec in config.hypothesis.feature_specs]
+    if [s.feature for s in payload.scaler_states] != expected_features:
+        raise ValueError("Checkpoint scaler features mismatch declared feature_specs")
+    expected_actions = list(config.hypothesis.action_space)
+    if [a.action for a in payload.action_states] != expected_actions:
+        raise ValueError("Checkpoint action states mismatch declared action_space")
+    if len(payload.unconditional_hedge_losses) != len(expected_actions):
+        raise ValueError("Checkpoint unconditional_hedge_losses length mismatches action_space")
+    dim = 1 + 2 * len(expected_features)
+    for action_state in payload.action_states:
+        if (
+            len(action_state.gram_matrix) != dim
+            or any(len(row) != dim for row in action_state.gram_matrix)
+            or len(action_state.rhs_vector) != dim
+        ):
+            raise ValueError("Checkpoint action Gram/RHS dimensions mismatch feature dimension")
+    if any("=" not in entry for entry in payload.processed_steps):
+        raise ValueError("Checkpoint processed_steps entries must be key=fingerprint pairs")

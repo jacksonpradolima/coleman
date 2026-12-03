@@ -59,6 +59,12 @@ MAX_STEPS = 65_536
 Count = Annotated[int, Field(strict=True, ge=0, le=MAX_STEPS)]
 OpCount = Annotated[int, Field(strict=True, ge=0)]
 
+_ORIGIN_PRE_DECISION = "pre_decision_observable"
+_STATUS_OBSERVED = "observed"
+_MODE_BANDIT = "selected_action_bandit"
+_MODE_FULL = "full_information"
+_LOSS_SQUARED_01 = "squared_error_bounded_01"
+
 
 def _ref_key(ref: Reference) -> tuple[str, str]:
     """Return canonical ``(id, version)`` key for a versioned reference."""
@@ -100,7 +106,7 @@ class ContextFeatureSpec(CoreContract):
     @model_validator(mode="after")
     def _reject_leaky_origin(self) -> Self:
         """Reject retrospective regime labels and post-decision features."""
-        if self.origin != "pre_decision_observable":
+        if self.origin != _ORIGIN_PRE_DECISION:
             raise ValueError(
                 f"Feature {self.feature.id!r} has inadmissible origin {self.origin!r}; "
                 "retrospective regime labels and post-decision outcomes are rejected"
@@ -146,9 +152,9 @@ class ContextFeatureValue(CoreImmutable):
         """Enforce receipt chronology and typed missingness consistency."""
         if self.received_at < self.source_available_at:
             raise ValueError("Feature receipt timestamp cannot precede source availability")
-        if self.status == "observed" and self.value is None:
+        if self.status == _STATUS_OBSERVED and self.value is None:
             raise ValueError("Observed feature status requires a finite numeric value")
-        if self.status != "observed" and self.value is not None:
+        if self.status != _STATUS_OBSERVED and self.value is not None:
             raise ValueError("Non-observed feature status must have value=None")
         return self
 
@@ -266,9 +272,9 @@ class ContextHypothesis(CoreContract):
         """Enforce anti-leakage scaling, unique actions/features, and feedback assumptions."""
         if self.scaling_mode == "whole_sample_standardize":
             raise ValueError("Whole-sample scaling is rejected; use 'raw' or 'causal_online_standardize'")
-        if self.feedback_mode == "selected_action_bandit" and not self.propensity_required:
+        if self.feedback_mode == _MODE_BANDIT and not self.propensity_required:
             raise ValueError("Selected-action bandit mode requires propensity_required=True")
-        if self.feedback_mode == "full_information" and self.propensity_required:
+        if self.feedback_mode == _MODE_FULL and self.propensity_required:
             raise ValueError("Full-information mode must not declare propensity_required=True")
         spec_keys = [_ref_key(spec.feature) for spec in self.feature_specs]
         if len(spec_keys) != len(set(spec_keys)):
@@ -306,7 +312,7 @@ class ActionFeedbackEntry(CoreImmutable):
     @model_validator(mode="after")
     def _validate_loss(self) -> Self:
         """Enforce bounded ``[0, 1]`` observed losses and explicit missingness."""
-        if self.status == "observed":
+        if self.status == _STATUS_OBSERVED:
             if self.loss is None or not 0.0 <= self.loss <= 1.0:
                 raise ValueError("Observed action feedback requires a finite loss in [0, 1]")
         elif self.loss is not None:
@@ -369,7 +375,7 @@ class ContextDecisionStep(CoreContract):
             raise ValueError("ContextDecisionStep feedback must have unique action references")
         ordered = tuple(sorted(self.feedback, key=lambda entry: _ref_key(entry.action)))
         object.__setattr__(self, "feedback", ordered)
-        if self.feedback_mode == "selected_action_bandit":
+        if self.feedback_mode == _MODE_BANDIT:
             self._validate_bandit_feedback(ordered)
         elif self.logged_propensity is not None:
             raise ValueError("Full-information step must not carry a logged_propensity")
@@ -381,7 +387,7 @@ class ContextDecisionStep(CoreContract):
             raise ValueError("Selected-action bandit step requires executed_action")
         if self.logged_propensity is None or not 0.0 < self.logged_propensity <= 1.0:
             raise ValueError("Selected-action bandit step requires logged_propensity in (0, 1]")
-        observed = [entry for entry in ordered if entry.status == "observed"]
+        observed = [entry for entry in ordered if entry.status == _STATUS_OBSERVED]
         if len(observed) > 1:
             raise ValueError(
                 "Selected-action bandit step cannot observe multiple actions; "
@@ -433,6 +439,21 @@ class ConditionalRidgeConfig(CoreContract):
     propensity_clip_min: Annotated[Binary64, Field(gt=0.0, le=1.0)] = 0.05
     forgetting_factor: Annotated[Binary64, Field(gt=0.0, le=1.0)] = 1.0
     minimum_evidence_steps: Annotated[int, Field(strict=True, ge=1, le=MAX_STEPS)] = 10
+
+    @model_validator(mode="after")
+    def _validate_supported_assumptions(self) -> Self:
+        """Reject predictive-loss or parameter-sharing modes unsupported by conditional ridge."""
+        hyp = self.hypothesis
+        if hyp.predictive_loss != _LOSS_SQUARED_01:
+            raise ValueError(
+                f"ConditionalRidgeConfig supports predictive_loss={_LOSS_SQUARED_01!r} only; "
+                f"got {hyp.predictive_loss!r}"
+            )
+        if hyp.parameter_sharing == "shared_action_features":
+            raise ValueError("ConditionalRidgeConfig does not support parameter_sharing='shared_action_features'")
+        if hyp.parameter_sharing == "unconditional_intercept_only" and hyp.feature_specs:
+            raise ValueError("parameter_sharing='unconditional_intercept_only' requires empty feature_specs")
+        return self
 
 
 class OnlineScalerState(CoreImmutable):
@@ -558,9 +579,11 @@ class ContextDecision(CoreContract):
     missing_feature_ids : tuple of str
         Canonical keys of non-observed features at this decision.
     reduced_to_context_free : bool
-        True when all context slope coordinates are identically zero (e.g.,
-        no features declared, warmup before variance is established, or all
-        features missing with zero-centered representation).
+        True when all context and missingness-indicator slope coordinates in
+        the design vector are identically zero (for example, no features
+        declared, causal-scaling warmup before variance is established, or
+        observed raw features equal to zero). Missing features with explicit
+        missingness indicators set this flag to False.
     operational_cost_flops : int
         Measured deterministic arithmetic operation count for this prediction.
     """

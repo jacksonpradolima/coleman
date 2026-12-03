@@ -5804,7 +5804,7 @@ Each action `a` fits a regularized linear model over design vector `phi = [1, z_
 - Parameter vector: `theta_a = A_a^{-1} b_a`, solved via Cholesky factorization
 - Predicted bounded loss: `clip(phi^T theta_a, 0.0, 1.0)` (or `0.5` when `sum_t w_t == 0`)
 
-Because the intercept is unpenalized, setting all context coordinates to zero reduces `A_a` to `diag(W_a, lambda, ..., lambda)` and yields `theta_{a,0} = (sum_t w_t y_{t,a}) / W_a`, which equals the exact weighted unconditional mean.
+Because the intercept is unpenalized, when context and missingness-indicator coordinates are identically zero across observations (or in the limit `lambda -> infinity`), `A_a` reduces to `diag(W_a, lambda, ..., lambda)` and yields `theta_{a,0} = (sum_t w_t y_{t,a}) / W_a`, which equals the exact weighted unconditional mean.
 
 Worked example (`scaling_mode="raw"`, `lambda = 2.0`, one feature, full-information):
 
@@ -5817,7 +5817,7 @@ Worked example (`scaling_mode="raw"`, `lambda = 2.0`, one feature, full-informat
 
 ## Prequential evaluation, ablations, and audits
 
-`evaluate_context_prequential(config, steps)` evaluates the declared context-conditioned learner against `context_free_unconditional`, `context_free_hedge`, and prospective leave-one-feature-out ablations (`ablated_drop_<feature_id>`) using the same delayed-feedback flush schedule. Every arm reports `mean_selected_loss`, `mean_predictive_mse`, `cumulative_operational_cost_flops`, `effective_context_used_steps`, and `context_free_fallback_steps`.
+`evaluate_context_prequential(config, steps)` evaluates the declared context-conditioned learner against `context_free_unconditional`, `context_free_hedge`, and prospective leave-one-feature-out ablations (`ablated_drop_<feature_id>_v<version>`) using the same delayed-feedback flush schedule. Every arm reports `mean_selected_loss`, `mean_predictive_mse`, `cumulative_operational_cost_flops`, `effective_context_used_steps`, and `context_free_fallback_steps`.
 
 `ContextEvaluationReport.evidence_disposition` reports one of three explicit outcomes:
 
