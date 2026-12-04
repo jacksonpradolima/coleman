@@ -21,7 +21,13 @@ SERIAL_CORPUS_MODULES: frozenset[str] = frozenset(
 # Pin the heaviest integration suites to distinct shards so each gets its own
 # 4-vCPU runner under --cov --cov-branch without competing against the others.
 PINNED_HEAVY_MODULES: tuple[tuple[str, ...], ...] = (
-    ("tests/portfolio_integration/test_installed_portfolio.py",),
+    (
+        "tests/portfolio_integration/test_installed_portfolio.py",
+        # Keep one tiny non-integration unit module on shard 0 so
+        # `-m "not integration"` runs never exit 5 (zero collected tests)
+        # while adding <0.2s and zero contention to test_installed_portfolio.py.
+        "tests/test_select_test_shard.py",
+    ),
     ("tests/learning/test_collection.py",),
     ("tests/registry/test_installed.py",),
     (
