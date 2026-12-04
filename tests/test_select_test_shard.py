@@ -27,6 +27,10 @@ def test_four_shards_are_disjoint_complete_and_exclude_serial_corpus():
 
 def test_pinned_heavy_integration_suites_land_on_distinct_shards():
     shards = [set(select_shard(index, 4, repo_root=REPO_ROOT)) for index in range(4)]
+    assert shards[0] == {
+        "tests/portfolio_integration/test_installed_portfolio.py",
+        "tests/test_select_test_shard.py",
+    }
     for expected_shard, group in enumerate(PINNED_HEAVY_MODULES):
         for module in group:
             assert (REPO_ROOT / module).is_file(), f"Missing pinned module {module}"
@@ -40,3 +44,9 @@ def test_pinned_heavy_integration_suites_land_on_distinct_shards():
 def test_select_shard_rejects_invalid_bounds(index, total):
     with pytest.raises(ValueError):
         select_shard(index, total, repo_root=REPO_ROOT)
+
+
+def test_shard_zero_retains_runnable_tests_when_integration_marker_excluded():
+    shard_zero = select_shard(0, 4, repo_root=REPO_ROOT)
+    assert "tests/test_select_test_shard.py" in shard_zero
+    assert any(not path.startswith("tests/portfolio_integration/") for path in shard_zero)

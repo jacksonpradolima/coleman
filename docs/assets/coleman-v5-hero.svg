@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-labelledby="title desc">
+  <title id="title">COLEMAN v5.0 Hero Banner</title>
+  <desc id="desc">Modular Adaptive Decisions and Inspectable Evidence with five decision-domain pathways.</desc>
+  <defs>
+    <radialGradient id="bg" cx="45%" cy="45%" r="75%">
+      <stop offset="0%" stop-color="#172033"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </radialGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" fill-opacity="0.12"/>
+    </pattern>
+    <filter id="glow-white" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="glow-soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <rect width="1280" height="720" fill="url(#dots)"/>
+
+  <!-- Wordmark and version badge (edit text/version here) -->
+  <g font-family="ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="96" y="382" fill="#ffffff" font-size="96" font-weight="800" letter-spacing="2">COLEMAN</text>
+
+    <!-- Version pill -->
+    <rect x="606" y="310" width="114" height="68" rx="34" fill="#312e81" stroke="#6366f1" stroke-width="2.5"/>
+    <text x="663" y="355" fill="#e0e7ff" font-size="34" font-weight="700" text-anchor="middle">v5.0</text>
+
+    <!-- Subtitle -->
+    <text x="98" y="440" fill="#94a3b8" font-size="30" font-weight="500" letter-spacing="0.3">
+      Modular Adaptive Decisions · Inspectable Evidence
+    </text>
+  </g>
+
+  <!-- Decision pathways (emerald, blue, amber, purple, teal) -->
+  <g fill="none" stroke-width="4" stroke-linecap="round">
+    <path d="M 870 360 C 970 360, 995 128, 1132 128" stroke="#10b981"/>
+    <path d="M 870 360 C 965 360, 1005 244, 1132 244" stroke="#3b82f6"/>
+    <path d="M 870 360 L 1132 360" stroke="#f97316"/>
+    <path d="M 870 360 C 965 360, 1005 476, 1132 476" stroke="#a855f7"/>
+    <path d="M 870 360 C 970 360, 995 592, 1132 592" stroke="#14b8a6"/>
+  </g>
+
+  <!-- Central core node -->
+  <g filter="url(#glow-white)">
+    <circle cx="842" cy="360" r="30" fill="#0f172a" stroke="#ffffff" stroke-width="4"/>
+    <circle cx="842" cy="360" r="13" fill="#ffffff"/>
+  </g>
+
+  <!-- Domain endpoint nodes -->
+  <g filter="url(#glow-soft)">
+    <!-- Software Testing & CI (Flagship) -->
+    <circle cx="1158" cy="128" r="24" fill="#0f172a" stroke="#10b981" stroke-width="4"/>
+    <circle cx="1158" cy="128" r="10" fill="#10b981"/>
+
+    <!-- Resource & Portfolio Allocation -->
+    <circle cx="1158" cy="244" r="24" fill="#0f172a" stroke="#3b82f6" stroke-width="4"/>
+    <circle cx="1158" cy="244" r="10" fill="#3b82f6"/>
+
+    <!-- Experimentation & Ranking -->
+    <circle cx="1158" cy="360" r="24" fill="#0f172a" stroke="#f97316" stroke-width="4"/>
+    <circle cx="1158" cy="360" r="10" fill="#f97316"/>
+
+    <!-- Forecasting & Stateful Control -->
+    <circle cx="1158" cy="476" r="24" fill="#0f172a" stroke="#a855f7" stroke-width="4"/>
+    <circle cx="1158" cy="476" r="10" fill="#a855f7"/>
+
+    <!-- Policy Auditing & AI Agents -->
+    <circle cx="1158" cy="592" r="24" fill="#0f172a" stroke="#14b8a6" stroke-width="4"/>
+    <circle cx="1158" cy="592" r="10" fill="#14b8a6"/>
+  </g>
+</svg>

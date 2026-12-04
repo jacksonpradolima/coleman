@@ -21,7 +21,13 @@ SERIAL_CORPUS_MODULES: frozenset[str] = frozenset(
 # Pin the heaviest integration suites to distinct shards so each gets its own
 # 4-vCPU runner under --cov --cov-branch without competing against the others.
 PINNED_HEAVY_MODULES: tuple[tuple[str, ...], ...] = (
-    ("tests/portfolio_integration/test_installed_portfolio.py",),
+    (
+        "tests/portfolio_integration/test_installed_portfolio.py",
+        # Keep one tiny non-integration unit module on shard 0 so
+        # `-m "not integration"` runs never exit 5 (zero collected tests)
+        # while adding <0.2s and zero contention to test_installed_portfolio.py.
+        "tests/test_select_test_shard.py",
+    ),
     ("tests/learning/test_collection.py",),
     ("tests/registry/test_installed.py",),
     (
@@ -71,8 +77,13 @@ def select_shard(
                 pinned.add(module)
 
     remaining = [path for path in all_files if path not in pinned]
-    for idx, path in enumerate(remaining):
-        buckets[idx % total_shards].append(path)
+    if total_shards >= 2:
+        # Keep shard 0 dedicated to test_installed_portfolio.py so its
+        # 180s subprocess integration fences never contend with other workers.
+        for idx, path in enumerate(remaining):
+            buckets[1 + (idx % (total_shards - 1))].append(path)
+    else:
+        buckets[0].extend(remaining)
 
     return sorted(buckets[shard_index])
 
