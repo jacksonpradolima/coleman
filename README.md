@@ -48,61 +48,59 @@ The [quality and security guide](docs/quality-and-security.md) explains how to r
 
 ```mermaid
 flowchart TD
-    C[COLEMAN: adaptive CI test prioritization]
-    C --> D[Prepare test histories]
-    C --> E[Run budgeted experiments]
-    C --> V[Evaluate the evidence]
-    C --> O[Study CI integration]
-    D --> E
-    E --> V
-    V --> O
-    R[Research and explicit assumptions] --> D
+    C["COLEMAN 5.0: modular decision-lifecycle platform"]
+    C --> L["Learners, solvers, and controls"]
+    C --> D["Durable execution, replay, and interchange"]
+    C --> V["Protected and off-policy evaluation"]
+    C --> T["Flagship TCPCI and CI workflows"]
+    L --> D
+    D --> V
+    R["Explicit contracts and scientific limits"] --> L
     R --> V
 ```
 
 ## What you can build with COLEMAN
 
+COLEMAN is domain-neutral at its core. Use the 2-dependency base wheel for standalone decision components in any domain, add durable execution and evaluation contracts as your workflow grows, or opt into `coleman[ci]` for the flagship TCPCI stack.
+
+### Domain-neutral learners, solvers, and decision models
+
 | Your goal | Available workflow |
 | --- | --- |
-| Compare adaptive CI prioritization policies | Native TCPCI runner, [37 policies](#mab-policies-available), `RNFail`/`TimeRank` rewards, contextual inputs, and [parameter sweeps](#sweep-engine) |
-| Watch experiments while they run | [Provisioned Grafana dashboards](docs/observability.md#watch-a-run): active executions, cycle progress, NAPFD/APFDc, checkpoint activity, and ranking/evaluation latency |
-| Understand the framework's resource footprint | [Persisted CPU and memory samples](docs/observability.md#understand-resource-measurements) plus [Scalene and py-spy profiling](docs/code-cost.md) |
-| Inspect feedback delays, queues, and resource limits | [Typed operational observations](docs/operational-qualification.md), optional bounded OpenTelemetry gauges, cold/warm bootstrap measurements, and durable-job workloads |
-| Query results with your analytical tools | [Parquet, embedded DuckDB, or optional ClickHouse](#results-and-live-observability), SQL, and Polars analysis with local configuration and provenance |
-| Stress a difficult CI decision | [32 deterministic interaction-covering cases](docs/ci-stress-laboratory.md), explicit truth and feedback clocks, native Parquet, and resumable agents |
-| Replay late CI outcomes | [Typed delayed-feedback replay](docs/causal-replay.md), explicit maturity and receipt timestamps, immutable live decisions, and pending feedback |
-| Resume independent adaptive recipes | [Owned state and complete checkpoints](docs/state-recovery.md): explicit RNG buffers, pending labels, predictor/cache state, applied/virtual paths, and local acknowledgments |
-| Manage changing CI recipes safely | [Versioned eligibility and explicit ownership](docs/registry-lifecycle.md): prospective lifecycle, original feedback epochs, and checked declared roots across 32-child checkpoints |
-| Combine declared CI experts | [Full-information expert mixtures](docs/expert-mixtures.md): `Hedge`, `AnytimeHedge`, and `FixedShare`, plus controlled coefficients with target sharing, hard bounds, release cadence, and L1 movement penalties |
-| Learn from the CI recipe you actually run | [Standalone chosen-feedback learners](docs/discrete-feedback.md): sampled Exp3 with finite-grid selection mass, stationary UCB1, and complete owned RNG/state continuation |
+| Combine competing experts with bounded loss | [Full-information expert mixtures](docs/expert-mixtures.md): `Hedge`, `AnytimeHedge`, and `FixedShare`, plus controlled coefficients with target sharing, hard bounds, release cadence, and L1 movement penalties |
+| Learn only from the action you actually execute | [Standalone chosen-feedback learners](docs/discrete-feedback.md): sampled Exp3 with finite-grid selection mass, stationary UCB1, and complete owned RNG/state continuation |
 | Condition decisions on chronological context | [Context-conditioned learning](docs/context-conditioned-learning.md): point-in-time feature contracts separating full-information conditional ridge from selected-action IPS contextual bandits |
 | Share evidence across related tasks | [Hierarchical task pooling](docs/hierarchical-pooling.md): explicit `separate`, `pooled`, and `partially_pooled` expert mixtures with per-task priors and deduplicated shared evidence |
 | Infer pairwise preferences and multiobjective targets | [Preference learning and multiobjective support](docs/preference-learning.md): L2-regularized Bradley-Terry pairwise inference and Wierzbicki reference-point search |
-| Check stateful control and replay limits | [Stateful control and adapter limits](docs/stateful-control.md): Gymnasium-comparable adapter that refuses one-step OPE and independent replay when actions alter future state or leave unreconciled external effects |
-| Audit off-policy estimators before promotion | [Off-policy evaluation](docs/off-policy-evaluation.md): `ipw`, `snips`, `dr`, and `dm` with Kish ESS diagnostics, clipping/propensity bias bounds, fixed-sample Wald and Maurer-Pontil empirical Bernstein intervals, normal-mixture martingale confidence sequences, and first-class `unsupported` outcomes |
-| Learn forecasts and choose feasible allocations | [Independent online ridge and continuous optimization](docs/continuous-decisions.md): eligible signed labels, coupled quadratic solves, projected online updates, and explicit net/cash/gross limits |
+| Forecast online and choose feasible allocations | [Independent online ridge and continuous optimization](docs/continuous-decisions.md): eligible signed labels, coupled quadratic solves, projected online updates, and explicit net/cash/gross limits |
 | Connect learning to a funded allocation path | [Synthetic portfolio experiment](docs/synthetic-portfolio.md): expert learners, ridge, and constrained solvers composed with exact modeled holdings, cash, drift, and own-path charges |
-| Model test selection without a runner | [Independent TCPCI problem mapping](docs/tcpci-problems.md): explicit duration quotes, exact modeled-work prefix, selected feedback, and direct Hedge/coverage compositions |
-| Run an adaptive component as a durable job | [Typed task execution](docs/typed-execution.md): approved concrete codecs, installed provider/dependency identity, and complete-state recovery through library, CLI, and optional MCP interfaces |
-| Compare a complete adaptive decision procedure | [Causal comparisons and conservative fallback](docs/prequential-comparisons.md): separate prediction, coefficients, feasible execution, and own-path charges while preserving insufficient evidence |
-| Freeze an experiment before inspecting results | [Domain-neutral evaluation protocol](docs/evaluation-protocol.md): declared candidate laws, explicit quantities, raw seed panels, and independent-unit means |
-| Audit what a source actually supports | [Source admission](docs/corpus-admission.md): original evidence, explicit units, and a 35-axis production-reality matrix |
-| Compare repeated CI experiments | [Raw build/seed records and paired repository-family means](docs/corpus-evaluation.md), explicit missingness, and protected access |
-| Compare metrics with known limits | [Conservative bounded paired means](docs/bounded-paired-evaluation.md), full-family uncertainty, and practical equivalence under declared independent-unit assumptions |
-| Assess public CI collection | [Bounded public Actions collection](docs/public-ci-feasibility.md), typed receipts, and reality-axis accounting |
-| Develop comparable baseline matrices | [Frozen native-policy and heuristic matrices](docs/comparable-baselines.md), explicit incompatibilities, raw costs, and checkpoint recovery |
-| Evaluate configurable software | [Original LibSSH -> WTS/VTS Parquet and checkpointed replay](docs/hcs-parquet-etl.md), [CTest corroboration](docs/hcs-trace-evidence.md), and [whole-set/variant strategies](docs/highly-configurable.md) |
-| Collect real-fault observations | [Controlled Java matrices](docs/java-fault-matrix.md) and [Python source capture](docs/python-source-capture.md), pinned source/runtime recipes, raw process evidence, and offline recovery |
-| Inspect a constructed C weakness | [Pinned Juliet/GCC capture](docs/c-seeded-source-capture.md), an independent arithmetic oracle, raw process evidence, and interruption recovery |
-| Reproduce and inspect an experiment | [Typed `RunSpec` and the library API](#library-api), [configuration identity and provenance](#provenance), Parquet results, and resumable checkpoints |
-| Select finite coverage under a budget | [Coverage selection](docs/finite-coverage.md), explicit costs, and solver-specific certificates and limits |
-| Choose a test subset or the next CI experiment | [Subset actions and bounded acquisition](docs/subset-acquisition.md): retained coverage certificates, equal allocation or successive halving, purchased-only observations, and resumable resource accounting |
-| Allocate resources under declared scenarios | [Scenario-payoff allocation](docs/scenario-payoffs.md), signed outcomes, resource constraints, and conservative evidence handling |
-| Check a CI decision before adoption | [Independent mathematical benchmarks](docs/decision-benchmarks.md), [protected comparisons](docs/protected-evaluation.md), and [operational accounting](docs/operational-pilot.md) |
-| Extend or integrate the platform | [Library API](#library-api), [application API and optional MCP](docs/application-api.md), [versioned domain results](docs/domain-results.md), hooks, and [runner extensions](docs/extensibility.md) |
-| Tune an experiment and return to it later | [Durable experiment workflows](docs/durable-experiments.md): typed Random/UCB plans, bounded grids, native checkpoint recovery, and a separate audited evaluation stage |
+| Select finite subsets under a budget | [Coverage selection](docs/finite-coverage.md) and [subset actions with bounded acquisition](docs/subset-acquisition.md): explicit costs, solver certificates, equal allocation or successive halving, and resumable resource accounting |
+| Allocate resources under declared scenarios | [Scenario-payoff allocation](docs/scenario-payoffs.md): signed outcomes, resource constraints, and conservative evidence handling |
+| Enforce stateful control and replay boundaries | [Stateful control and adapter limits](docs/stateful-control.md): Gymnasium-comparable adapter that refuses one-step OPE and independent replay when actions alter future state or leave unreconciled external effects |
 
-Each workflow keeps its own assumptions: a source conversion, controlled fault, mathematical check, and historical policy comparison answer different questions. Follow the linked guide for a complete example and its supported evidence.
+### Evaluation, durability, and runtime integration
+
+| Your goal | Available workflow |
+| --- | --- |
+| Audit off-policy estimators before promotion | [Off-policy evaluation](docs/off-policy-evaluation.md): `ipw`, `snips`, `dr`, and `dm` with Kish ESS diagnostics, clipping/propensity bias bounds, fixed-sample Wald and Maurer-Pontil empirical Bernstein intervals, normal-mixture martingale confidence sequences, and first-class `unsupported` outcomes |
+| Freeze an experiment before inspecting results | [Domain-neutral evaluation protocol](docs/evaluation-protocol.md) and [causal comparisons with conservative fallback](docs/prequential-comparisons.md): declared candidate laws, raw seed panels, independent-unit means, and preserved insufficient evidence |
+| Compare metrics with conservative bounds | [Conservative bounded paired means](docs/bounded-paired-evaluation.md), [protected comparisons](docs/protected-evaluation.md), and [independent mathematical benchmarks](docs/decision-benchmarks.md) |
+| Replay delayed feedback without leakage | [Typed delayed-feedback replay](docs/causal-replay.md): explicit maturity and receipt timestamps, immutable live decisions, and pending feedback |
+| Resume stateful components after interruption | [Owned state and complete checkpoints](docs/state-recovery.md) and [versioned registry lifecycle](docs/registry-lifecycle.md): explicit RNG buffers, pending labels, predictor/cache state, 37-component recovery, and local acknowledgments |
+| Run adaptive components as durable jobs or agent tools | [Typed task execution](docs/typed-execution.md), [application API and stdio MCP](docs/application-api.md), [isolated JSON interchange](docs/core-installation.md#isolated-runtime-interchange-subjourney), and [runner extensions](docs/extensibility.md) |
+| Measure operational queues, latency, and resource limits | [Typed operational observations](docs/operational-qualification.md), optional bounded OpenTelemetry gauges, and [Scalene/py-spy profiling](docs/code-cost.md) |
+
+### Flagship TCPCI and continuous-integration workflows
+
+| Your goal | Available workflow |
+| --- | --- |
+| Compare adaptive CI prioritization policies | Native TCPCI runner (`coleman[ci]`), [37 policies](#mab-policies-available), `RNFail`/`TimeRank` rewards, contextual inputs, [independent TCPCI problem mapping](docs/tcpci-problems.md), and [parameter sweeps](#sweep-engine) |
+| Watch live runs and query analytical results | [Parquet, embedded DuckDB, or ClickHouse](#results-and-live-observability) plus [provisioned Grafana dashboards](docs/observability.md#watch-a-run) and [persisted CPU/memory samples](docs/observability.md#understand-resource-measurements) |
+| Tune and resume durable CI experiments | [Durable experiment workflows](docs/durable-experiments.md), [typed `RunSpec` and library API](#library-api), [frozen comparable baselines](docs/comparable-baselines.md), and [operational pilot accounting](docs/operational-pilot.md) |
+| Evaluate configurable software and CI corpora | [LibSSH -> WTS/VTS Parquet](docs/hcs-parquet-etl.md), [CTest corroboration](docs/hcs-trace-evidence.md), [WTS/VTS strategies](docs/highly-configurable.md), [source admission](docs/corpus-admission.md), [corpus evaluation](docs/corpus-evaluation.md), and [public Actions collection](docs/public-ci-feasibility.md) |
+| Stress-test and collect controlled fault evidence | [CI stress laboratory](docs/ci-stress-laboratory.md), [controlled Java matrices](docs/java-fault-matrix.md), [Python source capture](docs/python-source-capture.md), and [pinned Juliet/GCC C capture](docs/c-seeded-source-capture.md) |
+
+Each workflow keeps its own assumptions: a source conversion, controlled fault, mathematical check, off-policy audit, and historical policy comparison answer different questions. Follow the linked guide for a complete example and its supported evidence.
 
 ## MAB policies available
 
@@ -128,12 +126,12 @@ The original [bandit analysis](https://doi.org/10.1023/A:1013689704352), [LinUCB
 
 | Start with a question | Follow this path |
 | --- | --- |
-| How does the feedback loop work? | [Concepts](docs/concepts.md) -> [policies and rewards](docs/policies.md) -> [first experiment](docs/getting-started.md) |
-| Can I use my CI history? | [Input format](docs/input-data.md) -> [dataset workflows](docs/datasets.md) -> [source qualification](docs/corpus-admission.md) |
-| How do I compare methods fairly? | [Evaluation guide](docs/evaluation-guide.md) -> [comparable baselines](docs/comparable-baselines.md) -> [protected comparisons](docs/protected-evaluation.md) |
-| What about configurations and variants? | [WTS and VTS](docs/highly-configurable.md) -> [original LibSSH workflow](docs/hcs-parquet-etl.md) -> [CTest evidence](docs/hcs-trace-evidence.md) |
-| How would this fit into CI? | [Integration guide](docs/integration-guide.md) -> [operational pilot](docs/operational-pilot.md) -> [shadow evaluation](docs/prospective-shadow.md) |
-| How do I see progress and resource usage? | [Results and monitoring](#results-and-live-observability) -> [live dashboard setup](docs/observability.md) -> [runtime profiling](docs/code-cost.md) |
+| How do I use standalone learners, solvers, or off-policy audits in my own domain? | [COLEMAN in a nutshell](docs/nutshell.md) -> [component installation](docs/core-installation.md) -> [use-case gallery](docs/use-case-gallery.md) |
+| How do I compare decision procedures or audit logged data fairly? | [Evaluation protocol](docs/evaluation-protocol.md) -> [off-policy evaluation](docs/off-policy-evaluation.md) -> [protected comparisons](docs/protected-evaluation.md) |
+| How do I build durable checkpoints, replay, or MCP agent tools? | [Owned state](docs/state-recovery.md) -> [typed task execution](docs/typed-execution.md) -> [application API and MCP](docs/application-api.md) |
+| How does the TCPCI bandit loop work? | [Concepts](docs/concepts.md) -> [policies and rewards](docs/policies.md) -> [first experiment](docs/getting-started.md) |
+| Can I use my CI history or configurable-software variants? | [Input format](docs/input-data.md) -> [datasets](docs/datasets.md) -> [WTS and VTS](docs/highly-configurable.md) |
+| How do I monitor runs and profile resource usage? | [Results and monitoring](#results-and-live-observability) -> [live dashboard setup](docs/observability.md) -> [runtime profiling](docs/code-cost.md) |
 
 ## Quick start
 
