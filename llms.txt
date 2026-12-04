@@ -167,33 +167,47 @@ causal replay, durable workflows, optional lazy Click CLIs and protected evaluat
 
 ### FILE: README.md
 
-# COLEMAN
+<h1 align="center">COLEMAN</h1>
 
-**Adaptive decisions with inspectable evidence: 37 built-in MAB policies, standalone learners, continuous and finite solvers, resource and synthetic portfolio allocation, stateful control, off-policy evaluation, and flagship TCPCI workflows.**
+<p align="center">
+  <strong>Modular adaptive decisions with inspectable evidence.</strong><br>
+  37 built-in MAB policies, standalone learners, continuous and finite solvers, resource and synthetic portfolio allocation, stateful control, off-policy evaluation, and flagship TCPCI workflows.
+</p>
 
-[![Documentation](https://img.shields.io/badge/docs-start_here-4051b5)](https://jacksonpradolima.github.io/coleman/)
-[![Python](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+<p align="center">
+  <a href="https://github.com/jacksonpradolima/coleman/releases/tag/v5.0.0"><img src="https://img.shields.io/badge/release-v5.0.0-4051b5?style=flat-square" alt="Release v5.0.0"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.14%2B-3776ab?style=flat-square" alt="Python 3.14+"></a>
+  <a href="https://github.com/jacksonpradolima/coleman/actions/workflows/codecov.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/jacksonpradolima/coleman/codecov.yml?branch=main&style=flat-square&label=tests" alt="Tests"></a>
+  <a href="docs/quality-and-security.md#tests-and-coverage"><img src="https://img.shields.io/badge/coverage_gate-95%25-2ea44f?style=flat-square" alt="Configured coverage gate: 95%"></a>
+  <a href="https://sonarcloud.io/summary/overall?id=jacksonpradolima_coleman4hcs"><img src="https://sonarcloud.io/api/project_badges/measure?project=jacksonpradolima_coleman4hcs&metric=security_rating" alt="Sonar security rating"></a>
+  <a href="https://github.com/jacksonpradolima/coleman/actions/workflows/security-audit.yml"><img src="https://img.shields.io/github/actions/workflow/status/jacksonpradolima/coleman/security-audit.yml?branch=main&style=flat-square&label=pip--audit" alt="Dependency advisory audit"></a>
+  <a href="https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/jacksonpradolima/coleman/docs.yml?branch=main&style=flat-square&label=docs" alt="Documentation build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
+</p>
 
-[![Tests](https://github.com/jacksonpradolima/coleman/actions/workflows/codecov.yml/badge.svg?branch=main&event=push)](https://github.com/jacksonpradolima/coleman/actions/workflows/codecov.yml?query=branch%3Amain)
-[![Configured coverage gate: 95%](https://img.shields.io/badge/coverage_gate-95%25-brightgreen)](docs/quality-and-security.md#tests-and-coverage)
-[![Sonar vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=jacksonpradolima_coleman4hcs&metric=vulnerabilities)](https://sonarcloud.io/summary/overall?id=jacksonpradolima_coleman4hcs)
-[![Sonar security rating](https://sonarcloud.io/api/project_badges/measure?project=jacksonpradolima_coleman4hcs&metric=security_rating)](https://sonarcloud.io/summary/overall?id=jacksonpradolima_coleman4hcs)
+<p align="center">
+  <strong>2-dep core wheel</strong> (<code>pydantic</code> + <code>packaging</code>) &middot;
+  <strong>37 MAB policies</strong> &middot;
+  <strong>21 CLI commands</strong> &middot;
+  <strong>stdio MCP</strong> &middot;
+  <strong>Sigstore + CycloneDX SBOM</strong>
+</p>
 
-[![Dependency advisory audit](https://github.com/jacksonpradolima/coleman/actions/workflows/security-audit.yml/badge.svg?branch=main)](https://github.com/jacksonpradolima/coleman/actions/workflows/security-audit.yml)
-[![Lint and NumPy parameter documentation](https://github.com/jacksonpradolima/coleman/actions/workflows/pylint.yml/badge.svg?event=pull_request)](https://github.com/jacksonpradolima/coleman/actions/workflows/pylint.yml?query=event%3Apull_request)
-[![Complexity and maintainability](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml/badge.svg?event=pull_request)](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml?query=event%3Apull_request)
-[![Documentation build](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml/badge.svg?branch=main&event=push)](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml?query=branch%3Amain)
+<p align="center">
+  <a href="https://jacksonpradolima.github.io/coleman/">Docs</a> &middot;
+  <a href="docs/releases/5.0.0.md">v5.0.0 Release Notes</a> &middot;
+  <a href="docs/nutshell.md">In a Nutshell</a> &middot;
+  <a href="#quick-start">Quick Start</a> &middot;
+  <a href="#mab-policies-available">37 Policies</a> &middot;
+  <a href="#datasets">Datasets</a> &middot;
+  <a href="#research-background">Research</a> &middot;
+  <a href="#quality-you-can-inspect">Quality &amp; Security</a> &middot;
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-> **Release status:** COLEMAN 5.0.0 is published on `main`. See the [5.0.0 release notes](docs/releases/5.0.0.md) for the capability matrix and migration guide from 4.20.0.
+---
 
-COLEMAN connects **eligible inputs -> proposed and executed decisions -> causal feedback -> inspectable evidence**. Start with a single component from the 2-dependency base wheel (full-information expert mixtures, chosen-feedback bandits, online ridge forecasting, finite coverage and subset acquisition, continuous and scenario-payoff resource allocation, synthetic portfolio accounting, preference models, hierarchical task pooling, stateful control checks, or off-policy evaluators), or run complete adaptive experiments across [37 built-in MAB policies](#mab-policies-available), [parameter sweeps](#sweep-engine), resumable checkpoints, [protected comparisons](docs/protected-evaluation.md), and flagship CI/TCPCI workflows (`RNFail`/`TimeRank` rewards and WTS/VTS configurable systems).
-
-COLEMAN builds on the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428) (**IEEE Transactions on Software Engineering, TSE**), the [SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967), and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3). **TCPCI remains its flagship application.**
-
-**Choose only the runtime dependencies you need:** install the base wheel (`pydantic` and `packaging` only) for standalone learners, solvers, and evaluators; add `[cli]` for 21 lazy Click commands, `[ci]` for native TCPCI/Parquet/DuckDB workflows, `[analytics]` for SciPy statistical comparisons, `[mcp]` for stdio MCP tools, or `[telemetry]` / `[clickhouse]` for live observability. Read [component installation](docs/core-installation.md) for full details.
-
-[COLEMAN in a nutshell](docs/nutshell.md) · [Eight journeys](docs/journeys.md) · [Use-case gallery](docs/use-case-gallery.md) · [Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) · [Choose a dataset](#datasets) · [Read the research](#research-background) · [Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
+COLEMAN connects **eligible inputs -> proposed and executed decisions -> causal feedback -> inspectable evidence**. Start with a single component from the 2-dependency base wheel (expert mixtures, chosen-feedback bandits, online ridge forecasting, finite coverage, continuous or scenario-payoff allocation, synthetic portfolio accounting, preference models, hierarchical task pooling, stateful control checks, or off-policy evaluators), or opt into explicit extras (`[cli]`, `[ci]`, `[analytics]`, `[mcp]`, `[telemetry]`, `[clickhouse]`) for complete experiments, parameter sweeps, durable checkpoints, and flagship TCPCI workflows. Grounded in [TSE (2022)](https://doi.org/10.1109/TSE.2020.2992428), [SPLC (2020)](https://doi.org/10.1145/3382025.3414967), and [EMSE (2022)](https://doi.org/10.1007/s10664-021-10093-3). See [component installation](docs/core-installation.md) and [eight journeys](docs/journeys.md) or the [use-case gallery](docs/use-case-gallery.md).
 
 ## One platform, many domains
 
