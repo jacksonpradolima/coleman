@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/coleman-v5-hero.jpg" width="880" alt="COLEMAN v5.0: Modular Adaptive Decisions and Inspectable Evidence">
+</p>
+
 <h1 align="center">COLEMAN</h1>
 
 <p align="center">
