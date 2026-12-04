@@ -169,7 +169,7 @@ causal replay, durable workflows, optional lazy Click CLIs and protected evaluat
 
 # COLEMAN
 
-**Adaptive decisions with inspectable evidence: standalone learners, continuous and finite solvers, resource and synthetic portfolio allocation, stateful control, off-policy evaluation, and 37 flagship CI test-prioritization policies.**
+**Adaptive decisions with inspectable evidence: 37 built-in MAB policies, standalone learners, continuous and finite solvers, resource and synthetic portfolio allocation, stateful control, off-policy evaluation, and flagship TCPCI workflows.**
 
 [![Documentation](https://img.shields.io/badge/docs-start_here-4051b5)](https://jacksonpradolima.github.io/coleman/)
 [![Python](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
@@ -187,7 +187,7 @@ causal replay, durable workflows, optional lazy Click CLIs and protected evaluat
 
 > **Release status:** COLEMAN 5.0.0 is published on `main`. See the [5.0.0 release notes](docs/releases/5.0.0.md) for the capability matrix and migration guide from 4.20.0.
 
-COLEMAN connects **eligible inputs -> proposed and executed decisions -> causal feedback -> inspectable evidence**. Start with a single component from the 2-dependency base wheel (full-information expert mixtures, chosen-feedback bandits, online ridge forecasting, finite coverage and subset acquisition, continuous and scenario-payoff resource allocation, synthetic portfolio accounting, preference models, hierarchical task pooling, stateful control checks, or off-policy evaluators), or run complete CI/TCPCI experiments across [37 native policies](#mab-policies-available), `RNFail` and `TimeRank` rewards, WTS/VTS configurable systems, [parameter sweeps](#sweep-engine), resumable checkpoints, and [protected comparisons](docs/protected-evaluation.md).
+COLEMAN connects **eligible inputs -> proposed and executed decisions -> causal feedback -> inspectable evidence**. Start with a single component from the 2-dependency base wheel (full-information expert mixtures, chosen-feedback bandits, online ridge forecasting, finite coverage and subset acquisition, continuous and scenario-payoff resource allocation, synthetic portfolio accounting, preference models, hierarchical task pooling, stateful control checks, or off-policy evaluators), or run complete adaptive experiments across [37 built-in MAB policies](#mab-policies-available), [parameter sweeps](#sweep-engine), resumable checkpoints, [protected comparisons](docs/protected-evaluation.md), and flagship CI/TCPCI workflows (`RNFail`/`TimeRank` rewards and WTS/VTS configurable systems).
 
 COLEMAN builds on the [original TCPCI study](https://doi.org/10.1109/TSE.2020.2992428) (**IEEE Transactions on Software Engineering, TSE**), the [SPLC configurable-software study](https://doi.org/10.1145/3382025.3414967), and its [Empirical Software Engineering extension](https://doi.org/10.1007/s10664-021-10093-3). **TCPCI remains its flagship application.**
 
@@ -289,7 +289,7 @@ Each workflow keeps its own assumptions: a source conversion, controlled fault, 
 
 Use the [policy guide](docs/policies.md) to compare families, rewards, parameters, and contextual features. The [native behavior audit](docs/native-policy-semantics.md) documents what all 37 recipes consume and emit, their factory and window restrictions, and how to retain versioned pre-evaluation rankings without treating scores as probabilities. Three legacy factory routes require explicit window-agent construction; the audit preserves those limits alongside the 34 factory recipes. See the [constructor reference](docs/api/policy.md) for the exact API and the [baseline workflow](docs/comparable-baselines.md) for history-based heuristic comparators.
 
-The original [bandit analysis](https://doi.org/10.1023/A:1013689704352), [LinUCB study](https://arxiv.org/abs/1003.0146), and [combinatorial framework](https://proceedings.mlr.press/v28/chen13a.html) provide the theoretical foundations. A policy name alone does not establish that a CI adaptation satisfies a theorem's assumptions or outperforms simple comparators.
+The original [bandit analysis](https://doi.org/10.1023/A:1013689704352), [LinUCB study](https://arxiv.org/abs/1003.0146), and [combinatorial framework](https://proceedings.mlr.press/v28/chen13a.html) provide the theoretical foundations. A policy name alone does not establish that a domain adaptation satisfies a theorem's assumptions or outperforms simple comparators.
 
 ## Choose your path
 
