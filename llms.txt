@@ -213,19 +213,17 @@ Research software needs inspectable engineering evidence. COLEMAN enforces a **c
 
 The [quality and security guide](docs/quality-and-security.md) explains how to read the badges, reproduce checks, and verify release artifacts. The coverage badge states the enforced threshold; measured coverage appears in the test log. Local qualification also verifies static typing, docstring coverage, and installed-package examples. Engineering checks complement the [scientific comparison protocol](docs/evaluation-guide.md).
 
-## One platform, connected workflows
+## One platform, many domains
 
 ```mermaid
-flowchart TD
-    C["COLEMAN 5.0: modular decision-lifecycle platform"]
-    C --> L["Learners, solvers, and controls"]
-    C --> D["Durable execution, replay, and interchange"]
-    C --> V["Protected and off-policy evaluation"]
-    C --> T["Flagship TCPCI and CI workflows"]
-    L --> D
-    D --> V
-    R["Explicit contracts and scientific limits"] --> L
-    R --> V
+flowchart LR
+    CORE["COLEMAN 5.0 Core: typed contracts, 37 MAB policies, solvers, OPE, durable state"]
+
+    CORE --> CI["Software Testing and CI (Flagship): TCPCI, WTS/VTS, sweeps"]
+    CORE --> ALLOC["Resource and Portfolio Allocation: continuous projection, scenario payoffs, synthetic portfolios"]
+    CORE --> EXP["Experimentation and Ranking: preference learning, subset acquisition, multiobjective search"]
+    CORE --> CTRL["Forecasting and Stateful Control: chronological context, task pooling, replay limits"]
+    CORE --> AGENT["Policy Auditing and AI Agents: off-policy evaluation, CLI and MCP tools, JSON interchange"]
 ```
 
 ## What you can build with COLEMAN
