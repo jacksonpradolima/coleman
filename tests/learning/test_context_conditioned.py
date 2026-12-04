@@ -651,7 +651,7 @@ def test_cold_import_boundary_and_installed_wheel_partial_feedback(tmp_path: Pat
     assert not outside.is_relative_to(ROOT)
 
     subprocess.run(
-        [uv, "build", "--offline", "--wheel", "--out-dir", str(dist_dir)],
+        [uv, "build", "--offline", "--no-build-isolation", "--wheel", "--out-dir", str(dist_dir)],
         cwd=ROOT,
         env=environment,
         check=True,

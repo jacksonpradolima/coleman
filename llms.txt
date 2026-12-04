@@ -195,24 +195,6 @@ COLEMAN builds on the [original TCPCI study](https://doi.org/10.1109/TSE.2020.29
 
 [COLEMAN in a nutshell](docs/nutshell.md) · [Eight journeys](docs/journeys.md) · [Use-case gallery](docs/use-case-gallery.md) · [Run your first experiment](#quick-start) · [Explore the policies](#mab-policies-available) · [Choose a dataset](#datasets) · [Read the research](#research-background) · [Inspect quality and security](#quality-you-can-inspect) · [Contribute](CONTRIBUTING.md)
 
-## Quality you can inspect
-
-Research software needs inspectable engineering evidence. COLEMAN enforces a **configured 95% combined line and branch coverage gate**, bounds complexity and maintainability, audits every locked dependency, and publishes **Sigstore-signed distributions with a CycloneDX SBOM**. Follow each check to inspect its scope and results:
-
-| Engineering commitment | Verification and evidence |
-| --- | --- |
-| Test behavior and recovery | [Python 3.14 test suite](https://github.com/jacksonpradolima/coleman/actions/workflows/codecov.yml): unit and integration tests, versioned golden fixtures, deterministic identities, interrupted writes, checkpoint continuation, and import boundaries; a failed coverage gate fails the run |
-| Audit known dependency vulnerabilities | [Lock-wide advisory audit](https://github.com/jacksonpradolima/coleman/actions/workflows/security-audit.yml): runtime, optional, and development packages across platforms on dependency changes, weekly, and on demand; queried pins and JSON results stay retained |
-| Review dependency changes | [License and vulnerability review](https://github.com/jacksonpradolima/coleman/actions/workflows/dependency-review.yml) on pull requests, alongside Dependabot updates and [security reporting](SECURITY.md) |
-| Inspect source and credentials | [SonarCloud analysis](https://sonarcloud.io/summary/overall?id=jacksonpradolima_coleman4hcs) and GitGuardian PR checks |
-| Keep code and API documentation consistent | [Ruff lint/format and NumPy parameter checks](https://github.com/jacksonpradolima/coleman/actions/workflows/pylint.yml) at documented public entry points |
-| Bound structural complexity | [Xenon and Radon gates](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml): block/module/average limits C/B/A and maintainability index >= 20 |
-| Keep human and machine documentation usable | [Strict documentation builds](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml) and [deterministic `llms.txt` verification](https://github.com/jacksonpradolima/coleman/actions/workflows/llms-txt.yml) |
-| Measure the installed implementation | [Decision observations](https://github.com/jacksonpradolima/coleman/actions/workflows/decision-benchmarks.yml): bounded correctness and performance profiles from an installed wheel outside the checkout |
-| Make releases inspectable | [Published wheel, sdist, Sigstore bundles, and SBOM](https://github.com/jacksonpradolima/coleman/releases/latest), produced with locked tooling by the [release workflow](https://github.com/jacksonpradolima/coleman/actions/workflows/release.yml) |
-
-The [quality and security guide](docs/quality-and-security.md) explains how to read the badges, reproduce checks, and verify release artifacts. The coverage badge states the enforced threshold; measured coverage appears in the test log. Local qualification also verifies static typing, docstring coverage, and installed-package examples. Engineering checks complement the [scientific comparison protocol](docs/evaluation-guide.md).
-
 ## One platform, many domains
 
 ```mermaid
@@ -261,9 +243,9 @@ COLEMAN is domain-neutral at its core. Use the 2-dependency base wheel for stand
 
 | Your goal | Available workflow |
 | --- | --- |
-| Compare adaptive CI prioritization policies | Native TCPCI runner (`coleman[ci]`), [37 policies](#mab-policies-available), `RNFail`/`TimeRank` rewards, contextual inputs, [independent TCPCI problem mapping](docs/tcpci-problems.md), and [parameter sweeps](#sweep-engine) |
+| Compare adaptive CI prioritization policies | Native TCPCI runner (`coleman[ci]`), [concepts](docs/concepts.md), [input format](docs/input-data.md), [37 policies](#mab-policies-available), `RNFail`/`TimeRank` rewards, contextual inputs, [independent TCPCI problem mapping](docs/tcpci-problems.md), and [parameter sweeps](#sweep-engine) |
 | Watch live runs and query analytical results | [Parquet, embedded DuckDB, or ClickHouse](#results-and-live-observability) plus [provisioned Grafana dashboards](docs/observability.md#watch-a-run) and [persisted CPU/memory samples](docs/observability.md#understand-resource-measurements) |
-| Tune and resume durable CI experiments | [Durable experiment workflows](docs/durable-experiments.md), [typed `RunSpec` and library API](#library-api), [frozen comparable baselines](docs/comparable-baselines.md), and [operational pilot accounting](docs/operational-pilot.md) |
+| Tune and resume durable CI experiments | [Durable experiment workflows](docs/durable-experiments.md), [typed `RunSpec` and quick start](#quick-start), [frozen comparable baselines](docs/comparable-baselines.md), and [operational pilot accounting](docs/operational-pilot.md) |
 | Evaluate configurable software and CI corpora | [LibSSH -> WTS/VTS Parquet](docs/hcs-parquet-etl.md), [CTest corroboration](docs/hcs-trace-evidence.md), [WTS/VTS strategies](docs/highly-configurable.md), [source admission](docs/corpus-admission.md), [corpus evaluation](docs/corpus-evaluation.md), and [public Actions collection](docs/public-ci-feasibility.md) |
 | Stress-test and collect controlled fault evidence | [CI stress laboratory](docs/ci-stress-laboratory.md), [controlled Java matrices](docs/java-fault-matrix.md), [Python source capture](docs/python-source-capture.md), and [pinned Juliet/GCC C capture](docs/c-seeded-source-capture.md) |
 
@@ -289,34 +271,25 @@ Use the [policy guide](docs/policies.md) to compare families, rewards, parameter
 
 The original [bandit analysis](https://doi.org/10.1023/A:1013689704352), [LinUCB study](https://arxiv.org/abs/1003.0146), and [combinatorial framework](https://proceedings.mlr.press/v28/chen13a.html) provide the theoretical foundations. A policy name alone does not establish that a domain adaptation satisfies a theorem's assumptions or outperforms simple comparators.
 
-## Choose your path
-
-| Start with a question | Follow this path |
-| --- | --- |
-| How do I use standalone learners, solvers, or off-policy audits in my own domain? | [COLEMAN in a nutshell](docs/nutshell.md) -> [component installation](docs/core-installation.md) -> [use-case gallery](docs/use-case-gallery.md) |
-| How do I compare decision procedures or audit logged data fairly? | [Evaluation protocol](docs/evaluation-protocol.md) -> [off-policy evaluation](docs/off-policy-evaluation.md) -> [protected comparisons](docs/protected-evaluation.md) |
-| How do I build durable checkpoints, replay, or MCP agent tools? | [Owned state](docs/state-recovery.md) -> [typed task execution](docs/typed-execution.md) -> [application API and MCP](docs/application-api.md) |
-| How does the TCPCI bandit loop work? | [Concepts](docs/concepts.md) -> [policies and rewards](docs/policies.md) -> [first experiment](docs/getting-started.md) |
-| Can I use my CI history or configurable-software variants? | [Input format](docs/input-data.md) -> [datasets](docs/datasets.md) -> [WTS and VTS](docs/highly-configurable.md) |
-| How do I monitor runs and profile resource usage? | [Results and monitoring](#results-and-live-observability) -> [live dashboard setup](docs/observability.md) -> [runtime profiling](docs/code-cost.md) |
-
 ## Quick start
 
-Use **Python 3.14 or newer** in a virtual environment. Pin the signed 5.0.0 wheel and verify its SHA-256 before installation, or install optional extras as needed:
+Use **Python 3.14 or newer** in a virtual environment. Pin the signed 5.0.0 wheel and verify its SHA-256 before installation (the bare PyPI name `coleman` belongs to another project):
 
 ```bash
-# Verified base wheel (pydantic + packaging only)
-python -m pip install "https://github.com/jacksonpradolima/coleman/releases/download/v5.0.0/coleman-5.0.0-py3-none-any.whl#sha256=08ba80105c4e26bcff6aa43e6527b45544615aff574c6e0c5f1e9ff250f56fdd"
+WHEEL="https://github.com/jacksonpradolima/coleman/releases/download/v5.0.0/coleman-5.0.0-py3-none-any.whl#sha256=08ba80105c4e26bcff6aa43e6527b45544615aff574c6e0c5f1e9ff250f56fdd"
 
-# Add optional extras from the same pinned GitHub Release wheel (bare PyPI `coleman` belongs to another project)
-python -m pip install "coleman[ci,cli] @ https://github.com/jacksonpradolima/coleman/releases/download/v5.0.0/coleman-5.0.0-py3-none-any.whl#sha256=08ba80105c4e26bcff6aa43e6527b45544615aff574c6e0c5f1e9ff250f56fdd"
+# Base wheel (pydantic + packaging only) for standalone learners, solvers, and OPE
+python -m pip install "$WHEEL"
+
+# Optional extras from the same pinned wheel (for native TCPCI and CLI)
+python -m pip install "coleman[ci,cli] @ $WHEEL"
 ```
 
-Follow [component installation](docs/core-installation.md) for all extras (`[cli]`, `[ci]`, `[analytics]`, `[mcp]`, `[telemetry]`, `[clickhouse]`) and standalone usage examples.
+For base-wheel standalone scripts (`examples/learning/references.py`) and all extras (`[cli]`, `[ci]`, `[analytics]`, `[mcp]`, `[telemetry]`, `[clickhouse]`), see [component installation](docs/core-installation.md).
 
-### Library API
+### Flagship TCPCI example (requires `coleman[ci]`)
 
-Save the following as `first_run.py` in an empty directory (requires `coleman[ci]`). It creates a small authored history, runs `Random` and `UCB`, and prints the result directory. Durations are in seconds (`s`).
+Save the following as `first_run.py` in an empty directory after installing `coleman[ci]`. It creates a small authored history, runs `Random` and `UCB`, and prints the result directory. Durations are in seconds (`s`).
 
 ```python
 from pathlib import Path
@@ -412,6 +385,24 @@ with duckdb.connect() as connection:
 These are **COLEMAN process measurements**: CPU time and elapsed time accumulate within an execution attempt, and peak RSS is the process lifetime high-water mark. Several policies can share a process, so grouping samples by policy does not isolate one policy's resource cost. Unavailable readings remain `NULL`. The [measurement guide](docs/observability.md#understand-resource-measurements) explains platform support and sampling limits.
 
 The [observability guide](docs/observability.md) connects a runnable example to Docker Compose, dashboard filters, result-sink configuration, and SQL. For generic learners, replay, and durable tasks, [typed lifecycle observations and operational measurements](docs/operational-qualification.md) track pending feedback age, queue pressure, and checkpoint or artifact sizes with explicit units and availability. Instrumentation can stay off, run through a no-op observer, or use a host-owned OpenTelemetry meter. Workload reports preserve limited outcomes and actual observed work without implying that every requested job completed. Live telemetry complements stored results; [operational accounting](docs/operational-pilot.md) and [resource replay](docs/resource-replay.md) cover the subject CI workload and its physical costs.
+
+## Quality you can inspect
+
+Research software needs inspectable engineering evidence. COLEMAN enforces a **configured 95% combined line and branch coverage gate**, bounds complexity and maintainability, audits every locked dependency, and publishes **Sigstore-signed distributions with a CycloneDX SBOM**. Follow each check to inspect its scope and results:
+
+| Engineering commitment | Verification and evidence |
+| --- | --- |
+| Test behavior and recovery | [Python 3.14 test suite](https://github.com/jacksonpradolima/coleman/actions/workflows/codecov.yml): unit and integration tests, versioned golden fixtures, deterministic identities, interrupted writes, checkpoint continuation, and import boundaries; a failed coverage gate fails the run |
+| Audit known dependency vulnerabilities | [Lock-wide advisory audit](https://github.com/jacksonpradolima/coleman/actions/workflows/security-audit.yml): runtime, optional, and development packages across platforms on dependency changes, weekly, and on demand; queried pins and JSON results stay retained |
+| Review dependency changes | [License and vulnerability review](https://github.com/jacksonpradolima/coleman/actions/workflows/dependency-review.yml) on pull requests, alongside Dependabot updates and [security reporting](SECURITY.md) |
+| Inspect source and credentials | [SonarCloud analysis](https://sonarcloud.io/summary/overall?id=jacksonpradolima_coleman4hcs) and GitGuardian PR checks |
+| Keep code and API documentation consistent | [Ruff lint/format and NumPy parameter checks](https://github.com/jacksonpradolima/coleman/actions/workflows/pylint.yml) at documented public entry points |
+| Bound structural complexity | [Xenon and Radon gates](https://github.com/jacksonpradolima/coleman/actions/workflows/code-cost.yml): block/module/average limits C/B/A and maintainability index >= 20 |
+| Keep human and machine documentation usable | [Strict documentation builds](https://github.com/jacksonpradolima/coleman/actions/workflows/docs.yml) and [deterministic `llms.txt` verification](https://github.com/jacksonpradolima/coleman/actions/workflows/llms-txt.yml) |
+| Measure the installed implementation | [Decision observations](https://github.com/jacksonpradolima/coleman/actions/workflows/decision-benchmarks.yml): bounded correctness and performance profiles from an installed wheel outside the checkout |
+| Make releases inspectable | [Published wheel, sdist, Sigstore bundles, and SBOM](https://github.com/jacksonpradolima/coleman/releases/latest), produced with locked tooling by the [release workflow](https://github.com/jacksonpradolima/coleman/actions/workflows/release.yml) |
+
+The [quality and security guide](docs/quality-and-security.md) explains how to read the badges, reproduce checks, and verify release artifacts. The coverage badge states the enforced threshold; measured coverage appears in the test log. Local qualification also verifies static typing, docstring coverage, and installed-package examples. Engineering checks complement the [scientific comparison protocol](docs/evaluation-guide.md).
 
 ## Provenance
 

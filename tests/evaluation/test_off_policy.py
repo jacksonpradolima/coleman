@@ -983,7 +983,7 @@ def test_cold_import_boundary_and_offline_installed_wheel_outside_checkout(tmp_p
     dist_dir = tmp_path / "dist"
     venv_dir = tmp_path / "venv"
     build = subprocess.run(
-        ["uv", "build", "--offline", "--wheel", "--out-dir", str(dist_dir)],
+        ["uv", "build", "--offline", "--no-build-isolation", "--wheel", "--out-dir", str(dist_dir)],
         cwd=ROOT,
         capture_output=True,
         text=True,
