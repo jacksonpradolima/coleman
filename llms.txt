@@ -212,7 +212,7 @@ COLEMAN connects **eligible inputs -> proposed and executed decisions -> causal 
 ## One platform, many domains
 
 ```mermaid
-flowchart LR
+flowchart TD
     CORE["COLEMAN 5.0 Core: typed contracts, 37 MAB policies, solvers, OPE, durable state"]
 
     CORE --> CI["Software Testing and CI (Flagship): TCPCI, WTS/VTS, sweeps"]
@@ -220,6 +220,13 @@ flowchart LR
     CORE --> EXP["Experimentation and Ranking: preference learning, subset acquisition, multiobjective search"]
     CORE --> CTRL["Forecasting and Stateful Control: chronological context, task pooling, replay limits"]
     CORE --> AGENT["Policy Auditing and AI Agents: off-policy evaluation, CLI and MCP tools, JSON interchange"]
+
+    style CORE fill:#312e81,stroke:#6366f1,stroke-width:2px,color:#ffffff
+    style CI fill:#065f46,stroke:#10b981,stroke-width:1.5px,color:#ffffff
+    style ALLOC fill:#1e3a8a,stroke:#3b82f6,stroke-width:1.5px,color:#ffffff
+    style EXP fill:#7c2d12,stroke:#f97316,stroke-width:1.5px,color:#ffffff
+    style CTRL fill:#581c87,stroke:#a855f7,stroke-width:1.5px,color:#ffffff
+    style AGENT fill:#0f766e,stroke:#14b8a6,stroke-width:1.5px,color:#ffffff
 ```
 
 ## What you can build with COLEMAN
