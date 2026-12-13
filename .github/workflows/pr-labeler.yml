@@ -119,6 +119,8 @@ jobs:
           stale-pr-label: 'status/stale'
           days-before-stale: 30
           days-before-close: 7
+          days-before-issue-stale: -1
+          days-before-issue-close: -1
           exempt-pr-labels: 'status/on-hold,status/blocked,priority/critical'
           exempt-draft-pr: true
           operations-per-run: 100
