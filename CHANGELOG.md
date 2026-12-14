@@ -2,6 +2,62 @@
 
 <!-- version list -->
 
+## v5.0.1 (2026-12-14)
+
+### Bug Fixes
+
+- **ci**: Keep stale PR cleanup from closing issues
+  ([`6a373dc`](https://github.com/jacksonpradolima/coleman/commit/6a373dcfa2f97ad652ca22e7ff850d7eb3ecfc83))
+
+### Continuous Integration
+
+- **tests**: Keep non-integration shard-0 test so -m 'not integration' passes
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+### Documentation
+
+- **assets**: Add editable SVG source for COLEMAN v5.0 hero banner
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Add COLEMAN v5.0 hero banner to docs/assets and README
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Add multi-domain Mermaid diagram showing COLEMAN 5.0 applications
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Apply Ponytail review fixes and pass --no-build-isolation in wheel tests
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Describe the 37 built-in MAB policies as domain-general
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Highlight resource, synthetic portfolio, and solver domains in hero
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Humanize README for v5.0.0 and dedicate shard 0 to portfolio suite
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Lead with domain-neutral decision workflows ahead of flagship TCPCI
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Make multi-domain Mermaid diagram top-down and colored
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+- **readme**: Redesign centered v5.0.0 hero with flat-square badges and key highlights
+  ([#443](https://github.com/jacksonpradolima/coleman/pull/443),
+  [`011ef4f`](https://github.com/jacksonpradolima/coleman/commit/011ef4f175825f41f8e831ca1ba3040c91f26339))
+
+
 ## v5.0.0 (2026-12-03)
 
 ### Features
