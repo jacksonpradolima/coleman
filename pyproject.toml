@@ -18,14 +18,14 @@ ci = [
     "duckdb==1.5.0",
     "numpy==2.4.6",
     "polars==1.39.3",
-    "pyarrow==23.0.1",
+    "pyarrow==26.0.1",
     "pyyaml==6.0.3",
 ]
 analytics = [
     "duckdb==1.5.0",
     "numpy==2.4.6",
     "polars==1.39.3",
-    "pyarrow==23.0.1",
+    "pyarrow==26.0.1",
     "scipy==1.17.1",
     "scikit-posthocs==0.12.0",
 ]
